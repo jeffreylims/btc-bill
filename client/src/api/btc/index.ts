@@ -3,6 +3,7 @@ import { axiosForBackend } from '@lark-apaas/client-toolkit/utils/getAxiosForBac
 import { logger } from '@lark-apaas/client-toolkit/logger';
 
 import type {
+  AccountAddressBill,
   BtcAddressBill,
   BtcMempoolSnapshot,
   ChainAddressBill,
@@ -40,6 +41,11 @@ export function fetchChainBill(
   address: string,
   forceRefresh?: boolean,
 ): Promise<EthAddressBill>;
+export function fetchChainBill(
+  chain: 'tron' | 'sol',
+  address: string,
+  forceRefresh?: boolean,
+): Promise<AccountAddressBill>;
 export function fetchChainBill(
   chain: ChainKey,
   address: string,

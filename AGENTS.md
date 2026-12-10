@@ -2,41 +2,46 @@
 
 ## 应用概览
 
-输入 BTC 或 ETH 主网地址，服务端通过公开链上接口拉取记录，前端把流水翻译成小白能看懂的账单：结论卡（余额、本批到账/扣款、最近一笔）、月度汇总（笔数 / 收入 / 特殊转入 / 支出 / 自转 / gas / 净额）、逐笔明细（方向 / 金额 / 手续费或 gas / 确认状态 / 交易哈希，可展开看地址），并生成可复制、可导出 CSV 的账单文档。
+输入 BTC、ETH、TRON 或 Solana 主网地址，服务端通过公开链上接口拉取记录，前端把流水翻译成小白能看懂的账单：结论卡（余额、本批到账/扣款、最近一笔）、月度汇总（笔数 / 收入 / 支出 / 自转 / 费用 / 净额）、逐笔明细（方向 / 金额 / 手续费或费用 / 确认状态 / 交易哈希，可展开看地址），并生成可复制、可导出 CSV 的账单文档。
 
 - 只客观呈现链上已发生的事实，不做风险定性，不荐币。
-- BTC 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC；ETH 金额内部统一用 wei 字符串计算，展示时除以 1e18 换算 ETH。
+- BTC 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC；ETH 金额内部统一用 wei 字符串计算，展示时除以 1e18 换算 ETH；TRON 用 sun（6 位小数），Solana 用 lamports（9 位小数），均以最小单位字符串计算后格式化展示。
 - 地址账单本身不持久化：地址在路由里，每次进入实时拉取，服务端带 60s 内存缓存。
-- 首页三链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
-- 后端按链适配器组织：BTC 适配器原样复用现有 Esplora 能力与口径，ETH 适配器使用 Routescan 免 key 数据源，BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
+- 首页链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH、TRON、Solana 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
+- 后端按链适配器组织：BTC 适配器复用 Esplora 能力，ETH 适配器使用 Routescan，TRON 适配器使用 TronGrid，Solana 适配器使用公共 RPC，BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
+- TRON / Solana 共用一套通用账单页与组件，只统计原生主币；遇到合约/代币转账或程序调用，明细里标注「合约/代币转账，本版未纳入金额」，不把代币金额硬算成主币收付。
 - 另有一套管理员后台：每次 BTC 地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV。前台无需登录，后台需账号口令。
 
-## 三链共用账单口径
+## 已接入链共用账单口径
 
-BTC、ETH、BSC 使用同一套现金流口径。BSC 本轮尚未接入，不生成账单。
+BTC、ETH、TRON、Solana 使用同一套现金流口径；BSC 本轮尚未接入，不生成账单。
 
 | 项目 | 统一口径 | 各链落地 |
 |---|---|---|
-| 收入 | 别人转到这个地址 | BTC 只算他人转入；ETH 只算他人普通转入，不含自转与特殊转入；失败交易不记收入 |
-| 支出 | 这个地址转出去，含本地址支付的手续费 | BTC `expenseSat` 含本地址手续费；ETH `expenseWei` 含本地址 gas，不含自转本金 |
-| 自转 | 自己转给自己单列，不重复计入收入或支出 | BTC 用 `direction=self` 单列找零；ETH 用 `selfCount` / `selfWei` 单列本金，净额只体现 gas |
-| EVM gas | 单列本地址实际支付的 gas 合计 | ETH `gasFeeWei` 汇总本地址支付的 gas，含自转与失败交易；支出列已含普通转出的 gas，净额不重复扣 |
-| 特殊转入 | 系统奖励、空投等单独标注 | BTC coinbase 进 `coinbaseSat`；ETH 带合约方法调用的成功转入进 `specialInflowWei` / `specialInflowCount`，接口不提供空投标记 |
-| 失败交易 | 转账金额不计到账，本地址实际支付的 gas 仍计入扣款 | BTC 不返回失败交易；ETH 保留失败明细，`inflowWei=0`，本地址发送时只把 gas 计入支出 |
-| 待打包 | 不计入已确认合计 | BTC `pendingTxs` 只展示预计变化；ETH 只取已确认 `txlist`，不轮询待打包 |
+| 收入 | 别人转到这个地址 | BTC 只算他人转入；ETH 只算他人普通转入，不含自转与特殊转入；TRON 只算 `TransferContract` 他人转入；Solana 只算 system program 的他人转入；失败交易不记收入 |
+| 支出 | 这个地址转出去，含本地址支付的手续费 | BTC `expenseSat` 含本地址手续费；ETH `expenseWei` 含本地址 gas；TRON `expenseAtomic` 含本地址手续费；Solana `expenseAtomic` 含本地址费用 |
+| 自转 | 自己转给自己单列，不重复计入收入或支出 | BTC 用 `direction=self` 单列找零；ETH 用 `selfCount` / `selfWei`；TRON / Solana 用 `selfCount` / `selfAtomic`，净额只体现费用 |
+| 费用 | 单列本地址实际支付的费用合计 | ETH `gasFeeWei`；TRON `feeAtomic` 汇总带宽费/能量费；Solana `feeAtomic` 汇总交易费用；含自转与失败交易 |
+| 特殊转入 | 系统奖励、空投等单独标注 | BTC coinbase 进 `coinbaseSat`；ETH 带合约方法调用的成功转入进 `specialInflowWei` / `specialInflowCount`；TRON / Solana 不单独拆特殊转入，代币/合约流入标注为未纳入金额 |
+| 合约/代币 | 不硬算成主币收付 | TRON 的 `TriggerSmartContract` / `TransferAssetContract`、Solana 的非 system program 说明，标 `isContractTransfer=true`；只有本地址实际支付的费用计入扣款 |
+| 失败交易 | 转账金额不计到账，本地址实际支付的费用仍计入扣款 | BTC 不返回失败交易；ETH 保留失败明细；TRON 保留 `ret[0].contractRet` 非 SUCCESS 的明细；Solana 保留 `meta.err` 非空的明细；三者均把本地址作为发送方时实际支付的费用计入支出 |
+| 待打包 | 不计入已确认合计 | BTC `pendingTxs` 只展示预计变化；ETH / TRON / Solana 只取已确认交易，不轮询待打包 |
 
-净额按各笔实际净变化相加：`收入 + 特殊转入 − 支出 − 自转支付的 gas`。BTC 对应 `incomeSat + coinbaseSat − expenseSat`。
+净额按各笔实际净变化相加：`收入 + 特殊转入 − 支出 − 自转支付的费用`。BTC 对应 `incomeSat + coinbaseSat − expenseSat`；TRON / Solana 对应 `incomeAtomic − expenseAtomic`，自转只留费用差额。逐笔明细的 `netAtomic` 是每笔 `inflowAtomic − outflowAtomic` 的实际净变化，月度 `netAtomic` 为这些净变化之和。
 
 ## 技术架构
 
 ```
 client/src/pages/Home/HomePage.tsx      首页容器：加载链配置，失败给重试
-client/src/pages/Home/HomeContent.tsx    首页主体：三链选择、地址输入、自动认链、说明
-client/src/pages/Home/ChainSelector.tsx  三链选择控件（由后端链配置驱动）
+client/src/pages/Home/HomeContent.tsx    首页主体：五链选择、地址输入、自动认链、说明
+client/src/pages/Home/ChainSelector.tsx  链选择控件（由后端链配置驱动，2/3/5 列响应式）
 client/src/pages/Home/HomePageSkeleton.tsx 首页链配置加载骨架
 client/src/hooks/useChainConfigs.ts      链配置 react-query hook
 client/src/pages/Bill/BillPage.tsx       BTC 账单页（结论 → 待打包 → 逐笔明细 → 每月收付 → 限制）
 client/src/pages/EthBill/EthBillPage.tsx ETH 账单页（结论 → 逐笔明细 → 每月收付 → 限制）
+client/src/pages/Account/AccountBillPage.tsx TRON / Solana 通用账单页（结论 → 每月收付 → 逐笔明细 → 限制）
+client/src/components/account/*          TRON / Solana 通用结论卡、月度汇总、逐笔表格与详情、状态/方向徽标、限制说明、账单文档
+client/src/hooks/useAccountBill.ts       TRON / Solana 账单 react-query hook
 client/src/components/btc/*             BTC 结论卡、逐笔列表/表格、待打包、账单文档、名词注解、地址类型等展示组件
 client/src/components/eth/*             ETH 结论卡、逐笔表格/明细、失败三行说明、每月收付、状态徽标、账单文档与限制说明
 client/src/hooks/useBtcBill.ts          react-query 拉取 BTC 账单，并轮询待打包轻量快照
@@ -50,13 +55,22 @@ client/src/utils/glossary.ts            名词注解词条（聪 / BTC / ETH / w
 client/src/utils/tx-summary.ts          BTC 单笔白话总结、输入地址类型聚合
 client/src/utils/bill-document.ts       BTC 账单文本与 CSV 生成
 client/src/utils/eth-bill-document.ts   ETH 账单文本与 CSV 生成
+client/src/utils/account.ts             最小单位格式化、TRON/Solana 地址校验重导出
+client/src/utils/account-summary.ts     通用单笔白话、金额口径、累计收付
+client/src/utils/account-bill-document.ts 通用账单文本与 CSV 生成
 server/modules/btc/                     BTC 账单接口与 BtcChainAdapter（双节点备用），返回账单时写入查询记录
 server/modules/eth/                     ETH 账单服务、Routescan 客户端与 EthChainAdapter
-server/modules/chain/                  链适配器接口、BTC/ETH/BSC 配置、注册表与 /api/chain 统一入口
+server/modules/tron/                    TRON 账单服务、TronGrid 客户端与 TronChainAdapter
+server/modules/solana/                  Solana 账单服务、RPC 客户端与 SolanaChainAdapter
+server/common/utils/account-summary.ts  TRON / Solana 通用月度汇总
+server/modules/chain/                  链适配器接口、BTC/ETH/BSC/TRON/Solana 配置、注册表与 /api/chain 统一入口
 server/modules/query-log/               查询记录写入、筛选分页、统计聚合、CSV 生成
 server/modules/admin/                   管理员登录、会话守卫、统计/记录/导出接口
 shared/api.interface.ts                 前后端共享类型与固定取值
 shared/eth-address.ts                   ETH 地址校验
+shared/base58.ts                        base58 编解码
+shared/tron-address.ts                  TRON 地址校验与 41 开头 hex 归一化
+shared/solana-address.ts                Solana 32 字节 base58 公钥校验
 client/src/pages/Admin/                 后台登录、统计概览、查询记录
 client/src/pages/NotFound/NotFound.tsx  应用自有 404 页
 client/src/components/admin/            后台布局、会话守卫、图表、筛选与记录表格
@@ -66,6 +80,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 - BTC 数据源：`https://mempool.space/api` 优先，失败自动切换 `https://blockstream.info/api`，每个请求 10s 超时；链顶高度取 `/blocks/tip/height`，失败时用本批交易最高块高兜底。
 - ETH 数据源：`https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api`，免 key；余额走 `module=account&action=balance`，交易走 `module=account&action=txlist&sort=desc&offset=51`，链顶走 `module=proxy&action=eth_blockNumber`。每个请求 10s 超时，服务端缓存 60s；429 或 5xx 退避重试 2 次，最终失败抛 503，不返回空账单。
+- TRON 数据源：`https://api.trongrid.io`（TronGrid，免 key）；余额走 `/v1/accounts/{address}`，交易走 `/v1/accounts/{address}/transactions?only_confirmed=true&limit=50&order_by=block_timestamp,desc`，链顶走 `POST /wallet/getnowblock`。单请求 45s 超时，服务端缓存 60s；429 或 5xx 退避重试 2 次；HTTP 200 但 `success=false` / `Error` 也存在时按上游失败抛 503。
+- Solana 数据源：`https://solana-rpc.publicnode.com`（公共 RPC，免 key）；`getBalance` 取余额，`getSignaturesForAddress(limit=51)` 取签名，再逐笔 `getTransaction`（必须带 `maxSupportedTransactionVersion: 1`）。并发读取 5 笔，单请求 30s 超时，服务端缓存 60s；429 或 5xx 退避重试 2 次，最终失败抛 503，不返回空账单。
 - BTC 法币估值：BTC/USD 取 `https://mempool.space/api/v1/prices`，USD/CNY 取 `https://open.er-api.com/v6/latest/USD`，均免 key、公开可访问；服务端缓存 60s，失败结果缓存 30s 避免连续打外部接口；价格失败只隐藏估值，不影响账单响应。ETH 暂不做法币估值。
 - BTC 状态字段：coinbase 用 `vin[].is_coinbase === true`；RBF 信号用未确认交易任一 `vin[].sequence < 0xfffffffe`；未确认只用 `status.confirmed === false`。Esplora 不返回"已被替换 / 被丢弃 / 冲突"字段，界面不猜测这些状态。
 - ETH 状态字段：失败交易用 `isError === '1'` 或 `txreceipt_status === '0'` 判断；失败交易保留在明细里并标注，转账金额不计到账，但本地址支付的 gas 计入扣款。
@@ -74,9 +90,15 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 接口契约
 
-`GET /api/chain/config` → `ChainConfigList`：返回 btc / eth / bsc 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀、账单路由模板和数据源名称/基址。前端所有链文案都从这里读取。
+`GET /api/chain/config` → `ChainConfigList`：返回 btc / eth / bsc / tron / sol 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀、账单路由模板和数据源名称/基址。前端所有链文案都从这里读取。
 
-`GET /api/chain/:chain/address/:address` → `ChainAddressBill`：统一链账单入口，`:chain` 为 `btc` / `eth` / `bsc`。BTC 返回 `BtcAddressBill`；ETH 返回 `EthAddressBill`；BSC 返回 503 `CHAIN_NOT_AVAILABLE` 和明确的未开放消息，不返回空账单；未知链返回 400。带 `?refresh=1` 时绕过服务端 60s 缓存。
+`GET /api/chain/:chain/address/:address` → `ChainAddressBill`：统一链账单入口，`:chain` 为 `btc` / `eth` / `bsc` / `tron` / `sol`。BTC 返回 `BtcAddressBill`；ETH 返回 `EthAddressBill`；TRON / Solana 返回 `AccountAddressBill`；BSC 返回 503 `CHAIN_NOT_AVAILABLE` 和明确的未开放消息，不返回空账单；未知链返回 400。带 `?refresh=1` 时绕过服务端 60s 缓存。
+
+`AccountAddressBill` 字段：`chain`、`symbol`、`decimals`、`address`、`balanceAtomic`、`txCount`、`failedCount`、`contractTransferCount`、`confirmedTxs`、`monthlySummaries`、`tipHeight`、`tipLabel`、`feeLabel`、`generatedAt`、`source`、`truncated`、`dataSourceName`、`dataSourceUrl`、`scopeNotes`、`explorerTxUrlTemplate`。
+
+`AccountTxItem` 字段：`hash`、`direction`（`in` / `out` / `self` / `null`）、`valueAtomic`、`inflowAtomic`、`outflowAtomic`、`netAtomic`、`feeAtomic`、`feeBearer`、`feeParts`、`isError`、`isContractTransfer`、`contractNote`、`statusText`、`failureReason`、`confirmations`、`from`、`to`、`contractAddress`、`blockTime`、`blockHeight`（TRON 块高 / Solana slot）、`rawType`。
+
+`AccountMonthlySummary` 字段：`month`、`txCount`（成功笔数）、`failedCount`、`incomeAtomic`、`expenseAtomic`、`selfCount`、`selfAtomic`、`feeAtomic`、`netAtomic`。
 
 `GET /api/btc/address/:address` → `BtcAddressBill`：兼容旧入口，内部转调 `BtcChainAdapter`，与统一入口同口径。
 
@@ -89,6 +111,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - ETH 单笔字段：`hash`、`direction`、`valueWei`、`inflowWei`、`outflowWei`、`netWei`、`gasFeeWei`、`feeBearer`、`isSpecialInflow`、`isError`、`confirmations`、`from`、`to`、`gasLimit`、`gasUsed`、`gasPriceWei`、`blockTime`、`blockHeight`、`nonce`、`methodId`、`functionName`、`input`
 - ETH 月度字段：`month`、`txCount`（成功笔数）、`failedCount`、`incomeWei`、`specialInflowWei`、`specialInflowCount`、`expenseWei`、`selfCount`、`selfWei`、`gasFeeWei`、`netWei`
 - ETH `truncated` 用 `offset=51` 判定：上游返回超过 50 笔时为 true；刚好 50 笔且没有更多记录时不误报。
+- TRON 400：不是 T 开头、34 位 base58 且解码后为 21 字节 TRON 地址；Solana 400：不是 32 字节 base58 公钥。
+- TRON 503：TronGrid 请求最终失败；Solana 503：公共 RPC 请求最终失败。
 - `fiatValuation` 为 BTC 余额的 USD/CNY 参考估值；价格不可用时为 `null`，前端整行隐藏。
 - BTC 单笔字段：`direction`、`inflowSat`、`outflowSat`、`changeSat`、`netSat`、`feeSat`、`feeBearer`（`self` / `counterparty` / `none`）、`isCoinbase`、`rbfSignaled`、`confirmed`、`confirmations`、`inputAddresses` / `outputAddresses`、`blockTime`、`blockHeight`、`mempoolSeenAt`
 - 方向：`in` 收入 / `out` 支出 / `self` 自转（BTC 找零单独标注）。
@@ -122,6 +146,30 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - coinbase 是区块新发行的出块奖励，界面徽标写「系统奖励」，说明里明确"不是有人转给你、不计作转账收入"；只进入 `coinbaseSat`，不进入 `incomeSat`。
 - 被替换、被丢弃、冲突的交易 Esplora 不提供状态字段，且通常已从地址交易列表消失；不要根据 RBF 信号推断"已被替换"，也不要把未确认交易计入已确认合计。
 - 复制账单文本与 CSV 使用同一套账单数据：文本按「每月收付 → 逐笔明细 → 待打包」组织；CSV 第一行是表头，地址、生成时间和范围说明放在末尾账单信息行。
+
+### TRON 业务规则
+
+- 地址校验：`T` 开头、34 位 base58，解码后为 25 字节（21 字节地址 + 4 字节校验），用于展示；与 TronGrid 比较时统一转成 41 开头小写 hex。
+- 交易取 `only_confirmed=true`，最多 50 笔；不含待打包、TRC-20 代币余额和合约内部转账。
+- 只把 `rawType=TransferContract` 且 `contractRet=SUCCESS` 的交易当成原生 TRX 转账：`amount` 为 sun；`owner_address` 是发送方，`to_address` 是接收方。
+- 其他 `TransferAssetContract`（TRC-10）、`TriggerSmartContract` 等标 `isContractTransfer=true`，`contractNote` 写「合约/代币转账，本版未纳入金额」；如果本地址是发送方，`outflowAtomic` 只计实际支付的 `fee`，不把 `call_value` 当普通转账。
+- 方向：发送方和接收方都是本地址为 `self`；只有发送方为本地址为 `out`；只有接收方为本地址为 `in`；无法判断（例如只看到合约地址）为 `null`。
+- 费用：`feeAtomic` 取交易 `fee`（sun），`feeParts` 从 `energy_fee` / `net_fee` 拆成「能量费」「带宽费」；`feeBearer` 本地址发送为 `self`，纯收入为 `counterparty`，无法判断为 `none`。
+- 状态：`ret[0].contractRet` 为 `SUCCESS` 才是成功；`resMessage` 是十六进制文本，解码失败或为空写「接口不提供」。
+- `confirmations = tipHeight − blockNumber + 1`；`blockTime` 秒级 Unix 时间；`tipLabel` 为「最新块高」，`feeLabel` 为「手续费」。
+- 月度按 `Asia/Shanghai` 归月；`txCount` 只算成功交易，`failedCount` 单列失败；`expenseAtomic` 含失败转出以及本地址付费的合约调用实际支付的手续费，`feeAtomic` 含自转与失败交易；`selfAtomic` 只单列成功自转本金。
+
+### Solana 业务规则
+
+- 地址校验：32 字节 base58 公钥，长度通常 32–44 位。
+- 余额走 `getBalance` 全量；交易取 `getSignaturesForAddress` 最近最多 50 笔签名，逐笔 `getTransaction` 拉详情，必须传 `maxSupportedTransactionVersion: 1`，否则 version 1 交易会报 -32015。
+- 只把 system program 的 `transfer` 指令当成原生 SOL 转账：优先用 `parsed.instructions` 的 `source` / `destination`，对不上时用 `preBalances` / `postBalances` 与 `accountKeys` 对齐；金额单位为 lamports。
+- 非 system program 的指令（含 memo / compute budget 之外的程序）标 `isContractTransfer=true`，`contractNote` 写「合约/代币转账，本版未纳入金额」；不解析 SPL 代币金额。
+- 方向：来源和接收都是本地址为 `self`；只有来源为本地址为 `out`；只有接收为本地址为 `in`；合约行无法判断时为 `null`。
+- 费用：`meta.fee` 为 lamports，`feeBearer` 本地址是 fee payer 为 `self`，纯收入为 `counterparty`，无法判断为 `none`；`feeParts` 为 `null`。
+- 状态：`meta.err` 为 `null` 才是成功；失败原因结构化输出 `meta.err`，并附 `meta.logMessages` 末尾日志；接口没有独立 revertReason。
+- `confirmations = max(1, tipSlot − slot + 1)`；`blockHeight` 存 slot；`tipLabel` 为「最新槽位」，`feeLabel` 为「费用」。
+- 月度归月、`txCount` / `failedCount` / `incomeAtomic` / `expenseAtomic` / `selfAtomic` / `feeAtomic` / `netAtomic` 口径与 TRON 相同；失败转出与合约调用只把本地址实际支付的费用计入支出。
 
 ### ETH 业务规则
 
@@ -186,17 +234,19 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 ### 页面实现约束
 
 - 信息层级围绕小白三件事：到没到账 → 收/付多少 → 手续费扣了多少。账单页先给结论卡（余额、本批到账/扣款、最近一笔状态），BTC 再给待打包，最后才展开逐笔明细和每月收付；不要退回「统计卡 + 表格」的通用后台结构。
-- BTC 结论卡余额下方一行展示 `参考估值 US$ x · ¥ y`，紧跟"仅供参考，价格随行情波动"；价格为空时不占位、不显示 0。ETH 结论卡不展示法币估值，改为标注余额来自 Routescan 全量接口。
+- BTC 结论卡余额下方一行展示 `参考估值 US$ x · ¥ y`，紧跟"仅供参考，价格随行情波动"；价格为空时不占位、不显示 0。ETH / TRON / Solana 结论卡不展示法币估值，改为标注余额来源（Routescan / TronGrid / Solana 公共 RPC）。
 - 首页搜索框上方链选择由 `GET /api/chain/config` 驱动，默认选第一个可用链；选中态用主色边框、浅主色底和勾选图标，链图标用内联 SVG，不引外网图标库；前端不硬编码链名、地址格式、占位和未开放文案。未开放链提交查询后显示后端返回的明确未开放错误，不展示空账单、不报错、不空白；输入其他链能识别的地址前缀时按配置自动切换。
 - 桌面端明细用表格，`lg` 以下改成逐笔卡片列表，金额、日期、哈希用 `.tnum`。
 - 颜色、字体、圆角只用 `tailwind-theme.css` 变量与 `index.css` 全局类，禁止写死色值；状态色用 `--status-income` / `--status-expense` / `--status-pending` / `--status-self`。
-- 金额、日期、地址、哈希加 `.tnum`；页标题用 `.font-display`；齿孔只用在账单文档面板。
+- 金额、日期、地址、哈希加 `.tnum`；页标题用 `.font-display`；齿孔只用在账单文档面板。金额按各链最小单位换算展示：BTC / ETH 8 位，TRON 6 位，Solana 9 位。
 - BTC 系统奖励和 RBF 用文字徽标（「系统奖励」「可被替换」）加一句白话，不只靠颜色；coinbase 不显示成普通「收入」。
 - ETH 失败交易用文字徽标（「交易失败」）加一句白话，转账金额不显示成已到账；gas 由谁支付要在金额旁标清。
+- TRON / Solana 失败交易同样用文字徽标（「交易失败」）加一句「转账失败，只扣费用」；TRON 费用列写「手续费」，Solana 写「费用」，不出现 gas 字样。
+- TRON / Solana 的合约/代币转账行用「合约/代币」徽标，金额列显示为未纳入，不显示成 0 或编造金额；如果本地址支付了费用，费用列照实展示。
 - 悬停：卡片 / 按钮至少变化两样（底色、边框、轻微上浮），表格行只加深底色；选中态比悬停更明确。
 - 名词注解：虚线下划线 + `cursor-help`，点击用 Popover 说明，不跳出当前页；只放在账单页字段旁，不堆独立术语页。
 - 所有异步区块 loading 用同构 Skeleton，禁止「加载中…」纯文本；错误态给可重试入口。
-- 公开接口限制（BTC 通常最多 50 笔已确认 + 50 笔待打包，不含铭文/BRC-20/Runes 代币余额；ETH 通常最多 50 笔普通交易，不含 ERC-20 / NFT / 合约内部转账）必须在首页与账单页如实标注；只有上游统计总数超过本次返回条数时才提示还有更早记录。
+- 公开接口限制（BTC 通常最多 50 笔已确认 + 50 笔待打包，不含铭文/BRC-20/Runes 代币余额；ETH 通常最多 50 笔普通交易，不含 ERC-20 / NFT / 合约内部转账；TRON 通常最多 50 笔已确认交易，不含 TRC-20 / TRC-10 代币余额；Solana 通常最多 50 笔已确认交易，不含 SPL 代币余额）必须在首页与账单页如实标注；只有上游统计总数超过本次返回条数时才提示还有更早记录。
 - 文案只描述事实：不写「被盗 / 跑路 / 洗钱」等定性，不荐币、不带单。
 
 ### 后台数据与鉴权

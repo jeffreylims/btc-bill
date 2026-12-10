@@ -1,7 +1,7 @@
 import { HttpStatus } from '@nestjs/common';
 
 import type {
-  BtcAddressBill,
+  ChainAddressBill,
   ChainConfig,
   ChainKey,
 } from '@shared/api.interface';
@@ -14,7 +14,7 @@ export abstract class UnavailableChainAdapter implements ChainAdapter {
   abstract readonly key: ChainKey;
   abstract readonly config: ChainConfig;
 
-  async getAddressBill(): Promise<BtcAddressBill> {
+  async getAddressBill(): Promise<ChainAddressBill> {
     throw new BusinessException(
       ResponseCode.CHAIN_NOT_AVAILABLE,
       this.config.unavailableMessage,

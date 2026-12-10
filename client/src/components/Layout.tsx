@@ -30,7 +30,7 @@ const Layout = () => {
 
       <footer className="mx-auto w-full max-w-[1200px] px-5 pb-8 md:px-8">
         <p className="border-t border-border pt-4 text-[11px] text-muted-foreground">
-          数据来源：mempool.space / blockstream.info / Routescan 公开接口
+          数据来源：mempool.space / blockstream.info / Routescan / TronGrid / Solana 公共 RPC
         </p>
       </footer>
     </div>

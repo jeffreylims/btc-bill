@@ -8,6 +8,8 @@ import { BtcModule } from './modules/btc/btc.module';
 import { ChainModule } from './modules/chain/chain.module';
 import { EthModule } from './modules/eth/eth.module';
 import { QueryLogModule } from './modules/query-log/query-log.module';
+import { SolanaModule } from './modules/solana/solana.module';
+import { TronModule } from './modules/tron/tron.module';
 import { ViewModule } from './modules/view/view.module';
 
 @Module({
@@ -19,6 +21,8 @@ import { ViewModule } from './modules/view/view.module';
     QueryLogModule,
     BtcModule,
     EthModule,
+    TronModule,
+    SolanaModule,
     ChainModule,
     AdminModule,
     // ====== @route-section: business-modules END ======

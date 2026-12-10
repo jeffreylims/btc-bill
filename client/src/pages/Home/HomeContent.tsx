@@ -17,6 +17,10 @@ import { cn } from '@client/src/lib/utils';
 import { fetchChainBill, getChainErrorMessage } from '@client/src/api/btc';
 import { checkBtcAddress } from '@client/src/utils/btc';
 import { checkEthAddress } from '@client/src/utils/eth';
+import {
+  checkSolanaAddress,
+  checkTronAddress,
+} from '@client/src/utils/account';
 import type { ChainConfig, ChainKey } from '@shared/api.interface';
 
 import ChainSelector from './ChainSelector';
@@ -158,6 +162,30 @@ const HomeContent = ({ chains }: HomeContentProps) => {
     );
   };
 
+  const queryAccountBill = (
+    value: string,
+    chain: 'tron' | 'sol',
+  ): void => {
+    const check =
+      chain === 'tron' ? checkTronAddress(value) : checkSolanaAddress(value);
+    if (check.ok === false) {
+      setError(check.message);
+      inputRef.current?.focus();
+      return;
+    }
+    if (activeChain.billPathTemplate === null) {
+      setError(activeChain.unavailableMessage);
+      return;
+    }
+    setError('');
+    navigate(
+      activeChain.billPathTemplate.replace(
+        ':address',
+        encodeURIComponent(check.address),
+      ),
+    );
+  };
+
   const queryChainBill = async (value: string): Promise<void> => {
     if (!activeChain.available) {
       await queryUnavailableChain(value);
@@ -171,23 +199,15 @@ const HomeContent = ({ chains }: HomeContentProps) => {
       queryEthBill(value);
       return;
     }
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setError('请先输入地址');
-      inputRef.current?.focus();
+    if (activeChain.key === 'tron') {
+      queryAccountBill(value, 'tron');
       return;
     }
-    if (activeChain.billPathTemplate === null) {
-      setError(activeChain.unavailableMessage);
+    if (activeChain.key === 'sol') {
+      queryAccountBill(value, 'sol');
       return;
     }
-    setError('');
-    navigate(
-      activeChain.billPathTemplate.replace(
-        ':address',
-        encodeURIComponent(trimmed),
-      ),
-    );
+    setError(activeChain.unavailableMessage || '这条链暂时没有接入账单');
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
@@ -436,7 +456,7 @@ const HomeContent = ({ chains }: HomeContentProps) => {
               每月收付和逐笔明细可以复制成文本，也能导出 CSV 用 Excel 打开、存档。
             </p>
             <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
-              金额精确到小数点后 8 位。
+              金额按各链最小单位换算：BTC / ETH 保留 8 位，TRON 6 位，Solana 9 位。
             </p>
           </div>
         </aside>

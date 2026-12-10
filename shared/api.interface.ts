@@ -1,6 +1,6 @@
 /* 前后端共享的类型写在这里 */
 
-export const CHAIN_KEYS = ['btc', 'eth', 'bsc'] as const;
+export const CHAIN_KEYS = ['btc', 'eth', 'bsc', 'tron', 'sol'] as const;
 export type ChainKey = (typeof CHAIN_KEYS)[number];
 export const isChainKey = (v: string): v is ChainKey =>
   (CHAIN_KEYS as readonly string[]).includes(v);
@@ -38,6 +38,8 @@ export interface ChainConfig {
   dataSourceName: string;
   /** 链上数据源基址；未接入数据源时为 null */
   dataSourceUrl: string | null;
+  /** 交易哈希的区块浏览器模板，`{hash}` 会被替换；未接入时为 null */
+  explorerTxUrlTemplate: string | null;
 }
 
 export interface ChainConfigList {
@@ -270,7 +272,114 @@ export interface EthAddressBill {
   dataSourceUrl: string;
 }
 
-export type ChainAddressBill = BtcAddressBill | EthAddressBill;
+export const ACCOUNT_CHAIN_KEYS = ['tron', 'sol'] as const;
+export type AccountChainKey = (typeof ACCOUNT_CHAIN_KEYS)[number];
+export const isAccountChainKey = (v: string): v is AccountChainKey =>
+  (ACCOUNT_CHAIN_KEYS as readonly string[]).includes(v);
+
+/** TRON / Solana 的费用拆项，金额为最小单位字符串 */
+export interface AccountFeePart {
+  label: string;
+  atomic: string;
+}
+
+/** TRON / Solana 单笔交易对该地址的现金流，金额单位均为最小单位字符串 */
+export interface AccountTxItem {
+  hash: string;
+  /** 无法从接口判断方向时为 null，例如仅看到代币合约调用 */
+  direction: BtcDirection | null;
+  /** 链上声明的原生主币转账金额 */
+  valueAtomic: string;
+  /** 实际转入该地址的原生主币金额 */
+  inflowAtomic: string;
+  /** 实际从该地址扣掉的金额，含本地址支付的费用 */
+  outflowAtomic: string;
+  netAtomic: string;
+  feeAtomic: string;
+  feeBearer: BtcFeeBearer;
+  /** 费用拆项，如 TRON 的能量费 / 带宽费；接口不提供时为 null */
+  feeParts: AccountFeePart[] | null;
+  /** 交易执行失败；转账金额不计到账，本地址支付的费用仍计入扣款 */
+  isError: boolean;
+  /** 合约 / 代币转账，本版不纳入金额 */
+  isContractTransfer: boolean;
+  /** 给用户看的合约/代币说明；不是合约转账时为 null */
+  contractNote: string | null;
+  /** 原始执行状态，如 SUCCESS / OUT_OF_ENERGY / FAILED */
+  statusText: string;
+  /** 失败原因；接口不提供或解码失败时为 null */
+  failureReason: string | null;
+  confirmations: number;
+  from: string | null;
+  to: string | null;
+  /** 合约地址或程序地址；接口不提供时为 null */
+  contractAddress: string | null;
+  /** Unix 秒 */
+  blockTime: number;
+  /** TRON 为区块高度，Solana 为 slot */
+  blockHeight: number;
+  /** 原始合约类型 / 程序标识，便于排查 */
+  rawType: string | null;
+}
+
+export interface AccountMonthlySummary {
+  /** YYYY-MM，按 Asia/Shanghai 归月 */
+  month: string;
+  /** 成功的交易笔数，含合约/代币转账 */
+  txCount: number;
+  /** 失败的交易笔数，不计入金额 */
+  failedCount: number;
+  /** 他人转到本地址的原生主币合计 */
+  incomeAtomic: string;
+  /** 本地址转出的实际扣款，含本地址支付的费用；自转本金不计入 */
+  expenseAtomic: string;
+  /** 成功自转笔数与本金合计，不计入收入 / 支出 */
+  selfCount: number;
+  selfAtomic: string;
+  /** 本地址实际支付的费用合计，含自转与失败交易 */
+  feeAtomic: string;
+  /** 每笔实际净变化之和；自转只体现费用支出 */
+  netAtomic: string;
+}
+
+export interface AccountAddressBill {
+  chain: AccountChainKey;
+  /** 展示用链名，如 TRON / SOL */
+  symbol: string;
+  /** 主币最小单位换算位数，TRON 为 6，Solana 为 9 */
+  decimals: number;
+  address: string;
+  /** 全量余额，最小单位字符串 */
+  balanceAtomic: string;
+  /** 本次返回的交易笔数（最多 50 笔） */
+  txCount: number;
+  /** 其中失败交易笔数 */
+  failedCount: number;
+  /** 其中合约/代币转账笔数 */
+  contractTransferCount: number;
+  confirmedTxs: AccountTxItem[];
+  monthlySummaries: AccountMonthlySummary[];
+  /** TRON 为最新块高，Solana 为最新 slot */
+  tipHeight: number;
+  /** 链顶字段的展示名称 */
+  tipLabel: string;
+  /** 费用的展示名称 */
+  feeLabel: string;
+  /** ISO 时间 */
+  generatedAt: string;
+  source: string;
+  /** 上游还有更多记录时 true */
+  truncated: boolean;
+  dataSourceName: string;
+  dataSourceUrl: string;
+  scopeNotes: string[];
+  explorerTxUrlTemplate: string | null;
+}
+
+export type ChainAddressBill =
+  | BtcAddressBill
+  | EthAddressBill
+  | AccountAddressBill;
 
 /** 只包含待打包信息的轻量快照，用于账单页轮询 */
 export interface BtcMempoolSnapshot {

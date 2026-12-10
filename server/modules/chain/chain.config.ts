@@ -1,6 +1,7 @@
 import type { ChainConfig } from '@shared/api.interface';
 
-const BSC_UNAVAILABLE = '币安链查询暂未开放，当前支持 BTC 与 ETH 地址。';
+const BSC_UNAVAILABLE =
+  '币安链查询暂未开放，当前支持 BTC、ETH、TRON 与 Solana 地址。';
 const ROUTESCAN_ETH_URL =
   'https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api';
 
@@ -32,6 +33,7 @@ export const BTC_CHAIN_CONFIG: ChainConfig = {
   billPathTemplate: '/bill/:address',
   dataSourceName: 'mempool.space / blockstream.info',
   dataSourceUrl: 'https://mempool.space/api',
+  explorerTxUrlTemplate: 'https://mempool.space/tx/{hash}',
 };
 
 export const ETH_CHAIN_CONFIG: ChainConfig = {
@@ -59,6 +61,7 @@ export const ETH_CHAIN_CONFIG: ChainConfig = {
   billPathTemplate: '/bill/eth/:address',
   dataSourceName: 'Routescan',
   dataSourceUrl: ROUTESCAN_ETH_URL,
+  explorerTxUrlTemplate: 'https://etherscan.io/tx/{hash}',
 };
 
 export const BSC_CHAIN_CONFIG: ChainConfig = {
@@ -81,4 +84,61 @@ export const BSC_CHAIN_CONFIG: ChainConfig = {
   billPathTemplate: null,
   dataSourceName: '未接入',
   dataSourceUrl: null,
+  explorerTxUrlTemplate: null,
+};
+
+export const TRON_CHAIN_CONFIG: ChainConfig = {
+  key: 'tron',
+  name: '波场',
+  symbol: 'TRON',
+  fullName: 'TRON',
+  addressLabel: 'TRON 地址',
+  addressFormat: 'T 开头、34 位 base58 地址',
+  addressHints: [{ prefix: 'T', label: '开头 · 34 位' }],
+  placeholder: '粘贴 T 开头的 TRON 地址',
+  unavailableMessage: '',
+  eyebrow: 'TRON 主网 · 把转账记录读成账单',
+  intro:
+    '输入一个 TRON 地址，先看余额和最近一笔交易成没成功，再把本批到账、扣款和每笔手续费拆开写清楚。',
+  scopeNotes: [
+    '公开接口通常只返回最近 50 笔已确认交易，不是这个地址的完整历史；待打包交易暂不展示。',
+    '只统计 TRX 原生转账和手续费，不含 TRC-20 代币、合约内部转账和代币余额；合约/代币转账会在明细里标注，本版不纳入金额。',
+    '只列链上已经发生的事实，不判断风险，也不构成投资建议。',
+  ],
+  available: true,
+  submitLabel: '查看账单',
+  exampleAddress: 'TV6MuMXfmLbBqPZvBHdwFsDnQeVfnmiuSi',
+  autoDetectPrefixes: ['T'],
+  billPathTemplate: '/bill/tron/:address',
+  dataSourceName: 'TronGrid',
+  dataSourceUrl: 'https://api.trongrid.io',
+  explorerTxUrlTemplate: 'https://tronscan.org/#/transaction/{hash}',
+};
+
+export const SOLANA_CHAIN_CONFIG: ChainConfig = {
+  key: 'sol',
+  name: 'Solana',
+  symbol: 'SOL',
+  fullName: 'Solana',
+  addressLabel: 'Solana 地址',
+  addressFormat: '32 字节 base58 公钥',
+  addressHints: [],
+  placeholder: '粘贴 Solana base58 公钥',
+  unavailableMessage: '',
+  eyebrow: 'Solana 主网 · 把转账记录读成账单',
+  intro:
+    '输入一个 Solana 地址，先看余额和最近一笔交易成没成功，再把本批到账、扣款和每笔费用拆开写清楚。',
+  scopeNotes: [
+    '公开接口通常只返回最近 50 笔已确认交易，不是这个地址的完整历史；待打包交易暂不展示。',
+    '只统计 SOL 原生转账和费用，不含 SPL 代币、合约内部转账和代币余额；合约/代币转账会在明细里标注，本版不纳入金额。',
+    '只列链上已经发生的事实，不判断风险，也不构成投资建议。',
+  ],
+  available: true,
+  submitLabel: '查看账单',
+  exampleAddress: '4zvwRjXUKGfvwnParsHAS3HuSVzV5cA4McphgmoCtajS',
+  autoDetectPrefixes: [],
+  billPathTemplate: '/bill/sol/:address',
+  dataSourceName: 'Solana 公共 RPC',
+  dataSourceUrl: 'https://solana-rpc.publicnode.com',
+  explorerTxUrlTemplate: 'https://solscan.io/tx/{hash}',
 };

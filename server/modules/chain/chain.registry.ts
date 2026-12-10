@@ -5,6 +5,8 @@ import { isChainKey } from '@shared/api.interface';
 
 import { BtcChainAdapter } from '@server/modules/btc/btc-chain.adapter';
 import { EthChainAdapter } from '@server/modules/eth/eth-chain.adapter';
+import { SolanaChainAdapter } from '@server/modules/solana/solana-chain.adapter';
+import { TronChainAdapter } from '@server/modules/tron/tron-chain.adapter';
 
 import { BscChainAdapter } from './adapters/bsc-chain.adapter';
 import type { ChainAdapter } from './chain.interface';
@@ -18,8 +20,16 @@ export class ChainRegistryService {
     btcChainAdapter: BtcChainAdapter,
     ethChainAdapter: EthChainAdapter,
     bscChainAdapter: BscChainAdapter,
+    tronChainAdapter: TronChainAdapter,
+    solanaChainAdapter: SolanaChainAdapter,
   ) {
-    this.adapters = [btcChainAdapter, ethChainAdapter, bscChainAdapter];
+    this.adapters = [
+      btcChainAdapter,
+      ethChainAdapter,
+      bscChainAdapter,
+      tronChainAdapter,
+      solanaChainAdapter,
+    ];
     for (const adapter of this.adapters) {
       this.adaptersByKey.set(adapter.key, adapter);
     }

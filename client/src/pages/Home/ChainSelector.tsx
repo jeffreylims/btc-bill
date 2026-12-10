@@ -63,6 +63,46 @@ const ChainIcon = ({ chain, className }: ChainIconProps) => {
     );
   }
 
+  if (chain === 'tron') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className={className}
+      >
+        <path
+          d="M5 4.5 19 6l-7 13.5L5 4.5Z"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d="m5 4.5 7.6 4.9L19 6M12.6 9.4 12 19.5"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  if (chain === 'sol') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+        className={className}
+      >
+        <path d="M7 5h12l-2.5 2.6H4.5L7 5Z" />
+        <path d="M4.5 10.7h12L19 13.3H7l-2.5-2.6Z" fillOpacity=".7" />
+        <path d="M7 16.4h12L16.5 19h-12L7 16.4Z" />
+      </svg>
+    );
+  }
+
   if (chain === 'bsc') {
     return (
       <svg
@@ -121,7 +161,7 @@ const ChainSelector = ({
   <div
     role="radiogroup"
     aria-label="选择区块链"
-    className="grid grid-cols-3 gap-2"
+    className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5"
   >
     {chains.map((option: ChainConfig) => {
       const chainId = option.key;
