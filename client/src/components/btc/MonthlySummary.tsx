@@ -1,0 +1,207 @@
+import type { BtcMonthlySummary, BtcTxItem } from '@shared/api.interface';
+import {
+  formatBtc,
+  formatMonthLabel,
+  formatSignedBtc,
+} from '@client/src/utils/btc';
+import { getConfirmedTotals } from '@client/src/utils/bill-document';
+
+import GlossaryTerm from './GlossaryTerm';
+
+interface MonthlySummaryProps {
+  summaries: BtcMonthlySummary[];
+  confirmedTxs: BtcTxItem[];
+}
+
+const netClass = (netSat: number): string =>
+  netSat > 0
+    ? 'text-status-income'
+    : netSat < 0
+      ? 'text-status-expense'
+      : 'text-muted-foreground';
+
+const incomeClass = (sat: number): string =>
+  sat > 0 ? 'text-status-income' : 'text-muted-foreground';
+
+const expenseClass = (sat: number): string =>
+  sat > 0 ? 'text-status-expense' : 'text-muted-foreground';
+
+const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
+  const totals = getConfirmedTotals(confirmedTxs);
+
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-4 py-3 md:px-5">
+        <div>
+          <h2 className="text-sm font-semibold">每月收付</h2>
+          <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+            按北京时间归月，只算下面明细里已确认的交易
+          </p>
+        </div>
+        <span className="text-[11px] text-muted-foreground">
+          {summaries.length} 个月 · {totals.count} 笔
+        </span>
+      </header>
+
+      {summaries.length === 0 ? (
+        <p className="px-5 py-10 text-center text-sm text-muted-foreground">
+          还没有已确认交易，暂时算不出每月收付。
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="hidden w-full min-w-[580px] text-[13px] md:table">
+            <thead>
+              <tr className="border-b border-border bg-muted/70 text-[11px] text-muted-foreground">
+                <th className="px-4 py-2.5 text-left font-medium md:px-5">
+                  月份
+                </th>
+                <th className="px-3 py-2.5 text-right font-medium">笔数</th>
+                <th className="px-3 py-2.5 text-right font-medium">
+                  到账 (<GlossaryTerm term="btc">BTC</GlossaryTerm>)
+                </th>
+                <th className="px-3 py-2.5 text-right font-medium">
+                  实际扣款 (<GlossaryTerm term="btc">BTC</GlossaryTerm>)
+                </th>
+                <th className="px-4 py-2.5 text-right font-medium md:px-5">
+                  净额 (<GlossaryTerm term="btc">BTC</GlossaryTerm>)
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {summaries.map((month: BtcMonthlySummary) => (
+                <tr
+                  key={month.month}
+                  className="border-b border-border/70 transition-colors last:border-0 hover:bg-accent/60"
+                >
+                  <td className="px-4 py-3 font-medium md:px-5">
+                    {formatMonthLabel(month.month)}
+                  </td>
+                  <td className="tnum px-3 py-3 text-right text-muted-foreground">
+                    {month.txCount}
+                  </td>
+                  <td
+                    className={`tnum px-3 py-3 text-right ${incomeClass(month.incomeSat)}`}
+                  >
+                    {formatBtc(month.incomeSat)}
+                  </td>
+                  <td
+                    className={`tnum px-3 py-3 text-right ${expenseClass(month.expenseSat)}`}
+                  >
+                    {formatBtc(month.expenseSat)}
+                  </td>
+                  <td
+                    className={`tnum px-4 py-3 text-right font-medium md:px-5 ${netClass(
+                      month.netSat,
+                    )}`}
+                  >
+                    {formatSignedBtc(month.netSat)}
+                  </td>
+                </tr>
+              ))}
+              <tr className="border-t border-border bg-muted/50 text-[12px] font-medium">
+                <td className="px-4 py-3 md:px-5">合计</td>
+                <td className="tnum px-3 py-3 text-right">{totals.count}</td>
+                <td
+                  className={`tnum px-3 py-3 text-right ${incomeClass(totals.incomeSat)}`}
+                >
+                  {formatBtc(totals.incomeSat)}
+                </td>
+                <td
+                  className={`tnum px-3 py-3 text-right ${expenseClass(totals.expenseSat)}`}
+                >
+                  {formatBtc(totals.expenseSat)}
+                </td>
+                <td
+                  className={`tnum px-4 py-3 text-right md:px-5 ${netClass(
+                    totals.netSat,
+                  )}`}
+                >
+                  {formatSignedBtc(totals.netSat)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {summaries.length === 0 ? null : (
+        <div className="divide-y divide-border md:hidden">
+          {summaries.map((month: BtcMonthlySummary) => (
+            <div key={month.month} className="px-4 py-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[13px] font-medium">
+                  {formatMonthLabel(month.month)}
+                </span>
+                <span
+                  className={`tnum text-[13px] font-medium ${netClass(
+                    month.netSat,
+                  )}`}
+                >
+                  {formatSignedBtc(month.netSat)}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                <span className="tnum">{month.txCount} 笔</span>
+                <span className="tnum">
+                  到账{' '}
+                  <b
+                    className={`font-medium ${incomeClass(month.incomeSat)}`}
+                  >
+                    {formatBtc(month.incomeSat)}
+                  </b>
+                </span>
+                <span className="tnum">
+                  扣款{' '}
+                  <b
+                    className={`font-medium ${expenseClass(month.expenseSat)}`}
+                  >
+                    {formatBtc(month.expenseSat)}
+                  </b>
+                </span>
+              </div>
+            </div>
+          ))}
+          <div className="bg-muted/50 px-4 py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-[12px] font-medium">
+                合计 · {totals.count} 笔
+              </span>
+              <span
+                className={`tnum text-[12px] font-medium ${netClass(
+                  totals.netSat,
+                )}`}
+              >
+                {formatSignedBtc(totals.netSat)}
+              </span>
+            </div>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+              <span className="tnum">
+                到账{' '}
+                <b className={`font-medium ${incomeClass(totals.incomeSat)}`}>
+                  {formatBtc(totals.incomeSat)}
+                </b>
+              </span>
+              <span className="tnum">
+                扣款{' '}
+                <b className={`font-medium ${expenseClass(totals.expenseSat)}`}>
+                  {formatBtc(totals.expenseSat)}
+                </b>
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <p className="border-t border-dashed border-border px-4 py-3 text-[11px] leading-5 text-muted-foreground md:px-5">
+        金额先按 <GlossaryTerm term="sat">聪</GlossaryTerm>{' '}
+        汇总，再换算成 <GlossaryTerm term="btc">BTC</GlossaryTerm>（1 BTC = 1
+        亿聪）。扣款是本地址实际被扣掉的金额，已含本地址付的
+        <GlossaryTerm term="fee">手续费</GlossaryTerm>；自转的{' '}
+        <GlossaryTerm term="change">找零</GlossaryTerm>
+        会在到账和扣款两边同时出现，净额 = 到账 − 实际扣款。
+      </p>
+    </section>
+  );
+};
+
+export default MonthlySummary;

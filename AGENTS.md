@@ -1,0 +1,135 @@
+# BTC 链上账单工具
+
+## 应用概览
+
+输入 BTC 主网地址，服务端通过公开 Esplora 接口拉取链上记录，前端把流水翻译成小白能看懂的账单：月度汇总（笔数 / 收入 / 支出 / 净额）、逐笔明细（方向 / 金额 / 手续费 / 确认状态 / 交易哈希）、待打包交易单列，并生成可复制、可导出 CSV 的账单文档。
+
+- 只客观呈现链上已发生的事实，不做风险定性，不荐币。
+- 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC。
+- 地址账单本身不持久化：地址在路由里（`/bill/:address`），每次进入实时拉取，服务端带 60s 内存缓存。
+- 另有一套管理员后台：每次地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址筛选记录、导出汇总 CSV。前台无需登录，后台需账号口令。
+
+## 技术架构
+
+```
+client/src/pages/Home/HomePage.tsx      地址输入与说明
+client/src/pages/Bill/BillPage.tsx      账单页（结论 → 待打包 → 逐笔明细 → 每月收付 → 限制）
+client/src/components/btc/*             结论卡、逐笔列表/表格、待打包、账单文档、名词注解、地址类型等展示组件
+client/src/hooks/useBtcBill.ts          react-query 拉取账单
+client/src/api/btc/index.ts             前端请求出口
+client/src/utils/btc.ts                 聪→BTC、日期格式化
+client/src/utils/glossary.ts            名词注解词条（聪 / BTC / 手续费 / 确认数 / mempool 等）
+client/src/utils/tx-summary.ts          单笔白话总结、输入地址类型聚合
+client/src/utils/bill-document.ts       账单文本与 CSV 生成
+server/modules/btc/                     NestJS 账单接口（双节点备用），返回账单时写入查询记录
+server/modules/query-log/               查询记录写入、筛选分页、统计聚合、CSV 生成
+server/modules/admin/                   管理员登录、会话守卫、统计/记录/导出接口
+shared/api.interface.ts                 前后端共享类型与固定取值
+client/src/pages/Admin/                 后台登录、统计概览、查询记录
+client/src/components/admin/            后台布局、会话守卫、图表、筛选与记录表格
+client/src/api/admin/                   后台请求出口
+client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录与导出 hooks
+```
+
+- 数据源：`https://mempool.space/api` 优先，失败自动切换 `https://blockstream.info/api`，每个请求 10s 超时；链顶高度取 `/blocks/tip/height`，失败时用本批交易最高块高兜底。
+- 账单本身不持久化；每次地址查询在应用 PG 的 `btc_query_record` 落一条匿名记录（地址、成功与否、累计收付、笔数、时间）；不使用插件。
+- 前端请求统一 `axiosForBackend`；错误文案读 `error.response?.data?.error?.message`（见 `client/src/api/btc/index.ts` 的 `getBtcErrorMessage`）。
+
+### 接口契约
+
+`GET /api/btc/address/:address` → `BtcAddressBill`（定义在 `shared/api.interface.ts`）
+
+- 400：地址格式不合法 / 上游无法识别
+- 503：两个公开节点都不可用
+- 返回字段：`addressType`、`chainStats`（含 `utxoCount`）、`mempoolStats`、`balanceSat`、`confirmedTxs`、`pendingTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source`、`truncated`
+- 单笔交易字段：`direction`、`inflowSat`、`outflowSat`、`changeSat`、`netSat`、`feeSat`、`feeBearer`、`confirmed`、`confirmations`、`inputAddresses`（地址 + 类型 + 是否本地址）、`blockTime`、`blockHeight`
+- 方向：`in` 收入 / `out` 支出 / `self` 自转（找零单独标注）
+- `truncated` 按公开接口单次上限判断：已确认达到 25 笔或待打包达到 50 笔即为 true
+- `monthlySummaries` 只统计已确认交易，按 `Asia/Shanghai` 归月
+
+### 后台接口
+
+- `POST /api/admin/auth/login`：账号口令登录，设置 HttpOnly 会话 Cookie；`GET /api/admin/auth/session` 回读登录态；`POST /api/admin/auth/logout` 退出。
+- `GET /api/admin/stats` → `AdminStats`：总查询次数、不重复地址数、热门地址 Top 8、最近 8 条记录、近 30 天查询趋势。
+- `GET /api/admin/records` → `AdminQueryRecordPage`：`page` / `pageSize`（≤100）/ `address`（模糊）/ `from` / `to`（北京时间自然日）。
+- `GET /api/admin/records/export`：按同一筛选条件导出 CSV，最多 5000 行，响应头 `X-Export-Truncated` 标明是否截断。
+- 四个后台接口统一走 `AdminSessionGuard`，无有效会话返回 401；无效登录同样返回 401。
+
+### 业务规则
+
+- 地址校验：`1` 开头 base58（Legacy）、`3` 开头 base58（P2SH）、`bc1` 开头 bech32/bech32m（SegWit / Taproot）。
+- 收入 = 该地址出现在 `vout.scriptpubkey_address` 的金额之和；支出 = 出现在 `vin.prevout.scriptpubkey_address` 的金额之和（含手续费）。
+- 同一笔交易里既有输入又有输出 → `self` 自转，返回转入部分作为找零金额。
+- `feeSat` 取交易的 `fee`；`feeBearer` 标出手续费由谁承担：纯收入为 `counterparty`（付款方），转出 / 自转为 `self`（本地址）。
+- `confirmations = tipHeight − block_height + 1`，待打包为 0；`inputAddresses` 按 `vin.prevout` 地址聚合，标出 Legacy / P2SH / Native SegWit / Taproot 以及是否本地址。
+- 每笔交易生成一句白话（方向、金额、手续费、确认状态），账单文本与 CSV 同步输出该句、确认数、手续费承担方和输入地址类型。
+- 名词注解覆盖：聪、BTC、手续费、确认数、mempool（待打包池）、找零、UTXO、SegWit、Taproot（另含 Legacy / P2SH），点击弹出解释。
+- `status.confirmed === false` 只进 `pendingTxs`，标「待打包」，不计入月度汇总与合计。
+- 月度汇总的收入 / 支出为毛额：到账含自转找零，扣款是本地址实际被扣金额（含本地址付的手续费），净额 = 到账 − 扣款；自转会在两侧同时计入，页面需明确说明。
+- 待打包金额在界面上写「预计到账 / 预计扣款 / 预计净变化」，不与「还没上链」并列成已发生金额。
+- 复制账单文本与 CSV 使用同一套账单数据：文本按「每月收付 → 逐笔明细 → 待打包」组织；CSV 第一行是表头，地址、生成时间和范围说明放在末尾账单信息行。
+
+## 设计规范
+
+### 场景约束
+
+- 产品定位：看不懂链上数据的人用它把地址流水读成一份月度账单，用起来像银行柜台递出来的打印对账单，而不是又一个区块浏览器。
+- 应用类型：业务工具；判定理由：以核对数字为主、信息密度高、需要精确的收付合计。
+- 使用者与场合：普通持币者 / 需要核对一笔转账的人，在自己的电脑或手机上临时使用，不是长时间盯盘的交易台。
+- 视觉主角：月度汇总与账单文档。
+- 信息密度：高，表格密而有序，金额一律等宽数字。
+- 页面结构：C 端无全局导航，轻量顶栏；后台使用独立顶栏与两项导航（统计概览 / 查询记录）。后台入口不在 C 端页面露出。
+- 后台页面与 C 端共享同一套色彩、字体、圆角；不做暗色后台。后台统计卡、筛选卡、表格卡统一 `rounded-md`、`p-5`（md `p-6`），记录表格横向滚动承载长地址。
+- 工作面板：无。
+- 用户风格原话：无。
+- 应用身份：不展示；单页工具只保留任务标题，界面任何位置不出现平台名称或署名。
+
+### 视觉方向：铜章对账单
+
+（内部代号，不得出现在任何界面文案）
+
+| 项 | 取值 | 用途 | 出处 |
+|---|---|---|---|
+| 背景 | hsl(40 45% 97%) | 页面底色 | 打印纸的暖白 |
+| 正文 | hsl(25 22% 12%) | 文字 | 账本墨色 |
+| 主色 | hsl(24 88% 40%) | 主按钮、链接、选中 | 比特币橙压暗到可读对比度 |
+| 强调色 | hsl(32 95% 52%) | 地址类型徽标、点睛线、少量图标 | 比特币橙 |
+| 边框 | hsl(32 22% 86%) | 分隔线、输入框 | 纸张纤维 |
+| 语义色 | 收入 hsl(158 45% 30%) / 支出 hsl(2 62% 45%) / 待打包 hsl(38 92% 38%) / 自转 hsl(28 30% 42%) | 方向与状态 | 与暖纸同一体系 |
+| 字体 | 标题 Noto Sans SC 700/900 / 正文 Noto Sans SC 400/500 / 数字 JetBrains Mono | | |
+| 圆角 | 6px | | |
+| 阴影 | 仅账单文档面板与浮层用轻阴影 | | |
+| 图标线宽 | 1.75px | | |
+| 字号阶梯 | 11 / 12 / 13 / 14 / 18 / 24 / 32px | 辅助 / 表格 / 正文 / 小标题 / 区块标题 / 页标题 | |
+| 点睛样式 | 账单文档面板顶部小票齿孔（`.receipt-edge`） | 只属于账单的一个细节 | |
+| 动效 | 入场 rise 0.35s / 面板与提示 0.2s / 悬停底色加深 + 边框转主色 | 尊重 prefers-reduced-motion | |
+| 配图风格 | 无 | 业务工具不配装饰图 | |
+
+### 间距
+
+- 容器 `max-w-[1200px]`，水平内边距 20px（md 32px）。
+- 区块间距 24px；卡片内边距 20px（md 24px）；并列卡片 gap 12–16px。
+- 表格单元格纵向 12px；内容不贴卡片边缘。
+
+### 页面实现约束
+
+- 信息层级围绕小白三件事：到没到账 → 收/付多少 → 手续费扣了多少。账单页先给结论卡（余额、本批到账/扣款、最近一笔状态），再给待打包，最后才展开逐笔明细和每月收付；不要退回「统计卡 + 表格」的通用后台结构。
+- 桌面端明细用表格，`lg` 以下改成逐笔卡片列表，金额、日期、哈希用 `.tnum`。
+- 颜色、字体、圆角只用 `tailwind-theme.css` 变量与 `index.css` 全局类，禁止写死色值；状态色用 `--status-income` / `--status-expense` / `--status-pending` / `--status-self`。
+- 金额、日期、地址、哈希加 `.tnum`；页标题用 `.font-display`；齿孔只用在账单文档面板。
+- 悬停：卡片 / 按钮至少变化两样（底色、边框、轻微上浮），表格行只加深底色；选中态比悬停更明确。
+- 名词注解：虚线下划线 + `cursor-help`，点击用 Popover 说明，不跳出当前页；只放在账单页字段旁，不堆独立术语页。
+- 所有异步区块 loading 用同构 Skeleton，禁止「加载中…」纯文本；错误态给可重试入口。
+- 公开接口限制（仅最近约 25–50 笔已确认 + 最多 50 笔待确认、不含铭文/BRC-20/Runes 代币余额）必须在首页与账单页如实标注。
+- 文案只描述事实：不写「被盗 / 跑路 / 洗钱」等定性，不荐币、不带单。
+
+### 后台数据与鉴权
+
+- 查询记录写入 `btc_query_record`，字段为地址、是否成功、累计收到/发出（聪）、交易笔数、查询时间；写入失败只记日志，不影响前台账单响应。
+- 管理员账号存 `btc_admin_account`（scrypt 哈希），会话存 `btc_admin_session`（只存 token SHA-256 哈希，12 小时过期）。账号口令不在代码与文档中保存，初始账号由 DDL 初始化。
+- 后台不做注册、找回口令、多角色权限；管理员入口只有 `/admin/login`，登录后进入 `/admin` 与 `/admin/records`。
+- 应用是公开访问，后台登录不依赖平台登录；`anon` 角色保留账号、会话与查询记录的读取策略，仅供服务端后台接口使用，HTTP 层仍由 `AdminSessionGuard` 拦截。不要改成只允许 `authenticated`，否则匿名管理员无法用口令登录。
+
+### 配图清单
+
+无。

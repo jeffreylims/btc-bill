@@ -1,0 +1,168 @@
+/* 前后端共享的类型写在这里 */
+
+export const BTC_ADDRESS_TYPES = ['legacy', 'p2sh', 'segwit', 'taproot'] as const;
+export type BtcAddressType = (typeof BTC_ADDRESS_TYPES)[number];
+export const isBtcAddressType = (v: string): v is BtcAddressType =>
+  (BTC_ADDRESS_TYPES as readonly string[]).includes(v);
+export const BTC_ADDRESS_TYPE_LABELS: Record<BtcAddressType, string> = {
+  legacy: 'Legacy（1 开头）',
+  p2sh: 'P2SH（3 开头）',
+  segwit: 'Native SegWit（bc1q 开头）',
+  taproot: 'Taproot（bc1p 开头）',
+};
+export const BTC_ADDRESS_TYPE_SHORT_LABELS: Record<BtcAddressType, string> = {
+  legacy: 'Legacy',
+  p2sh: 'P2SH',
+  segwit: 'Native SegWit',
+  taproot: 'Taproot',
+};
+
+export const BTC_DIRECTIONS = ['in', 'out', 'self'] as const;
+export type BtcDirection = (typeof BTC_DIRECTIONS)[number];
+export const isBtcDirection = (v: string): v is BtcDirection =>
+  (BTC_DIRECTIONS as readonly string[]).includes(v);
+export const BTC_DIRECTION_LABELS: Record<BtcDirection, string> = {
+  in: '收入',
+  out: '支出',
+  self: '自转',
+};
+
+export const BTC_DATA_SOURCES = ['mempool.space', 'blockstream.info'] as const;
+export type BtcDataSource = (typeof BTC_DATA_SOURCES)[number];
+export const isBtcDataSource = (v: string): v is BtcDataSource =>
+  (BTC_DATA_SOURCES as readonly string[]).includes(v);
+
+export const BTC_FEE_BEARERS = ['self', 'counterparty'] as const;
+export type BtcFeeBearer = (typeof BTC_FEE_BEARERS)[number];
+export const BTC_FEE_BEARER_LABELS: Record<BtcFeeBearer, string> = {
+  self: '本地址支付',
+  counterparty: '付款方支付',
+};
+
+/** 一笔交易的输入地址（即币的来源） */
+export interface BtcTxInputAddress {
+  address: string;
+  type: BtcAddressType;
+  valueSat: number;
+  /** 是否就是本次查询的地址 */
+  isSelf: boolean;
+}
+
+/** 单笔交易对该地址的现金流，全部为聪（sat） */
+export interface BtcTxItem {
+  txid: string;
+  direction: BtcDirection;
+  /** 转入该地址的金额合计（vout） */
+  inflowSat: number;
+  /** 从该地址花出的金额合计（vin.prevout），含手续费 */
+  outflowSat: number;
+  /** 自转时转回该地址的找零金额，其他方向为 0 */
+  changeSat: number;
+  /** inflowSat - outflowSat，负数表示净流出 */
+  netSat: number;
+  /** 该笔交易的链上手续费，发送方支付 */
+  feeSat: number;
+  /** 手续费由谁承担：本地址发出时为本地址，纯收入时为付款方 */
+  feeBearer: BtcFeeBearer;
+  confirmed: boolean;
+  /** 已确认数，待打包为 0 */
+  confirmations: number;
+  /** 输入地址及类型，按本地址优先、金额降序 */
+  inputAddresses: BtcTxInputAddress[];
+  /** 区块时间，Unix 秒；待打包为 null */
+  blockTime: number | null;
+  blockHeight: number | null;
+}
+
+export interface BtcAddressStats {
+  fundedSat: number;
+  spentSat: number;
+  txCount: number;
+  /** 当前未花费的收款笔数（UTXO 数量） */
+  utxoCount: number;
+}
+
+export interface BtcMonthlySummary {
+  /** YYYY-MM，按 Asia/Shanghai 归月 */
+  month: string;
+  txCount: number;
+  incomeSat: number;
+  expenseSat: number;
+  netSat: number;
+}
+
+export interface BtcAddressBill {
+  address: string;
+  addressType: BtcAddressType;
+  chainStats: BtcAddressStats;
+  mempoolStats: BtcAddressStats;
+  balanceSat: number;
+  confirmedTxs: BtcTxItem[];
+  pendingTxs: BtcTxItem[];
+  monthlySummaries: BtcMonthlySummary[];
+  /** 当前链顶高度，用于确认数 */
+  tipHeight: number;
+  /** ISO 时间 */
+  generatedAt: string;
+  source: BtcDataSource;
+  /** 上游接口是否可能只返回最近一批交易 */
+  truncated: boolean;
+}
+
+export interface AdminLoginRequest {
+  username: string;
+  password: string;
+}
+
+export interface AdminSessionInfo {
+  username: string;
+  /** ISO 时间 */
+  expiresAt: string;
+}
+
+/** 后台查询记录，金额单位为聪 */
+export interface AdminQueryRecord {
+  id: string;
+  address: string;
+  success: boolean;
+  fundedSat: number;
+  spentSat: number;
+  txCount: number;
+  /** ISO 时间 */
+  queriedAt: string;
+}
+
+export interface AdminQueryRecordPage {
+  items: AdminQueryRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminTopAddress {
+  address: string;
+  queryCount: number;
+}
+
+export interface AdminTrendPoint {
+  /** YYYY-MM-DD，按 Asia/Shanghai 归日 */
+  date: string;
+  queryCount: number;
+}
+
+export interface AdminStats {
+  totalQueries: number;
+  uniqueAddresses: number;
+  topAddresses: AdminTopAddress[];
+  recentRecords: AdminQueryRecord[];
+  trend: AdminTrendPoint[];
+  rangeDays: number;
+}
+
+export interface AdminQueryRecordFilter {
+  address?: string;
+  /** YYYY-MM-DD，按 Asia/Shanghai 的起始日 */
+  from?: string;
+  /** YYYY-MM-DD，按 Asia/Shanghai 的结束日，含当天 */
+  to?: string;
+}

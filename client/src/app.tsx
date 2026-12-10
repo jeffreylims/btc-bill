@@ -1,0 +1,61 @@
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Route, Routes } from 'react-router-dom';
+
+import AdminGuard from './components/admin/AdminGuard';
+import AdminLayout from './components/admin/AdminLayout';
+import Layout from './components/Layout';
+import HomePage from './pages/Home/HomePage';
+import NotFound from './pages/NotFound/NotFound';
+import { Skeleton } from '@client/src/components/ui/skeleton';
+
+const BillPage = lazy(() => import('@client/src/pages/Bill/BillPage'));
+const AdminLoginPage = lazy(
+  () => import('@client/src/pages/Admin/AdminLoginPage'),
+);
+const AdminStatsPage = lazy(
+  () => import('@client/src/pages/Admin/AdminStatsPage'),
+);
+const AdminRecordsPage = lazy(
+  () => import('@client/src/pages/Admin/AdminRecordsPage'),
+);
+
+const PageFallback = () => (
+  <div className="space-y-6">
+    <Skeleton className="h-4 w-24" />
+    <Skeleton className="h-7 w-2/3" />
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {Array.from({ length: 4 }).map((_, index) => (
+        <Skeleton key={index} className="h-24 w-full" />
+      ))}
+    </div>
+    <Skeleton className="h-64 w-full" />
+  </div>
+);
+
+const page = (node: ReactNode) => (
+  <Suspense fallback={<PageFallback />}>{node}</Suspense>
+);
+
+const RoutesComponent = () => {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<HomePage />} />
+        <Route path="bill/:address" element={page(<BillPage />)} />
+      </Route>
+      <Route path="admin/login" element={page(<AdminLoginPage />)} />
+      <Route path="admin" element={<AdminGuard />}>
+        <Route element={<AdminLayout />}>
+          <Route index element={page(<AdminStatsPage />)} />
+          <Route
+            path="records"
+            element={page(<AdminRecordsPage />)}
+          />
+        </Route>
+      </Route>
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+};
+
+export default RoutesComponent;

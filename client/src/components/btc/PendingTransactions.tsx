@@ -1,0 +1,105 @@
+import { Clock } from 'lucide-react';
+import { UniversalLink } from '@lark-apaas/client-toolkit/components/UniversalLink';
+
+import { Badge } from '@client/src/components/ui/badge';
+import type { BtcTxItem } from '@shared/api.interface';
+import { formatBtc, shortenMiddle } from '@client/src/utils/btc';
+import {
+  describeTx,
+  feeOwnerText,
+  formatTxAmount,
+  txAmountClass,
+  txAmountLabel,
+} from '@client/src/utils/tx-summary';
+import { cn } from '@/lib/utils';
+
+import DirectionBadge from './DirectionBadge';
+import GlossaryTerm from './GlossaryTerm';
+import TxInputTypes from './TxInputTypes';
+
+interface PendingTransactionsProps {
+  txs: BtcTxItem[];
+}
+
+const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
+  if (txs.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="rounded-lg border border-status-pending/30 bg-status-pending-soft/60">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-status-pending/20 px-4 py-3 md:px-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Clock className="size-4 text-status-pending" />
+          <h2 className="text-sm font-semibold">还没确认的交易</h2>
+          <Badge
+            variant="outline"
+            className="tnum rounded border-status-pending/30 bg-card/60 px-1.5 py-0 text-[11px] text-status-pending"
+          >
+            {txs.length} 笔
+          </Badge>
+        </div>
+        <span className="text-[11px] leading-5 text-muted-foreground">
+          先别当成已到账或已扣款，没算进账单
+        </span>
+      </header>
+
+      <p className="border-b border-status-pending/15 px-4 py-2.5 text-[11px] leading-5 text-muted-foreground md:px-5">
+        交易已经广播出去，但还没进区块，会先待在{' '}
+        <GlossaryTerm term="mempool">待打包池</GlossaryTerm> 里等矿工打包。
+      </p>
+
+      <ul className="divide-y divide-status-pending/15">
+        {txs.map((tx: BtcTxItem) => (
+          <li key={tx.txid} className="px-4 py-3.5 md:px-5">
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+              <div className="min-w-0 space-y-1">
+                <DirectionBadge direction={tx.direction} />
+                <p className="text-[10px] text-muted-foreground">
+                  还没上链，等矿工打包
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p
+                  className={cn(
+                    'tnum text-[16px] font-semibold leading-tight',
+                    txAmountClass(tx.direction),
+                  )}
+                >
+                  {formatTxAmount(tx)}
+                </p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">
+                  {txAmountLabel(tx, false)} BTC
+                </p>
+              </div>
+            </div>
+
+            <p className="mt-2.5 text-[11px] leading-5 text-muted-foreground">
+              {describeTx(tx, false)}
+            </p>
+
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[10px] text-muted-foreground">
+              <span className="tnum">
+                <GlossaryTerm term="fee">手续费</GlossaryTerm>{' '}
+                {formatBtc(tx.feeSat)} BTC · {feeOwnerText(tx)}
+              </span>
+              <span className="inline-flex flex-wrap items-center gap-1">
+                <GlossaryTerm term="inputs">资金来源</GlossaryTerm>
+                <TxInputTypes inputs={tx.inputAddresses} />
+              </span>
+            </div>
+
+            <UniversalLink
+              to={`https://mempool.space/tx/${tx.txid}`}
+              className="tnum mt-2 inline-block text-[10px] text-primary underline-offset-4 hover:underline"
+            >
+              {shortenMiddle(tx.txid, 12, 8)}
+            </UniversalLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
+
+export default PendingTransactions;

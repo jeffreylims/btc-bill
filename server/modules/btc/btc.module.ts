@@ -1,0 +1,14 @@
+import { Module } from '@nestjs/common';
+import { HttpModule } from '@nestjs/axios';
+
+import { QueryLogModule } from '@server/modules/query-log/query-log.module';
+
+import { BtcController } from './btc.controller';
+import { BtcService } from './btc.service';
+
+@Module({
+  imports: [HttpModule.register({ timeout: 10_000 }), QueryLogModule],
+  controllers: [BtcController],
+  providers: [BtcService],
+})
+export class BtcModule {}
