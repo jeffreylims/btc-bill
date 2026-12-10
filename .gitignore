@@ -61,4 +61,5 @@ pnpm-lock.yaml
 
 # Agent files
 .agent/
+.agent-memory/
 .npm_cache
