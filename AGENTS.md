@@ -4,8 +4,8 @@
 
 输入 BTC、ETH、TRON 或 Solana 主网地址，服务端通过公开链上接口拉取记录，前端把流水翻译成小白能看懂的账单：结论卡（余额、本批到账/扣款、最近一笔）、月度汇总（笔数 / 收入 / 支出 / 自转 / 费用 / 净额）、逐笔明细（方向 / 金额 / 手续费或费用 / 确认状态 / 交易哈希，可展开看地址），并生成可复制、可导出 CSV 的账单文档。
 
-- 只客观呈现链上已发生的事实，不做风险定性，不荐币。
-- 账单页首屏先给「打钱前结论卡」：一句 headline 回答能不能打、为什么，附颜色语义与折叠理由；余额、月度汇总、逐笔明细默认收进「查看完整账单」折叠区。
+- 只客观呈现链上已发生的事实，不做身份定性，不荐币。
+- 账单页首屏先给「链上事实结论卡」：一句 headline 陈述最关键的链上事实，附中性行为标签、数据完整度与折叠事实明细；余额、月度汇总、逐笔明细默认收进「查看完整账单」折叠区。
 - BTC 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC；ETH 金额内部统一用 wei 字符串计算，展示时除以 1e18 换算 ETH；TRON 用 sun（6 位小数），Solana 用 lamports（9 位小数），均以最小单位字符串计算后格式化展示。
 - 地址账单本身不持久化：地址在路由里，每次进入实时拉取，服务端带 60s 内存缓存。
 - 首页链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH、TRON、Solana 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
@@ -30,15 +30,17 @@ BTC、ETH、TRON、Solana 使用同一套现金流口径；BSC 本轮尚未接�
 
 净额按各笔实际净变化相加：`收入 + 特殊转入 − 支出 − 自转支付的费用`。BTC 对应 `incomeSat + coinbaseSat − expenseSat`；TRON / Solana 对应 `incomeAtomic − expenseAtomic`，自转只留费用差额。逐笔明细的 `netAtomic` 是每笔 `inflowAtomic − outflowAtomic` 的实际净变化，月度 `netAtomic` 为这些净变化之和。
 
-## 打钱前结论卡（verdict）
+## 链上事实结论卡（verdict）
 
 - 纯本地规则，不接 AI；`GET /api/verdict?chain=btc|eth|tron|sol&address=...` 复用链适配器已取的账单，不重新请求第三方。
-- 规则自上而下命中即止：接口失败 / 字段缺失 / 原生转账方向解析失败 → `unknown`；可见交易 0 笔 → `fresh_address`；收 ≥1 支 0 → `receiving_only`；支 ≥1 收 0 → `sending_only`；最近一笔 ≥180 天 → `long_idle`；可疑条件 → `suspicious_pattern`；其余 → `active_normal`。
-- 可疑条件：最大单笔转入 ÷ 总收入 ≥ 0.8，或未确认/待打包笔数 ÷ 总笔数 ≥ 0.5。阈值与置信度在 `server/modules/verdict/verdict.config.ts` 集中配置。
-- 置信度：`active_normal` 0.90；`receiving_only` / `sending_only` / `long_idle` 0.70；`suspicious_pattern` 0.65；`fresh_address` 0.30；`unknown` 0。
+- 只输出可核对的行为事实，不输出风险等级、置信度、身份判断或转账建议。
+- 规则自上而下命中即止：接口失败 / 核心字段缺失 / 原生转账方向解析失败 → `unknown`；可见交易 0 笔 → `fresh_address`；收 ≥1 支 0 → `receiving_only`；支 ≥1 收 0 → `sending_only`；最近一笔 ≥180 天 → `long_idle`；最大单笔转入 ÷ 总收入 ≥ 0.8 → `concentrated_inflow`；其余 → `active_recent`。
+- 集中转入只作为中性行为记录，headline 与 reasons 只写「最大单笔转入占总收入 X%」等客观比例，不出现可疑、风险、谨慎等定性词。
+- `dataCompleteness` 只描述必填字段是否齐全：`字段齐全` 或 `缺 N 项字段`；统计方向、流入、流出、时间与余额字段的缺失项数量。
+- `headline` ≤40 字、`reasons` ≤3 条，只包含进账/转出笔数、最近一笔时间、余额、最大单笔占比、未确认笔数等可核对事实。
 - TRON / Solana 只用原生主币转账参与判断，跳过 `isContractTransfer=true` 的合约/代币行；如果可见记录全是合约行，返回 `unknown`，不把代币活动硬算成主币收付。
 - 地址非法仍抛 400；上游失败降级为 200 + `unknown`；BSC 不进入 verdict DTO，仍按原链入口返回 503 未开放。
-- 单元测试：`node --test server/modules/verdict/verdict.rules.spec.ts`，覆盖全新、活跃、只收、长期沉默、字段缺失、可疑 6 类 fixture。
+- 单元测试：`node --test server/modules/verdict/verdict.rules.spec.ts server/modules/verdict/verdict.copy.spec.ts`，覆盖全新、活跃、只收、只出、长期沉默、集中转入、字段缺失，并断言四类 fixture 与全项目可见文案不含禁用定性词。
 
 ## 技术架构
 
@@ -52,7 +54,7 @@ client/src/pages/Bill/BillPage.tsx       BTC 账单页（首屏结论卡 → 折
 client/src/pages/EthBill/EthBillPage.tsx ETH 账单页（首屏结论卡 → 折叠区：余额 → 逐笔明细 → 每月收付 → 限制）
 client/src/pages/Account/AccountBillPage.tsx TRON / Solana 通用账单页（首屏结论卡 → 折叠区：余额 → 每月收付 → 逐笔明细 → 限制）
 client/src/components/account/*          TRON / Solana 通用结论卡、月度汇总、逐笔表格与详情、状态/方向徽标、限制说明、账单文档
-client/src/components/verdict/*         打钱前结论卡、加载骨架与安全降级展示
+client/src/components/verdict/*         链上事实结论卡、加载骨架与信息不足降级展示
 client/src/components/bill/BillDetailsSection.tsx 账单页「查看完整账单」折叠区
 client/src/hooks/useVerdict.ts          结论卡 react-query hook
 client/src/api/verdict/index.ts         结论卡请求出口
@@ -109,7 +111,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 `GET /api/chain/config` → `ChainConfigList`：返回 btc / eth / bsc / tron / sol 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀、账单路由模板和数据源名称/基址。前端所有链文案都从这里读取。
 
-`GET /api/verdict?chain=:chain&address=:address` → `AddressVerdict`：`:chain` 只接受 `btc` / `eth` / `tron` / `sol`。返回 `verdict`（`fresh_address` / `active_normal` / `long_idle` / `receiving_only` / `sending_only` / `suspicious_pattern` / `unknown`）、`level`（`safe` / `caution` / `danger` / `unknown`）、`headline`（≤40 字中文结论）、`reasons`（≤3 条人话理由）、`confidence`（0–1）。上游失败返回 200 + unknown，地址非法返回 400。
+`GET /api/verdict?chain=:chain&address=:address` → `AddressVerdict`：`:chain` 只接受 `btc` / `eth` / `tron` / `sol`。返回 `verdict`（`fresh_address` / `active_recent` / `long_idle` / `receiving_only` / `sending_only` / `concentrated_inflow` / `unknown`）、`headline`（≤40 字事实描述）、`reasons`（≤3 条可核对事实）、`dataCompleteness`（`字段齐全` 或 `缺 N 项字段`）。不含 `level` 与 `confidence`。上游失败返回 200 + unknown，地址非法返回 400。
 
 `GET /api/chain/:chain/address/:address` → `ChainAddressBill`：统一链账单入口，`:chain` 为 `btc` / `eth` / `bsc` / `tron` / `sol`。BTC 返回 `BtcAddressBill`；ETH 返回 `EthAddressBill`；TRON / Solana 返回 `AccountAddressBill`；BSC 返回 503 `CHAIN_NOT_AVAILABLE` 和明确的未开放消息，不返回空账单；未知链返回 400。带 `?refresh=1` 时绕过服务端 60s 缓存。
 
@@ -211,16 +213,16 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 场景约束
 
-- 产品定位：普通持币者在打钱前用它确认地址是否值得转账，用起来像一份干净、留白充足的地址体检回执，而不是区块浏览器或后台管理台。
+- 产品定位：普通持币者在转账前查看地址的链上记录，用起来像一份干净、留白充足的地址记录回执，而不是区块浏览器或后台管理台。
 - 应用类型：业务工具；判定理由：要核对数字与结论，但首屏只回答一个问题，完整数据收进折叠区。
 - 使用者与场合：普通持币者 / 需要核对一笔转账的人，在电脑或手机上临时使用，不是长时间盯盘的交易台。
-- 视觉主角：账单页首屏的「打钱前结论卡」。
+- 视觉主角：账单页首屏的「链上事实结论卡」。
 - 信息密度：首屏极低，只留结论；展开后高密度，表格密而有序，金额一律等宽数字。
 - 页面结构：C 端无全局导航，轻量顶栏；后台使用独立顶栏与两项导航（统计概览 / 查询记录）。后台入口不在 C 端页面露出。
 - 后台页面与 C 端共享同一套色彩、字体、圆角；不做暗色后台。后台统计卡、筛选卡、表格卡统一 `surface-card`、`p-5`（md `p-6`），记录表格横向滚动承载长地址。
 - 404 页复用前台品牌标识与浅灰纸面，提供返回首页入口。
 - 工作面板：无。
-- 用户风格原话：背景接近白的浅灰纸面，正文墨色；不要米色、牛皮纸、橙色主调；品牌强调色只选一个克制的深墨绿/青系；绿/橙/红/灰只给风险结论等级使用；卡片 16–20px 大圆角、柔和弥散阴影、细边框或无边框；字体无衬线，标题层级分明，留白充足；结论卡是首屏视觉主体；不套现成后台模板或组件库默认皮相。
+- 用户风格要求：背景接近白的浅灰纸面，正文墨色；不要米色、牛皮纸、橙色主调；品牌强调色只选一个克制的深墨绿/青系；绿/橙/红/灰只给方向徽标与失败状态使用，结论卡统一中性色；卡片 16–20px 大圆角、柔和弥散阴影、细边框或无边框；字体无衬线，标题层级分明，留白充足；结论卡是首屏视觉主体；不套现成后台模板或组件库默认皮相。
 - 应用身份：不展示；单页工具只保留任务标题与自有品牌标识，界面任何位置不出现平台名称或署名。
 
 ### 视觉方向：静水核账
@@ -234,7 +236,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 | 主色 | hsl(170 46% 20%) | 主按钮、链接、选中、品牌标识 | 深池水色，唯一品牌强调色 |
 | 强调色 | hsl(170 40% 30%) | 仅用于小圆点、少量图标与进度 | 主色的浅一档，不另起色相 |
 | 边框 | hsl(166 12% 90%) | 分隔线、输入框、细描边 | 冷灰纸纤维 |
-| 语义色 | 安全 hsl(152 42% 31%) / 关注 hsl(36 78% 40%) / 风险 hsl(2 58% 47%) / 未知 hsl(170 8% 46%) | 只给结论卡等级、方向徽标与失败状态 | 低饱和，与墨绿同一体系 |
+| 语义色 | 收入 hsl(152 42% 31%) / 待打包 hsl(36 78% 40%) / 支出 hsl(2 58% 47%) / 中性 hsl(170 8% 46%) | 只给方向徽标与失败状态 | 低饱和，与墨绿同一体系 |
 | 字体 | 标题 Noto Sans SC 600/700 / 正文 Noto Sans SC 400/500 / 数字 Manrope 400–600 | 无衬线，靠字号与字重分层 |
 | 圆角 | 卡片 22px / 内层 16px / 按钮 12px / 胶囊 full | |
 | 阴影 | 卡片轻弥散阴影，浮层加深一档；不使用硬边阴影 | |
@@ -252,8 +254,9 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 页面实现约束
 
-- 信息层级围绕小白三件事：能不能打 → 为什么 → 需要时再看流水。账单页首屏只给「打钱前结论卡」（headline、level 颜色、折叠 reasons、置信度小字、口径说明）；余额、待打包、月度汇总、逐笔明细统一收进「查看完整账单」折叠区，默认不展开。展开后 BTC 先余额与待打包，再逐笔与月度；ETH / TRON / Solana 先余额、月度、逐笔。不要退回「统计卡 + 表格」的通用后台结构。
-- 结论卡是首屏唯一视觉主体：大圆角、白底、柔和阴影、充足留白；结论标题 32–44px，颜色只由 `level` 决定：`safe` 绿、`caution` 橙、`danger` 红、`unknown` 灰；图标与文字徽标同时表达，不只靠颜色。字段缺失、`null`、算不出、非法枚举一律按 unknown 样式与 unknown 人话展示，禁止出现空白、`NaN`、`undefined`、`null`。
+- 信息层级围绕小白看事实：最近发生了什么 → 为什么 → 需要时再看流水。账单页首屏只给「链上事实结论卡」（headline、中性行为标签、数据完整度、折叠事实明细、口径说明）；余额、待打包、月度汇总、逐笔明细统一收进「查看完整账单」折叠区，默认不展开。展开后 BTC 先余额与待打包，再逐笔与月度；ETH / TRON / Solana 先余额、月度、逐笔。不要退回「统计卡 + 表格」的通用后台结构。
+- 结论卡是首屏唯一视觉主体：大圆角、白底、柔和阴影、充足留白；结论标题 32–44px，统一使用正文墨色，信息不足时用中性灰；不使用绿/橙/红三级风险色，不显示置信度百分比。字段缺失、`null`、算不出、非法枚举一律按 `unknown` 样式与事实文案展示，禁止出现空白、`NaN`、`undefined`、`null`。
+- 结论卡底部固定展示「仅陈述链上已发生的事实，不代表风险判断，也不构成投资建议。」；该句为产品指定的固定说明，不参与禁用词扫描。
 - 不再使用米色、牛皮纸、橙色顶栏、橙色徽章、粗描边卡片、票据齿孔（`.receipt-edge`）与纸张网格（`.paper-grid`）；不套任何现成后台模板或组件库默认皮相。
 - BTC 结论卡余额下方一行展示 `参考估值 US$ x · ¥ y`，紧跟"仅供参考，价格随行情波动"；价格为空时不占位、不显示 0。ETH / TRON / Solana 结论卡不展示法币估值，改为标注余额来源（Routescan / TronGrid / Solana 公共 RPC）。
 - 首页搜索框上方链选择由 `GET /api/chain/config` 驱动，默认选第一个可用链；采用胶囊分段选择，选中态为深墨绿实底白字，未选中为白底细边；链图标用内联 SVG，不引外网图标库；前端不硬编码链名、地址格式、占位和未开放文案。未开放链提交查询后显示后端返回的明确未开放错误，不展示空账单、不报错、不空白；输入其他链能识别的地址前缀时按配置自动切换。

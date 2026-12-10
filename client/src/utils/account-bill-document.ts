@@ -169,7 +169,7 @@ export function buildAccountBillText(
     });
   }
   lines.push('');
-  lines.push('以上为链上记录的客观整理，不判断风险，也不构成投资建议。');
+  lines.push('以上为链上记录的客观整理，不做身份定性，也不构成投资建议。');
   return lines.join('\n');
 }
 

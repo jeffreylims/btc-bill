@@ -39,7 +39,7 @@ export class VerdictService {
       const bill = await adapter.getAddressBill(address);
       const input = toVerdictInput(bill);
       if (input === null) {
-        return createUnknownVerdict(VERDICT_RULES_CONFIG);
+        return createUnknownVerdict();
       }
       return evaluateVerdict(input, VERDICT_RULES_CONFIG);
     } catch (error: unknown) {
@@ -52,7 +52,7 @@ export class VerdictService {
       this.logger.warn(
         `${chain} 地址结论计算失败：${this.describeError(error)}`,
       );
-      return createUnknownVerdict(VERDICT_RULES_CONFIG);
+      return createUnknownVerdict();
     }
   }
 

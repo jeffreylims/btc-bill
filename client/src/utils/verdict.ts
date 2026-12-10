@@ -1,21 +1,19 @@
 import type { AddressVerdict } from '@shared/api.interface';
-import {
-  isVerdictKind,
-  isVerdictLevel,
-} from '@shared/api.interface';
+import { isVerdictKind } from '@shared/api.interface';
 
 const UNKNOWN_REASONS: string[] = [
-  '接口没返回完整交易记录',
-  '无法基于现有数据判断',
-  '稍后刷新或换地址再试',
+  '接口未返回完整交易记录',
+  '缺少可核对的笔数、方向或金额',
+  '缺字段时不做行为归类',
 ];
+
+const DATA_COMPLETENESS_PATTERN = /^(字段齐全|缺 \d+ 项字段)$/;
 
 export const createUnknownVerdict = (): AddressVerdict => ({
   verdict: 'unknown',
-  level: 'unknown',
-  headline: '记录不足，暂时判断不了这个地址',
+  headline: '暂无可核对的交易记录',
   reasons: [...UNKNOWN_REASONS],
-  confidence: 0,
+  dataCompleteness: '缺 1 项字段',
 });
 
 export function normalizeVerdict(
@@ -24,13 +22,10 @@ export function normalizeVerdict(
   if (
     !value ||
     !isVerdictKind(value.verdict) ||
-    !isVerdictLevel(value.level) ||
     typeof value.headline !== 'string' ||
     value.headline.trim() === '' ||
-    typeof value.confidence !== 'number' ||
-    !Number.isFinite(value.confidence) ||
-    value.confidence < 0 ||
-    value.confidence > 1 ||
+    typeof value.dataCompleteness !== 'string' ||
+    !DATA_COMPLETENESS_PATTERN.test(value.dataCompleteness.trim()) ||
     !Array.isArray(value.reasons)
   ) {
     return createUnknownVerdict();
@@ -48,10 +43,8 @@ export function normalizeVerdict(
 
   return {
     verdict: value.verdict,
-    level: value.level,
     headline: value.headline.trim(),
     reasons,
-    confidence: value.confidence,
+    dataCompleteness: value.dataCompleteness.trim(),
   };
 }
-

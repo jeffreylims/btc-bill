@@ -1,18 +1,8 @@
 import { useState } from 'react';
-import {
-  ChevronDown,
-  CircleHelp,
-  Info,
-  ShieldAlert,
-  ShieldCheck,
-  TriangleAlert,
-} from 'lucide-react';
+import { ChevronDown, ClipboardList, Info } from 'lucide-react';
 
-import type {
-  AddressVerdict,
-  VerdictLevel,
-} from '@shared/api.interface';
-import { VERDICT_LEVEL_LABELS } from '@shared/api.interface';
+import type { AddressVerdict } from '@shared/api.interface';
+import { VERDICT_KIND_LABELS } from '@shared/api.interface';
 import {
   Collapsible,
   CollapsibleContent,
@@ -25,53 +15,13 @@ interface VerdictCardProps {
   verdict: AddressVerdict | null | undefined;
 }
 
-const LEVEL_STYLES: Record<
-  VerdictLevel,
-  {
-    rail: string;
-    badge: string;
-    headline: string;
-    iconWrap: string;
-  }
-> = {
-  safe: {
-    rail: 'bg-status-income',
-    badge: 'bg-status-income-soft text-status-income',
-    headline: 'text-status-income',
-    iconWrap: 'bg-status-income-soft text-status-income',
-  },
-  caution: {
-    rail: 'bg-status-pending',
-    badge: 'bg-status-pending-soft text-status-pending',
-    headline: 'text-status-pending',
-    iconWrap: 'bg-status-pending-soft text-status-pending',
-  },
-  danger: {
-    rail: 'bg-status-expense',
-    badge: 'bg-status-expense-soft text-status-expense',
-    headline: 'text-status-expense',
-    iconWrap: 'bg-status-expense-soft text-status-expense',
-  },
-  unknown: {
-    rail: 'bg-status-self/50',
-    badge: 'bg-secondary text-muted-foreground',
-    headline: 'text-muted-foreground',
-    iconWrap: 'bg-secondary text-muted-foreground',
-  },
-};
-
-const LEVEL_ICONS = {
-  safe: ShieldCheck,
-  caution: ShieldAlert,
-  danger: TriangleAlert,
-  unknown: CircleHelp,
-};
+const FACTUAL_DISCLAIMER =
+  '仅陈述链上已发生的事实，不代表风险判断，也不构成投资建议。';
 
 const VerdictCard = ({ verdict }: VerdictCardProps) => {
   const [open, setOpen] = useState(false);
   const safeVerdict = normalizeVerdict(verdict);
-  const styles = LEVEL_STYLES[safeVerdict.level];
-  const LevelIcon = LEVEL_ICONS[safeVerdict.level];
+  const isUnknown = safeVerdict.verdict === 'unknown';
 
   return (
     <section
@@ -79,32 +29,36 @@ const VerdictCard = ({ verdict }: VerdictCardProps) => {
       aria-live="polite"
     >
       <span
-        className={cn('absolute inset-y-0 left-0 w-[5px]', styles.rail)}
+        className={cn(
+          'absolute inset-y-0 left-0 w-[5px]',
+          isUnknown ? 'bg-border' : 'bg-primary/65',
+        )}
         aria-hidden="true"
       />
 
       <div className="flex items-start justify-between gap-6">
         <div className="min-w-0">
-          <p className="eyebrow">打钱前结论</p>
+          <p className="eyebrow">链上事实结论</p>
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
             <span
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold',
-                styles.badge,
+                'inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold',
+                isUnknown
+                  ? 'bg-secondary text-muted-foreground'
+                  : 'bg-primary/10 text-primary',
               )}
             >
-              <LevelIcon className="size-3.5" aria-hidden="true" />
-              {VERDICT_LEVEL_LABELS[safeVerdict.level]}
+              {VERDICT_KIND_LABELS[safeVerdict.verdict]}
             </span>
             <span className="text-[11px] text-muted-foreground">
-              规则置信度 {Math.round(safeVerdict.confidence * 100)}%
+              数据完整度 · {safeVerdict.dataCompleteness}
             </span>
           </div>
 
           <h2
             className={cn(
-              'font-display mt-5 max-w-[720px] break-words text-balance text-[33px] font-semibold leading-[1.16] sm:text-[38px] md:text-[44px]',
-              styles.headline,
+              'font-display mt-5 max-w-[820px] break-words text-balance text-[33px] font-semibold leading-[1.16] sm:text-[38px] md:text-[40px]',
+              isUnknown ? 'text-muted-foreground' : 'text-foreground',
             )}
           >
             {safeVerdict.headline}
@@ -116,7 +70,7 @@ const VerdictCard = ({ verdict }: VerdictCardProps) => {
                 type="button"
                 className="group mt-5 inline-flex items-center gap-1.5 rounded-full text-[12px] font-medium text-foreground/75 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/15"
               >
-                为什么这么判断
+                查看事实明细
                 <ChevronDown
                   className={cn(
                     'size-3.5 transition-transform duration-200 group-data-[state=open]:rotate-180',
@@ -147,21 +101,25 @@ const VerdictCard = ({ verdict }: VerdictCardProps) => {
         <div
           className={cn(
             'hidden size-16 shrink-0 items-center justify-center rounded-[20px] sm:flex md:size-20',
-            styles.iconWrap,
+            isUnknown
+              ? 'bg-secondary text-muted-foreground'
+              : 'bg-primary/10 text-primary',
           )}
           aria-hidden="true"
         >
-          <LevelIcon className="size-7 md:size-8" />
+          <ClipboardList className="size-7 md:size-8" />
         </div>
       </div>
 
-      <p className="mt-7 flex items-start gap-2 border-t border-border/60 pt-4 text-[10px] leading-5 text-muted-foreground">
-        <Info className="mt-0.5 size-3.5 shrink-0" />
-        <span>
-          基于最近一批可见记录（约最近 50
-          笔），不等于链上完整历史；规则只陈述链上特征，不做身份定性。
-        </span>
-      </p>
+      <div className="mt-7 space-y-1.5 border-t border-border/60 pt-4 text-[10px] leading-5 text-muted-foreground">
+        <p className="flex items-start gap-2">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>{FACTUAL_DISCLAIMER}</span>
+        </p>
+        <p className="pl-5">
+          基于最近一批可见记录（约最近 50 笔），不等于链上完整历史。
+        </p>
+      </div>
     </section>
   );
 };

@@ -49,6 +49,10 @@ export function toVerdictInput(
         ...bill.pendingTxs.map(fromBtcTx),
       ],
       pendingCount: bill.pendingTxs.length,
+      pendingKnown: true,
+      balanceAtomic: bill.balanceSat,
+      symbol: 'BTC',
+      decimals: 8,
     };
   }
 
@@ -59,6 +63,10 @@ export function toVerdictInput(
     return {
       transactions: bill.confirmedTxs.map(fromEthTx),
       pendingCount: 0,
+      pendingKnown: false,
+      balanceAtomic: bill.balanceWei,
+      symbol: 'ETH',
+      decimals: 18,
     };
   }
 
@@ -75,6 +83,10 @@ export function toVerdictInput(
     return {
       transactions: nativeTxs.map(fromAccountTx),
       pendingCount: 0,
+      pendingKnown: false,
+      balanceAtomic: bill.balanceAtomic,
+      symbol: bill.symbol,
+      decimals: bill.decimals,
     };
   }
 

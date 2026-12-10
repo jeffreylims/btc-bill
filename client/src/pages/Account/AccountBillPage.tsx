@@ -211,7 +211,7 @@ const AccountBillView = ({
             <AccountTransactionTable bill={bill} />
             <AccountLimitsNotice bill={bill} />
             <p className="pb-2 text-center text-[10px] leading-5 text-muted-foreground">
-              以上为链上记录的客观整理，不判断风险，也不构成投资建议。
+              以上为链上记录的客观整理，不做身份定性，也不构成投资建议。
             </p>
           </div>
         ) : null}

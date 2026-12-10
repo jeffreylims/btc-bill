@@ -196,7 +196,7 @@ const EthBillDocumentPanel = ({ bill }: EthBillDocumentPanelProps) => {
 
         <p className="mt-4 border-t border-dashed border-border/60 pt-3 text-[10px] leading-5 text-muted-foreground">
           以上是公开接口返回的最近一批普通交易，不是完整历史；不含 ERC-20
-          代币与合约内部转账。只客观整理已经发生的事实，不构成风险判断或投资建议。
+          代币与合约内部转账。只客观整理已经发生的事实，不做身份定性，也不构成投资建议。
         </p>
       </div>
 

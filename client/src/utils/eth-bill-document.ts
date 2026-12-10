@@ -27,7 +27,7 @@ import {
 } from './eth-summary';
 
 const ETH_SCOPE_NOTE =
-  '数据来自 Routescan 公开接口（免 key），余额是地址当前全量 ETH 主币余额；交易明细通常最多返回最近 50 笔普通交易，不是完整历史。不含 ERC-20 / NFT 代币转账、合约内部转账和代币余额，不做风险定性。';
+  '数据来自 Routescan 公开接口（免 key），余额是地址当前全量 ETH 主币余额；交易明细通常最多返回最近 50 笔普通交易，不是完整历史。不含 ERC-20 / NFT 代币转账、合约内部转账和代币余额，不做身份定性。';
 
 const DIRECTION_LABELS: Record<BtcDirection, string> = {
   in: '收入',
@@ -138,7 +138,7 @@ export function buildEthBillText(bill: EthAddressBill): string {
     });
   }
   lines.push('');
-  lines.push('以上为链上记录的客观整理，不判断风险，也不构成投资建议。');
+  lines.push('以上为链上记录的客观整理，不做身份定性，也不构成投资建议。');
 
   return lines.join('\n');
 }

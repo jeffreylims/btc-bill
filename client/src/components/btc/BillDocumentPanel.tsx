@@ -227,7 +227,7 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
         ) : null}
 
         <p className="mt-4 border-t border-dashed border-border/60 pt-3 text-[10px] leading-5 text-muted-foreground">
-          以上是公开接口返回的最近一批链上记录，不是完整历史；只客观整理已经发生的事实，不构成风险判断或投资建议。
+          以上是公开接口返回的最近一批链上记录，不是完整历史；只客观整理已经发生的事实，不做身份定性，也不构成投资建议。
         </p>
       </div>
 

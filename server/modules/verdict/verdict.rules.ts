@@ -1,12 +1,12 @@
 import type {
   AddressVerdict,
   VerdictKind,
-  VerdictLevel,
 } from '@shared/api.interface';
 
 import type { VerdictRuleConfig } from './verdict.config';
 
 const SECONDS_PER_DAY = 24 * 60 * 60;
+const MAX_DISPLAY_DECIMALS = 9;
 
 export type VerdictDirection = 'in' | 'out' | 'self' | null;
 
@@ -22,6 +22,11 @@ export interface VerdictTransactionInput {
 export interface VerdictInput {
   transactions: VerdictTransactionInput[];
   pendingCount: number;
+  /** BTC 会返回待打包记录；其他链不轮询待打包 */
+  pendingKnown?: boolean;
+  balanceAtomic?: number | string | null;
+  symbol?: string;
+  decimals?: number;
 }
 
 const isVerdictDirection = (
@@ -42,40 +47,65 @@ const parseAtomic = (value: unknown): bigint | null => {
   return null;
 };
 
+const formatAtomicAmount = (
+  value: bigint,
+  decimals: number,
+): string => {
+  const safeDecimals = Math.max(0, Math.min(decimals, MAX_DISPLAY_DECIMALS));
+  const unit = 10n ** BigInt(decimals);
+  const whole = value / unit;
+  const fraction = (value % unit)
+    .toString()
+    .padStart(decimals, '0')
+    .slice(0, safeDecimals)
+    .replace(/0+$/, '');
+
+  return fraction === '' ? whole.toString() : `${whole}.${fraction}`;
+};
+
+const formatDataCompleteness = (missingFieldCount: number): string =>
+  missingFieldCount > 0
+    ? `缺 ${missingFieldCount} 项字段`
+    : '字段齐全';
+
 const buildVerdict = (
   kind: VerdictKind,
-  level: VerdictLevel,
   headline: string,
   reasons: string[],
-  config: VerdictRuleConfig,
+  missingFieldCount: number,
 ): AddressVerdict => ({
   verdict: kind,
-  level,
   headline,
-  reasons: reasons.slice(0, 3),
-  confidence: config.confidence[kind],
+  reasons: reasons.filter((reason: string) => reason !== '').slice(0, 3),
+  dataCompleteness: formatDataCompleteness(missingFieldCount),
 });
 
 export const createUnknownVerdict = (
-  config: VerdictRuleConfig,
+  missingFieldCount: number = 1,
 ): AddressVerdict =>
   buildVerdict(
     'unknown',
-    'unknown',
-    '记录不足，暂时判断不了这个地址',
+    '暂无可核对的交易记录',
     [
-      '接口没返回完整交易记录',
-      '无法基于现有数据判断',
-      '稍后刷新或换地址再试',
+      '接口未返回完整交易记录',
+      '缺少可核对的笔数、方向或金额',
+      '缺字段时不做行为归类',
     ],
-    config,
+    missingFieldCount,
   );
 
-const formatDays = (days: number | null): string => {
-  if (days === null) {
-    return '最近一笔时间暂缺';
+const formatDays = (days: number): string =>
+  days === 0 ? '最近一笔就在今天' : `最近一笔在 ${days} 天前`;
+
+const formatBalance = (
+  balance: bigint | null,
+  symbol: string | null,
+  decimals: number | null,
+): string => {
+  if (balance === null || symbol === null || decimals === null) {
+    return '余额暂缺';
   }
-  return days === 0 ? '最近一笔就在今天' : `最近一笔在 ${days} 天前`;
+  return `余额 ${formatAtomicAmount(balance, decimals)} ${symbol}`;
 };
 
 export function evaluateVerdict(
@@ -91,25 +121,64 @@ export function evaluateVerdict(
     pendingCount < 0 ||
     pendingCount > transactions.length
   ) {
-    return createUnknownVerdict(config);
+    return createUnknownVerdict(1);
   }
 
   let inCount = 0;
   let outCount = 0;
+  let selfCount = 0;
+  let validCount = 0;
   let lastBlockTime: number | null = null;
   let totalIncome = 0n;
   let maxInflow = 0n;
+  let missingFieldCount = 0;
+  let missingCoreFieldCount = 0;
+  let hasMissingCoreField = false;
 
   for (const tx of transactions) {
-    if (tx === null || !isVerdictDirection(tx.direction)) {
-      return createUnknownVerdict(config);
-    }
-    const inflow = parseAtomic(tx.inflowAtomic);
-    const outflow = parseAtomic(tx.outflowAtomic);
-    if (inflow === null || outflow === null) {
-      return createUnknownVerdict(config);
+    if (tx === null) {
+      missingFieldCount += 1;
+      missingCoreFieldCount += 1;
+      hasMissingCoreField = true;
+      continue;
     }
 
+    const directionValid = isVerdictDirection(tx.direction);
+    const inflow = parseAtomic(tx.inflowAtomic);
+    const outflow = parseAtomic(tx.outflowAtomic);
+
+    if (!directionValid) {
+      missingFieldCount += 1;
+      missingCoreFieldCount += 1;
+      hasMissingCoreField = true;
+    }
+    if (inflow === null) {
+      missingFieldCount += 1;
+      missingCoreFieldCount += 1;
+      hasMissingCoreField = true;
+    }
+    if (outflow === null) {
+      missingFieldCount += 1;
+      missingCoreFieldCount += 1;
+      hasMissingCoreField = true;
+    }
+    if (
+      typeof tx.blockTime !== 'number' ||
+      !Number.isFinite(tx.blockTime) ||
+      tx.blockTime <= 0
+    ) {
+      missingFieldCount += 1;
+    }
+
+    if (
+      !directionValid ||
+      inflow === null ||
+      outflow === null
+    ) {
+      continue;
+    }
+
+    validCount += 1;
     if (tx.direction === 'in') {
       inCount += 1;
       if (tx.isSpecial !== true) {
@@ -120,6 +189,8 @@ export function evaluateVerdict(
       }
     } else if (tx.direction === 'out') {
       outCount += 1;
+    } else {
+      selfCount += 1;
     }
 
     if (
@@ -128,25 +199,80 @@ export function evaluateVerdict(
       tx.blockTime > 0
     ) {
       lastBlockTime =
-        lastBlockTime === null ? tx.blockTime : Math.max(lastBlockTime, tx.blockTime);
+        lastBlockTime === null
+          ? tx.blockTime
+          : Math.max(lastBlockTime, tx.blockTime);
     }
   }
 
+  const balance = parseAtomic(input.balanceAtomic);
+  const symbol =
+    typeof input.symbol === 'string' && input.symbol.trim() !== ''
+      ? input.symbol.trim()
+      : null;
+  const decimals =
+    typeof input.decimals === 'number' &&
+    Number.isInteger(input.decimals) &&
+    input.decimals >= 0
+      ? input.decimals
+      : null;
+  if (balance === null) {
+    missingFieldCount += 1;
+  }
+
   const totalCount = transactions.length;
-  if (totalCount <= config.fresh.maxTxCount) {
+  const balanceText = formatBalance(balance, symbol, decimals);
+  const pendingKnown = input.pendingKnown === true;
+  const pendingText = pendingKnown
+    ? `未确认 ${pendingCount} 笔`
+    : '';
+  const concentrationRatio =
+    totalIncome > 0n
+      ? Number(maxInflow) / Number(totalIncome)
+      : null;
+  const concentrationPercent =
+    concentrationRatio === null
+      ? null
+      : Math.round(concentrationRatio * 100);
+  const concentrationText =
+    concentrationPercent === null
+      ? ''
+      : `最大单笔转入占总收入 ${concentrationPercent}%`;
+
+  if (hasMissingCoreField) {
     return buildVerdict(
-      'fresh_address',
       'unknown',
-      '这是个几乎没有交易记录的新地址',
+      '交易字段不完整，暂不归类',
       [
-        '可见交易记录为 0 笔',
-        '没有历史可参考',
-        '首次往来建议小额测试',
+        `可见交易 ${totalCount} 笔；${balanceText}`,
+        `方向或金额字段有 ${missingCoreFieldCount} 项为空`,
+        `已核对 ${validCount} 笔`,
       ],
-      config,
+      missingFieldCount,
     );
   }
 
+  if (totalCount <= config.fresh.maxTxCount) {
+    return buildVerdict(
+      'fresh_address',
+      '可见交易 0 笔',
+      [
+        balanceText,
+        '没有已确认或待打包记录',
+        pendingText,
+      ],
+      missingFieldCount,
+    );
+  }
+
+  const flowParts = [
+    `进账 ${inCount} 笔`,
+    `转出 ${outCount} 笔`,
+  ];
+  if (selfCount > 0) {
+    flowParts.push(`自转 ${selfCount} 笔`);
+  }
+  const flowText = flowParts.join('、');
   const daysSinceLastTx =
     lastBlockTime === null
       ? null
@@ -154,91 +280,87 @@ export function evaluateVerdict(
           0,
           Math.floor((nowSeconds - lastBlockTime) / SECONDS_PER_DAY),
         );
+  const recentText =
+    daysSinceLastTx === null
+      ? '最近一笔时间暂缺'
+      : formatDays(daysSinceLastTx);
 
   if (inCount >= 1 && outCount === 0) {
     return buildVerdict(
       'receiving_only',
-      'caution',
-      '只进不出，像是收款钱包，建议再核实',
+      `只收不出：进账 ${inCount} 笔`,
       [
-        `进账 ${inCount} 笔但没有一笔转出`,
-        formatDays(daysSinceLastTx),
-        '只进不出常见于收款钱包，也可能是归集地址，建议核实对方身份',
+        `${flowText}；${recentText}`,
+        [concentrationText, pendingText].filter(Boolean).join('；'),
+        balanceText,
       ],
-      config,
+      missingFieldCount,
     );
   }
 
   if (outCount >= 1 && inCount === 0) {
     return buildVerdict(
       'sending_only',
-      'caution',
-      '只出不进，像是中转或已经停用',
+      `只出不进：转出 ${outCount} 笔`,
       [
-        `转出 ${outCount} 笔但没有进账`,
-        formatDays(daysSinceLastTx),
-        '只出不进常见于中转地址或弃用地址',
+        `${flowText}；${recentText}`,
+        pendingText,
+        balanceText,
       ],
-      config,
+      missingFieldCount,
     );
   }
 
   if (daysSinceLastTx === null) {
-    return createUnknownVerdict(config);
+    return buildVerdict(
+      'unknown',
+      '交易时间字段为空，暂不归类',
+      [
+        `可见交易 ${totalCount} 笔；${balanceText}`,
+        `${flowText}；最近一笔时间暂缺`,
+        [concentrationText, pendingText].filter(Boolean).join('；'),
+      ],
+      missingFieldCount,
+    );
   }
 
   if (daysSinceLastTx >= config.longIdle.days) {
     return buildVerdict(
       'long_idle',
-      'caution',
-      '这个地址很久没动了，可能是沉睡地址',
+      `最近一笔在 ${daysSinceLastTx} 天前，可见 ${totalCount} 笔`,
       [
-        `最近一笔已经是 ${daysSinceLastTx} 天前`,
-        `可见期间进账 ${inCount} 笔、转出 ${outCount} 笔`,
-        '长时间没活动，不代表有问题，只是参考价值有限',
+        `${flowText}；${recentText}`,
+        [concentrationText, pendingText].filter(Boolean).join('；'),
+        balanceText,
       ],
-      config,
+      missingFieldCount,
     );
   }
 
-  const concentrationRatio =
-    totalIncome > 0n
-      ? Number((maxInflow * 1000n) / totalIncome) / 1000
-      : 0;
-  const pendingRatio = pendingCount / totalCount;
-  const suspiciousReasons: string[] = [];
-
-  if (concentrationRatio >= config.suspicious.concentrationRatio) {
-    suspiciousReasons.push(
-      `最大一笔进账占总收入 ${Math.round(concentrationRatio * 100)}%`,
-    );
-  }
-  if (pendingRatio >= config.suspicious.pendingRatio) {
-    suspiciousReasons.push(`有 ${pendingCount} 笔还没确认`);
-  }
-
-  if (suspiciousReasons.length > 0) {
+  if (
+    concentrationRatio !== null &&
+    concentrationRatio >= config.concentration.ratio
+  ) {
     return buildVerdict(
-      'suspicious_pattern',
-      'danger',
-      '记录里有高风险特征，建议谨慎打钱',
+      'concentrated_inflow',
+      `最大单笔转入占总收入 ${concentrationPercent}%`,
       [
-        ...suspiciousReasons,
-        '这类集中或未确认特征需要留意，打钱前再核实',
+        `${flowText}；${recentText}`,
+        pendingText,
+        balanceText,
       ],
-      config,
+      missingFieldCount,
     );
   }
 
   return buildVerdict(
-    'active_normal',
-    'safe',
-    '有收有支、近期活跃，记录看起来正常',
+    'active_recent',
+    `进账 ${inCount} 笔、转出 ${outCount} 笔，${recentText}`,
     [
-      `近期有进账也有转出，共 ${totalCount} 笔`,
-      formatDays(daysSinceLastTx),
-      '没有大额集中转入或大量未确认',
+      `${flowText}；${recentText}`,
+      [concentrationText, pendingText].filter(Boolean).join('；'),
+      balanceText,
     ],
-    config,
+    missingFieldCount,
   );
 }

@@ -48,38 +48,35 @@ export interface ChainConfigList {
 
 export const VERDICT_KINDS = [
   'fresh_address',
-  'active_normal',
+  'active_recent',
   'long_idle',
   'receiving_only',
   'sending_only',
-  'suspicious_pattern',
+  'concentrated_inflow',
   'unknown',
 ] as const;
 export type VerdictKind = (typeof VERDICT_KINDS)[number];
 export const isVerdictKind = (v: string): v is VerdictKind =>
   (VERDICT_KINDS as readonly string[]).includes(v);
-
-export const VERDICT_LEVELS = ['safe', 'caution', 'danger', 'unknown'] as const;
-export type VerdictLevel = (typeof VERDICT_LEVELS)[number];
-export const isVerdictLevel = (v: string): v is VerdictLevel =>
-  (VERDICT_LEVELS as readonly string[]).includes(v);
-export const VERDICT_LEVEL_LABELS: Record<VerdictLevel, string> = {
-  safe: '看起来正常',
-  caution: '需要留意',
-  danger: '需要谨慎',
-  unknown: '判断不了',
+export const VERDICT_KIND_LABELS: Record<VerdictKind, string> = {
+  fresh_address: '全新地址',
+  active_recent: '有收有支',
+  long_idle: '长期沉默',
+  receiving_only: '只收不出',
+  sending_only: '只出不进',
+  concentrated_inflow: '单笔集中',
+  unknown: '信息不足',
 };
 
-/** 地址打钱前的规则结论，不包含身份或风险定性 */
+/** 地址行为事实概览，不包含身份定性或风险判断 */
 export interface AddressVerdict {
   verdict: VerdictKind;
-  level: VerdictLevel;
-  /** 不超过 40 字的中文结论 */
+  /** 不超过 40 字的中文事实描述 */
   headline: string;
-  /** 3 条以内人话理由 */
+  /** 3 条以内可核对的事实 */
   reasons: string[];
-  /** 规则置信度，0–1 */
-  confidence: number;
+  /** 必填字段完整度：字段齐全 / 缺 N 项字段 */
+  dataCompleteness: string;
 }
 
 export const BTC_ADDRESS_TYPES = ['legacy', 'p2sh', 'segwit', 'taproot'] as const;
