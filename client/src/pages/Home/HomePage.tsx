@@ -15,6 +15,11 @@ import { Button } from '@client/src/components/ui/button';
 import { Input } from '@client/src/components/ui/input';
 import { checkBtcAddress } from '@client/src/utils/btc';
 
+import ChainSelector, {
+  HOME_CHAIN_OPTIONS,
+  type HomeChain,
+} from './ChainSelector';
+
 const EXAMPLE_ADDRESS = 'bc1qzmtn0q92ayejt2hpffvlktcpmyy7vvsd06sefu';
 
 const ADDRESS_HINTS: { prefix: string; label: string }[] = [
@@ -47,10 +52,16 @@ const CHECK_PARTS = [
 const HomePage = () => {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [chain, setChain] = useState<HomeChain>('btc');
   const [address, setAddress] = useState('');
   const [error, setError] = useState('');
+  const activeChain = HOME_CHAIN_OPTIONS[chain];
+  const isBtc = chain === 'btc';
 
   const goToBill = (value: string): void => {
+    if (!isBtc) {
+      return;
+    }
     const check = checkBtcAddress(value);
     if (check.ok === false) {
       setError(check.message);
@@ -66,13 +77,18 @@ const HomePage = () => {
     goToBill(address);
   };
 
+  const handleChainChange = (nextChain: HomeChain): void => {
+    setChain(nextChain);
+    setError('');
+  };
+
   return (
     <div className="rise space-y-8">
       <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
         <section>
           <div className="flex items-center gap-2.5 text-[11px] font-medium tracking-wide text-primary">
             <span className="h-px w-7 bg-primary/50" />
-            BTC 主网 · 帮你看懂一笔转账
+            {activeChain.eyebrow}
           </div>
 
           <h1 className="font-display mt-4 text-[28px] font-black leading-[1.25] md:text-[36px]">
@@ -81,16 +97,27 @@ const HomePage = () => {
             到账了没有？
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-7 text-muted-foreground">
-            输入一个 BTC 地址，先告诉你最近一笔成没成功，再把这段时间收了多少、花了多少、每笔手续费扣了多少拆开写清楚。
+            {activeChain.intro}
           </p>
 
           <div className="mt-7 rounded-lg border border-border bg-card p-4 shadow-sm md:p-5">
+            <div className="mb-4 border-b border-border pb-4">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
+                  选择链
+                </p>
+                <p className="text-[10px] text-muted-foreground">
+                  当前仅 BTC 可查询
+                </p>
+              </div>
+              <ChainSelector value={chain} onChange={handleChainChange} />
+            </div>
             <form onSubmit={handleSubmit} noValidate>
               <label
                 htmlFor="btc-address"
                 className="mb-2 block text-xs font-medium text-foreground"
               >
-                BTC 地址
+                {activeChain.addressLabel}
               </label>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative min-w-0 flex-1">
@@ -98,23 +125,31 @@ const HomePage = () => {
                   <Input
                     id="btc-address"
                     ref={inputRef}
-                    value={address}
+                    value={isBtc ? address : ''}
                     onChange={(event) => {
                       setAddress(event.target.value);
                       if (error) {
                         setError('');
                       }
                     }}
-                    placeholder="粘贴 1 / 3 / bc1 开头的地址"
+                    placeholder={activeChain.placeholder}
                     autoComplete="off"
                     spellCheck={false}
-                    aria-invalid={error !== ''}
-                    aria-describedby={error ? 'btc-address-error' : undefined}
+                    disabled={!isBtc}
+                    aria-invalid={isBtc && error !== ''}
+                    aria-describedby={
+                      isBtc && error ? 'btc-address-error' : undefined
+                    }
                     className="tnum h-10 pl-9 text-[13px]"
                   />
                 </div>
-                <Button type="submit" size="lg" className="shrink-0">
-                  查看账单
+                <Button
+                  type="submit"
+                  size="lg"
+                  className="shrink-0"
+                  disabled={!isBtc}
+                >
+                  {isBtc ? '查看账单' : '暂未开放'}
                   <ArrowRight />
                 </Button>
               </div>
@@ -129,26 +164,33 @@ const HomePage = () => {
               ) : null}
             </form>
 
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-              {ADDRESS_HINTS.map((hint) => (
-                <span
-                  key={hint.prefix}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-[11px] text-muted-foreground"
+            {isBtc ? (
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                {ADDRESS_HINTS.map((hint) => (
+                  <span
+                    key={hint.prefix}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-[11px] text-muted-foreground"
+                  >
+                    <b className="tnum font-medium text-foreground">
+                      {hint.prefix}
+                    </b>
+                    {hint.label}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => goToBill(EXAMPLE_ADDRESS)}
+                  className="ml-auto text-[11px] font-medium text-primary underline-offset-4 hover:underline"
                 >
-                  <b className="tnum font-medium text-foreground">
-                    {hint.prefix}
-                  </b>
-                  {hint.label}
-                </span>
-              ))}
-              <button
-                type="button"
-                onClick={() => goToBill(EXAMPLE_ADDRESS)}
-                className="ml-auto text-[11px] font-medium text-primary underline-offset-4 hover:underline"
-              >
-                试用示例地址
-              </button>
-            </div>
+                  试用示例地址
+                </button>
+              </div>
+            ) : (
+              <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-muted-foreground">
+                <Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                该链查询暂未开放，当前仅支持 BTC 地址。
+              </p>
+            )}
           </div>
 
           <div className="mt-4 flex items-start gap-3 rounded-lg border border-border bg-card p-4">
