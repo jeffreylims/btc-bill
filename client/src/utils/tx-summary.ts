@@ -4,7 +4,10 @@ import type {
   BtcTxInputAddress,
   BtcTxItem,
 } from '@shared/api.interface';
-import { BTC_ADDRESS_TYPE_SHORT_LABELS } from '@shared/api.interface';
+import {
+  BTC_ADDRESS_TYPE_SHORT_LABELS,
+  BTC_DIRECTION_LABELS,
+} from '@shared/api.interface';
 
 import { formatBtc, formatSignedBtc } from './btc';
 
@@ -101,6 +104,9 @@ export function formatTxAmount(tx: BtcTxItem): string {
 
 export function txAmountLabel(tx: BtcTxItem, confirmed = true): string {
   const prefix = confirmed ? '' : '预计';
+  if (tx.isCoinbase) {
+    return `${prefix}系统奖励`;
+  }
   if (tx.direction === 'in') {
     return `${prefix}到账`;
   }
@@ -127,19 +133,37 @@ export function confirmationText(confirmations: number): string {
 }
 
 export function feeBearerText(bearer: BtcFeeBearer): string {
+  if (bearer === 'none') {
+    return '系统奖励，不涉及转账手续费';
+  }
   return bearer === 'counterparty'
     ? '对方承担，本地址不扣费'
     : '本地址支付';
 }
 
 export function feeOwnerText(tx: BtcTxItem): string {
-  return feeBearerText(tx.feeBearer);
+  return tx.isCoinbase
+    ? '系统奖励，不涉及转账手续费'
+    : feeBearerText(tx.feeBearer);
+}
+
+export function txDirectionLabel(tx: BtcTxItem): string {
+  return tx.isCoinbase ? '系统奖励' : BTC_DIRECTION_LABELS[tx.direction];
 }
 
 export function describeTx(tx: BtcTxItem, includeStatus = true): string {
   const status = confirmationText(tx.confirmations);
-  const ending = includeStatus ? `；${status}。` : '。';
+  const rbfNote = tx.rbfSignaled
+    ? '；这笔交易带 RBF 标记，确认前可能被另一笔更高手续费的交易替换'
+    : '';
+  const ending = `${rbfNote}${includeStatus ? `；${status}` : ''}。`;
   const money = getTxBreakdown(tx);
+
+  if (tx.isCoinbase) {
+    return `这是区块出块奖励：系统新发行 ${formatBtc(
+      tx.inflowSat,
+    )} BTC 发给矿工，不是有人转给你，不计作转账收入${ending}`;
+  }
 
   if (tx.direction === 'in') {
     const feeText =

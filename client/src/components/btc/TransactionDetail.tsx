@@ -3,6 +3,7 @@ import type { BtcTxAddress, BtcTxItem } from '@shared/api.interface';
 import { formatBlockTime, formatBtc, shortenMiddle } from '@client/src/utils/btc';
 import {
   confirmationText,
+  describeTx,
   feeOwnerText,
   formatTxAmount,
   txAmountClass,
@@ -121,6 +122,14 @@ const TransactionDetail = ({ tx }: TransactionDetailProps) => (
           {formatBtc(tx.netSat)} BTC
         </dd>
       </div>
+      {tx.isCoinbase || tx.rbfSignaled ? (
+        <div className="col-span-2">
+          <dt className="text-muted-foreground">状态说明</dt>
+          <dd className="mt-1 text-[11px] leading-5 text-foreground">
+            {describeTx(tx, false)}
+          </dd>
+        </div>
+      ) : null}
       <div className="col-span-2">
         <dt className="text-muted-foreground">交易哈希</dt>
         <dd className="mt-1 flex items-start gap-1.5">

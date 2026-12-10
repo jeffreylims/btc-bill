@@ -13,19 +13,26 @@ const DIRECTION_STYLES: Record<BtcDirection, string> = {
 
 interface DirectionBadgeProps {
   direction: BtcDirection;
+  isCoinbase?: boolean;
   className?: string;
 }
 
-const DirectionBadge = ({ direction, className }: DirectionBadgeProps) => (
+const DirectionBadge = ({
+  direction,
+  isCoinbase = false,
+  className,
+}: DirectionBadgeProps) => (
   <Badge
     variant="outline"
     className={cn(
       'rounded px-1.5 py-0 text-[11px] font-medium',
-      DIRECTION_STYLES[direction],
+      isCoinbase
+        ? 'border-primary/25 bg-primary/5 text-primary'
+        : DIRECTION_STYLES[direction],
       className,
     )}
   >
-    {BTC_DIRECTION_LABELS[direction]}
+    {isCoinbase ? '系统奖励' : BTC_DIRECTION_LABELS[direction]}
   </Badge>
 );
 

@@ -32,11 +32,12 @@ export type BtcDataSource = (typeof BTC_DATA_SOURCES)[number];
 export const isBtcDataSource = (v: string): v is BtcDataSource =>
   (BTC_DATA_SOURCES as readonly string[]).includes(v);
 
-export const BTC_FEE_BEARERS = ['self', 'counterparty'] as const;
+export const BTC_FEE_BEARERS = ['self', 'counterparty', 'none'] as const;
 export type BtcFeeBearer = (typeof BTC_FEE_BEARERS)[number];
 export const BTC_FEE_BEARER_LABELS: Record<BtcFeeBearer, string> = {
   self: '本地址支付',
   counterparty: '付款方支付',
+  none: '不涉及转账手续费',
 };
 
 /** 一笔交易的输入或输出地址 */
@@ -65,8 +66,12 @@ export interface BtcTxItem {
   netSat: number;
   /** 该笔交易的链上手续费，发送方支付 */
   feeSat: number;
-  /** 手续费由谁承担：本地址发出时为本地址，纯收入时为付款方 */
+  /** 手续费由谁承担：本地址发出时为本地址，纯收入时为付款方，coinbase 为无 */
   feeBearer: BtcFeeBearer;
+  /** 是否为区块出块奖励（coinbase），奖励由系统新发行，不是他人转账 */
+  isCoinbase: boolean;
+  /** 未确认交易是否带 RBF 信号（输入 sequence < 0xfffffffe），可能被更高手续费交易替换 */
+  rbfSignaled: boolean;
   confirmed: boolean;
   /** 已确认数，待打包为 0 */
   confirmations: number;
@@ -92,9 +97,16 @@ export interface BtcAddressStats {
 export interface BtcMonthlySummary {
   /** YYYY-MM，按 Asia/Shanghai 归月 */
   month: string;
+  /** 已确认交易笔数，含系统奖励交易 */
   txCount: number;
+  /** 其中区块出块奖励笔数 */
+  coinbaseCount: number;
+  /** 他人转账到账合计，不含系统奖励 */
   incomeSat: number;
+  /** 区块出块奖励合计，不是转账收入 */
+  coinbaseSat: number;
   expenseSat: number;
+  /** 转账到账 + 系统奖励 − 扣款 */
   netSat: number;
 }
 

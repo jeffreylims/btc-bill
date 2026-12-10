@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import ConfirmedBadge from './ConfirmedBadge';
 import DirectionBadge from './DirectionBadge';
 import GlossaryTerm from './GlossaryTerm';
+import RbfBadge from './RbfBadge';
 
 interface BillConclusionProps {
   bill: BtcAddressBill;
@@ -63,14 +64,22 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
             <div className="rounded-md border border-border bg-background/60 p-3">
               <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
                 <ArrowDownLeft className="size-3.5 text-status-income" />
-                <GlossaryTerm term="batch">本批</GlossaryTerm>到账
+                <GlossaryTerm term="batch">本批</GlossaryTerm>转账到账
               </p>
               <p className="tnum mt-1.5 text-[17px] font-semibold text-status-income">
                 +{formatBtc(totals.incomeSat)}
               </p>
               <p className="mt-1 text-[10px] text-muted-foreground">
                 {totals.count} 笔已确认交易
+                {totals.coinbaseCount > 0
+                  ? `，其中系统奖励 ${totals.coinbaseCount} 笔`
+                  : ''}
               </p>
+              {totals.coinbaseSat > 0 ? (
+                <p className="tnum mt-1 text-[10px] leading-4 text-primary">
+                  另有奖励 +{formatBtc(totals.coinbaseSat)} BTC（非转账）
+                </p>
+              ) : null}
             </div>
             <div className="rounded-md border border-border bg-background/60 p-3">
               <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -103,7 +112,11 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
             </p>
             {latest ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                <DirectionBadge direction={latest.direction} />
+                <DirectionBadge
+                  direction={latest.direction}
+                  isCoinbase={latest.isCoinbase}
+                />
+                <RbfBadge rbfSignaled={latest.rbfSignaled} />
                 <ConfirmedBadge confirmed={latest.confirmed} />
               </div>
             ) : null}
@@ -153,7 +166,7 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
       <p className="mt-5 border-t border-border pt-3 text-[11px] leading-5 text-muted-foreground">
         口径：余额和 UTXO 是地址全量统计；
         <GlossaryTerm term="batch">本批</GlossaryTerm>
-        到账/扣款、月度汇总和逐笔明细，只算这次拉到的{' '}
+        转账到账/扣款、月度汇总和逐笔明细，只算这次拉到的{' '}
         <span className="tnum">{totals.count}</span> 笔已确认交易
         {pendingCount > 0 ? (
           <span>
@@ -161,6 +174,9 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
           </span>
         ) : null}
         。公开接口只返回最近一批记录，不一定是完整历史。
+        {totals.coinbaseSat > 0
+          ? ' 系统奖励是区块新发行的币，单独列示，不算他人转账收入；月度净额会把奖励加进来。'
+          : ''}
         {hasSelf
           ? ' 本批有自转，找零会同时计入到账和扣款，两边看起来都会变大，不是新增资金。'
           : ''}

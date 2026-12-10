@@ -3,10 +3,7 @@ import type {
   BtcMonthlySummary,
   BtcTxItem,
 } from '@shared/api.interface';
-import {
-  BTC_ADDRESS_TYPE_LABELS,
-  BTC_DIRECTION_LABELS,
-} from '@shared/api.interface';
+import { BTC_ADDRESS_TYPE_LABELS } from '@shared/api.interface';
 
 import {
   formatBlockTime,
@@ -23,32 +20,44 @@ import {
   describeTx,
   feeOwnerText,
   formatTxAmount,
+  txDirectionLabel,
 } from './tx-summary';
 
 export const BILL_SCOPE_NOTE =
-  '公开接口只返回最近一批记录（通常最多 50 笔已确认、50 笔待打包），不是完整历史；只统计 BTC 主链转账，不含铭文、BRC-20、Runes 等代币，不做风险定性。';
+  '公开接口只返回最近一批记录（通常最多 50 笔已确认、50 笔待打包），不是完整历史；也不提供交易被替换、丢弃或冲突的状态，本工具不会猜测。只统计 BTC 主链转账，不含铭文、BRC-20、Runes 等代币，不做风险定性。';
 
 export interface ConfirmedTotals {
   count: number;
+  coinbaseCount: number;
   incomeSat: number;
+  coinbaseSat: number;
   expenseSat: number;
   netSat: number;
 }
 
 export function getConfirmedTotals(txs: BtcTxItem[]): ConfirmedTotals {
   let incomeSat = 0;
+  let coinbaseSat = 0;
+  let coinbaseCount = 0;
   let expenseSat = 0;
 
   for (const tx of txs) {
-    incomeSat += tx.inflowSat;
+    if (tx.isCoinbase) {
+      coinbaseCount += 1;
+      coinbaseSat += tx.inflowSat;
+    } else {
+      incomeSat += tx.inflowSat;
+    }
     expenseSat += tx.outflowSat;
   }
 
   return {
     count: txs.length,
+    coinbaseCount,
     incomeSat,
+    coinbaseSat,
     expenseSat,
-    netSat: incomeSat - expenseSat,
+    netSat: incomeSat + coinbaseSat - expenseSat,
   };
 }
 
@@ -67,9 +76,29 @@ function formatTxAmountPlain(tx: BtcTxItem): string {
 }
 
 function detailNote(tx: BtcTxItem): string {
-  return tx.direction === 'self'
-    ? `找零 ${formatBtcPlain(tx.changeSat)} BTC 转回本地址`
-    : '';
+  const notes: string[] = [];
+  if (tx.isCoinbase) {
+    notes.push('区块出块奖励，由系统新发行，不是他人转账');
+  }
+  if (tx.rbfSignaled) {
+    notes.push('带 RBF 标记，确认前可能被更高手续费交易替换');
+  }
+  if (tx.direction === 'self') {
+    notes.push(`找零 ${formatBtcPlain(tx.changeSat)} BTC 转回本地址`);
+  }
+  return notes.join('；');
+}
+
+function monthMoneyText(month: BtcMonthlySummary): string {
+  const reward =
+    month.coinbaseSat > 0
+      ? `｜系统奖励 ${formatBtc(month.coinbaseSat)} BTC（${month.coinbaseCount} 笔）`
+      : '';
+  return `${month.txCount} 笔｜到账（转账） ${formatBtc(
+    month.incomeSat,
+  )} BTC${reward}｜实际扣款 ${formatBtc(
+    month.expenseSat,
+  )} BTC｜净额 ${formatSignedBtc(month.netSat)} BTC`;
 }
 
 export function buildBillText(bill: BtcAddressBill): string {
@@ -91,18 +120,18 @@ export function buildBillText(bill: BtcAddressBill): string {
     lines.push('暂无已确认交易。');
   } else {
     for (const month of bill.monthlySummaries) {
-      lines.push(
-        `${formatMonthLabel(month.month)}｜${month.txCount} 笔｜到账 ${formatBtc(
-          month.incomeSat,
-        )} BTC｜实际扣款 ${formatBtc(
-          month.expenseSat,
-        )} BTC｜净额 ${formatSignedBtc(month.netSat)} BTC`,
-      );
+      lines.push(`${formatMonthLabel(month.month)}｜${monthMoneyText(month)}`);
     }
+    const rewardText =
+      totals.coinbaseSat > 0
+        ? `｜系统奖励 ${formatBtc(totals.coinbaseSat)} BTC（${
+            totals.coinbaseCount
+          } 笔）`
+        : '';
     lines.push(
-      `合计｜${totals.count} 笔｜到账 ${formatBtc(
+      `合计｜${totals.count} 笔｜到账（转账） ${formatBtc(
         totals.incomeSat,
-      )} BTC｜实际扣款 ${formatBtc(
+      )} BTC${rewardText}｜实际扣款 ${formatBtc(
         totals.expenseSat,
       )} BTC｜净额 ${formatSignedBtc(totals.netSat)} BTC`,
     );
@@ -115,9 +144,9 @@ export function buildBillText(bill: BtcAddressBill): string {
   } else {
     bill.confirmedTxs.forEach((tx: BtcTxItem, index: number) => {
       lines.push(
-        `${index + 1}. ${formatBlockTime(tx.blockTime)}｜${
-          BTC_DIRECTION_LABELS[tx.direction]
-        }｜${getTxAmountText(tx)}`,
+        `${index + 1}. ${formatBlockTime(tx.blockTime)}｜${txDirectionLabel(
+          tx,
+        )}｜${getTxAmountText(tx)}`,
       );
       lines.push(`   到账情况：${confirmationText(tx.confirmations)}`);
       lines.push(
@@ -136,9 +165,9 @@ export function buildBillText(bill: BtcAddressBill): string {
   } else {
     bill.pendingTxs.forEach((tx: BtcTxItem, index: number) => {
       lines.push(
-        `${index + 1}. 还没上链｜${
-          BTC_DIRECTION_LABELS[tx.direction]
-        }｜${getTxAmountText(tx)}`,
+        `${index + 1}. 还没上链｜${txDirectionLabel(tx)}｜${getTxAmountText(
+          tx,
+        )}`,
       );
       lines.push(`   到账情况：${confirmationText(tx.confirmations)}`);
       lines.push(
@@ -179,6 +208,8 @@ function monthlyCsvRow(
   label: string,
   txCount: number,
   incomeSat: number,
+  coinbaseCount: number,
+  coinbaseSat: number,
   expenseSat: number,
   netSat: number,
 ): (string | number)[] {
@@ -188,7 +219,13 @@ function monthlyCsvRow(
   row[4] = formatBtcPlain(incomeSat);
   row[5] = formatBtcPlain(expenseSat);
   row[6] = formatSignedBtcPlain(netSat);
-  row[12] = `${txCount} 笔已确认`;
+  row[12] =
+    `${txCount} 笔已确认` +
+    (coinbaseSat > 0
+      ? `，其中系统奖励 ${coinbaseCount} 笔 ${formatBtcPlain(
+          coinbaseSat,
+        )} BTC（不计入到账合计，计入净额）`
+      : '');
   return row;
 }
 
@@ -196,7 +233,7 @@ function txCsvRow(type: string, tx: BtcTxItem): (string | number)[] {
   const row: (string | number)[] = [...EMPTY_ROW];
   row[0] = type;
   row[1] = type === '待打包' ? '还没上链' : formatBlockTime(tx.blockTime);
-  row[2] = BTC_DIRECTION_LABELS[tx.direction];
+  row[2] = txDirectionLabel(tx);
   row[3] = formatTxAmountPlain(tx);
   row[7] = formatBtcPlain(tx.feeSat);
   row[8] = feeOwnerText(tx);
@@ -227,6 +264,8 @@ export function buildBillCsv(bill: BtcAddressBill): string {
           formatMonthLabel(month.month),
           month.txCount,
           month.incomeSat,
+          month.coinbaseCount,
+          month.coinbaseSat,
           month.expenseSat,
           month.netSat,
         ),
@@ -238,6 +277,8 @@ export function buildBillCsv(bill: BtcAddressBill): string {
         '全部月份',
         totals.count,
         totals.incomeSat,
+        totals.coinbaseCount,
+        totals.coinbaseSat,
         totals.expenseSat,
         totals.netSat,
       ),
@@ -264,7 +305,10 @@ export function buildBillCsv(bill: BtcAddressBill): string {
   infoRow[1] = `地址：${bill.address}`;
   infoRow[2] = `生成时间：${formatGeneratedAt(bill.generatedAt)}（北京时间）`;
   infoRow[12] =
-    `${BTC_ADDRESS_TYPE_LABELS[bill.addressType]} · ${bill.confirmedTxs.length} 笔已确认、${bill.pendingTxs.length} 笔待打包`;
+    `${BTC_ADDRESS_TYPE_LABELS[bill.addressType]} · ${bill.confirmedTxs.length} 笔已确认、${bill.pendingTxs.length} 笔待打包` +
+    (totals.coinbaseCount > 0
+      ? `，其中系统奖励 ${totals.coinbaseCount} 笔`
+      : '');
   infoRow[13] = BILL_SCOPE_NOTE;
   rows.push(infoRow);
 

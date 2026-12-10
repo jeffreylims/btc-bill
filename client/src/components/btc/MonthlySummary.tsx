@@ -57,7 +57,7 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
                 </th>
                 <th className="px-3 py-2.5 text-right font-medium">笔数</th>
                 <th className="px-3 py-2.5 text-right font-medium">
-                  到账 (<GlossaryTerm term="btc">BTC</GlossaryTerm>)
+                  转账到账 (<GlossaryTerm term="btc">BTC</GlossaryTerm>)
                 </th>
                 <th className="px-3 py-2.5 text-right font-medium">
                   实际扣款 (<GlossaryTerm term="btc">BTC</GlossaryTerm>)
@@ -78,11 +78,21 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
                   </td>
                   <td className="tnum px-3 py-3 text-right text-muted-foreground">
                     {month.txCount}
+                    {month.coinbaseCount > 0 ? (
+                      <span className="mt-0.5 block text-[10px] font-normal">
+                        含奖励 {month.coinbaseCount} 笔
+                      </span>
+                    ) : null}
                   </td>
                   <td
                     className={`tnum px-3 py-3 text-right ${incomeClass(month.incomeSat)}`}
                   >
                     {formatBtc(month.incomeSat)}
+                    {month.coinbaseSat > 0 ? (
+                      <span className="mt-0.5 block text-[10px] font-normal text-primary">
+                        系统奖励 +{formatBtc(month.coinbaseSat)}
+                      </span>
+                    ) : null}
                   </td>
                   <td
                     className={`tnum px-3 py-3 text-right ${expenseClass(month.expenseSat)}`}
@@ -100,11 +110,23 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
               ))}
               <tr className="border-t border-border bg-muted/50 text-[12px] font-medium">
                 <td className="px-4 py-3 md:px-5">合计</td>
-                <td className="tnum px-3 py-3 text-right">{totals.count}</td>
+                <td className="tnum px-3 py-3 text-right">
+                  {totals.count}
+                  {totals.coinbaseCount > 0 ? (
+                    <span className="mt-0.5 block text-[10px] font-normal">
+                      含奖励 {totals.coinbaseCount} 笔
+                    </span>
+                  ) : null}
+                </td>
                 <td
                   className={`tnum px-3 py-3 text-right ${incomeClass(totals.incomeSat)}`}
                 >
                   {formatBtc(totals.incomeSat)}
+                  {totals.coinbaseSat > 0 ? (
+                    <span className="mt-0.5 block text-[10px] font-normal text-primary">
+                      系统奖励 +{formatBtc(totals.coinbaseSat)}
+                    </span>
+                  ) : null}
                 </td>
                 <td
                   className={`tnum px-3 py-3 text-right ${expenseClass(totals.expenseSat)}`}
@@ -141,15 +163,25 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
                 </span>
               </div>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                <span className="tnum">{month.txCount} 笔</span>
                 <span className="tnum">
-                  到账{' '}
+                  {month.txCount} 笔
+                  {month.coinbaseCount > 0
+                    ? `（含奖励 ${month.coinbaseCount} 笔）`
+                    : ''}
+                </span>
+                <span className="tnum">
+                  转账到账{' '}
                   <b
                     className={`font-medium ${incomeClass(month.incomeSat)}`}
                   >
                     {formatBtc(month.incomeSat)}
                   </b>
                 </span>
+                {month.coinbaseSat > 0 ? (
+                  <span className="tnum text-primary">
+                    系统奖励 +{formatBtc(month.coinbaseSat)}
+                  </span>
+                ) : null}
                 <span className="tnum">
                   扣款{' '}
                   <b
@@ -165,6 +197,9 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-[12px] font-medium">
                 合计 · {totals.count} 笔
+                {totals.coinbaseCount > 0
+                  ? `（含奖励 ${totals.coinbaseCount} 笔）`
+                  : ''}
               </span>
               <span
                 className={`tnum text-[12px] font-medium ${netClass(
@@ -176,11 +211,16 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
             </div>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
               <span className="tnum">
-                到账{' '}
+                转账到账{' '}
                 <b className={`font-medium ${incomeClass(totals.incomeSat)}`}>
                   {formatBtc(totals.incomeSat)}
                 </b>
               </span>
+              {totals.coinbaseSat > 0 ? (
+                <span className="tnum text-primary">
+                  系统奖励 +{formatBtc(totals.coinbaseSat)}
+                </span>
+              ) : null}
               <span className="tnum">
                 扣款{' '}
                 <b className={`font-medium ${expenseClass(totals.expenseSat)}`}>
@@ -198,7 +238,9 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
         亿聪）。扣款是本地址实际被扣掉的金额，已含本地址付的
         <GlossaryTerm term="fee">手续费</GlossaryTerm>；自转的{' '}
         <GlossaryTerm term="change">找零</GlossaryTerm>
-        会在到账和扣款两边同时出现，净额 = 到账 − 实际扣款。
+        会在到账和扣款两边同时出现。
+        <GlossaryTerm term="coinbase">系统奖励</GlossaryTerm>
+        是区块新发行的币，单独列示、不算转账收入；净额 = 转账到账 + 系统奖励 − 实际扣款。
       </p>
     </section>
   );

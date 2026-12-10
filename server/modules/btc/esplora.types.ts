@@ -31,6 +31,8 @@ export interface EsploraPrevout {
 export interface EsploraVin {
   prevout?: EsploraPrevout | null;
   is_coinbase?: boolean;
+  /** 4 字节 sequence；低于 0xfffffffe 表示该输入发出 RBF 信号 */
+  sequence?: number;
 }
 
 export interface EsploraVout {

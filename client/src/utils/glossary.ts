@@ -54,6 +54,16 @@ export const GLOSSARY = {
     description:
       '这笔交易花掉了哪些地址里的币。一个地址的币可能来自多笔旧收款，所以一笔转账会用到多个来源。',
   },
+  coinbase: {
+    label: '系统奖励（coinbase）',
+    description:
+      '区块出块奖励：系统新发行的 BTC 发给矿工或验证者，不是任何人转来的钱，不计作他人转账收入。',
+  },
+  rbf: {
+    label: 'RBF（可替换）',
+    description:
+      'RBF 是 Replace-By-Fee 的缩写。交易带 RBF 标记时，允许用另一笔手续费更高的交易替换它；确认前不要当成最终结果。',
+  },
   segwit: {
     label: 'Native SegWit',
     description:

@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 
 import DirectionBadge from './DirectionBadge';
 import GlossaryTerm from './GlossaryTerm';
+import RbfBadge from './RbfBadge';
 import TxInputTypes from './TxInputTypes';
 
 interface PendingTransactionsProps {
@@ -31,6 +32,7 @@ const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
   const hasSeenAt = txs.some(
     (tx: BtcTxItem) => tx.mempoolSeenAt !== null,
   );
+  const hasRbf = txs.some((tx: BtcTxItem) => tx.rbfSignaled);
 
   useEffect(() => {
     if (!hasSeenAt) {
@@ -69,6 +71,17 @@ const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
       <p className="border-b border-status-pending/15 px-4 py-2.5 text-[11px] leading-5 text-muted-foreground md:px-5">
         交易已经广播出去，但还没进区块，会先待在{' '}
         <GlossaryTerm term="mempool">待打包池</GlossaryTerm> 里等矿工打包。
+        {hasRbf ? (
+          <span>
+            {' '}
+            带“可被替换”标记的交易还允许用更高手续费{' '}
+            <GlossaryTerm term="rbf">RBF</GlossaryTerm>{' '}
+            替换，确认前不要当成最终结果。
+          </span>
+        ) : null}
+        <span className="block">
+          公开接口不会标出交易是否已被替换或丢弃；这里只显示当前仍在待打包池里的记录。
+        </span>
       </p>
 
       <ul className="divide-y divide-status-pending/15">
@@ -76,7 +89,13 @@ const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
           <li key={tx.txid} className="px-4 py-3.5 md:px-5">
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
               <div className="min-w-0 space-y-1">
-                <DirectionBadge direction={tx.direction} />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <DirectionBadge
+                    direction={tx.direction}
+                    isCoinbase={tx.isCoinbase}
+                  />
+                  <RbfBadge rbfSignaled={tx.rbfSignaled} />
+                </div>
                 <p className="text-[10px] text-muted-foreground">
                   还没上链，等矿工打包
                   {tx.mempoolSeenAt !== null

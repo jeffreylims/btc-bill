@@ -31,6 +31,8 @@ import {
 const CACHE_TTL_MS = 60_000;
 const CACHE_LIMIT = 50;
 const SHANGHAI_OFFSET_SECONDS = 8 * 60 * 60;
+/** BIP125：输入 sequence 小于 0xfffffffe 即发出可替换信号 */
+const RBF_SEQUENCE_THRESHOLD = 0xfffffffe;
 
 interface CachedBill {
   expiresAt: number;
@@ -287,6 +289,17 @@ export class BtcService {
     const confirmed = tx.status?.confirmed === true;
     const blockHeight = confirmed ? (tx.status.block_height ?? null) : null;
     const feeSat = tx.fee ?? 0;
+    const isCoinbase = (tx.vin ?? []).some(
+      (input) => input.is_coinbase === true,
+    );
+    const rbfSignaled =
+      !confirmed &&
+      !isCoinbase &&
+      (tx.vin ?? []).some(
+        (input) =>
+          typeof input.sequence === 'number' &&
+          input.sequence < RBF_SEQUENCE_THRESHOLD,
+      );
 
     return {
       txid: tx.txid,
@@ -296,7 +309,13 @@ export class BtcService {
       changeSat: direction === 'self' ? inflowSat : 0,
       netSat: inflowSat - outflowSat,
       feeSat,
-      feeBearer: direction === 'in' ? 'counterparty' : 'self',
+      feeBearer: isCoinbase
+        ? 'none'
+        : direction === 'in'
+          ? 'counterparty'
+          : 'self',
+      isCoinbase,
+      rbfSignaled,
       confirmed,
       confirmations:
         confirmed && blockHeight !== null
@@ -471,14 +490,22 @@ export class BtcService {
       const current = buckets.get(month) ?? {
         month,
         txCount: 0,
+        coinbaseCount: 0,
         incomeSat: 0,
+        coinbaseSat: 0,
         expenseSat: 0,
         netSat: 0,
       };
       current.txCount += 1;
-      current.incomeSat += tx.inflowSat;
+      if (tx.isCoinbase) {
+        current.coinbaseCount += 1;
+        current.coinbaseSat += tx.inflowSat;
+      } else {
+        current.incomeSat += tx.inflowSat;
+      }
       current.expenseSat += tx.outflowSat;
-      current.netSat = current.incomeSat - current.expenseSat;
+      current.netSat =
+        current.incomeSat + current.coinbaseSat - current.expenseSat;
       buckets.set(month, current);
     }
 

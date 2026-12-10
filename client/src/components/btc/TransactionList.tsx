@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 
 import DirectionBadge from './DirectionBadge';
 import GlossaryTerm from './GlossaryTerm';
+import RbfBadge from './RbfBadge';
 import TransactionDetail from './TransactionDetail';
 import TxInputTypes from './TxInputTypes';
 
@@ -40,7 +41,11 @@ const TransactionCard = ({ tx }: TransactionCardProps) => {
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <DirectionBadge direction={tx.direction} />
+            <DirectionBadge
+              direction={tx.direction}
+              isCoinbase={tx.isCoinbase}
+            />
+            <RbfBadge rbfSignaled={tx.rbfSignaled} />
             <span className="text-[11px] text-muted-foreground">
               {confirmationText(tx.confirmations)}
             </span>

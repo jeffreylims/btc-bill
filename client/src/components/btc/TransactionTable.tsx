@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 
 import DirectionBadge from './DirectionBadge';
 import GlossaryTerm from './GlossaryTerm';
+import RbfBadge from './RbfBadge';
 import TransactionDetail from './TransactionDetail';
 import TxInputTypes from './TxInputTypes';
 
@@ -50,8 +51,10 @@ const TransactionTable = ({ txs }: TransactionTableProps) => {
             <div className="flex items-start gap-1.5">
               <DirectionBadge
                 direction={record.direction}
+                isCoinbase={record.isCoinbase}
                 className="mt-0.5 shrink-0"
               />
+              <RbfBadge rbfSignaled={record.rbfSignaled} className="mt-0.5" />
               <p className="text-[11px] leading-5 text-foreground">
                 {describeTx(record, false)}
               </p>

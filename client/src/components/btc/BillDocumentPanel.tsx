@@ -5,10 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@client/src/components/ui/button';
 import CopyButton from '@client/src/components/btc/CopyButton';
 import type { BtcAddressBill, BtcTxItem } from '@shared/api.interface';
-import {
-  BTC_ADDRESS_TYPE_LABELS,
-  BTC_DIRECTION_LABELS,
-} from '@shared/api.interface';
+import { BTC_ADDRESS_TYPE_LABELS } from '@shared/api.interface';
 import {
   formatBlockTime,
   formatBtc,
@@ -25,9 +22,11 @@ import {
 import {
   confirmationText,
   describeInputTypes,
+  describeTx,
   feeOwnerText,
   formatTxAmount,
   txAmountClass,
+  txDirectionLabel,
 } from '@client/src/utils/tx-summary';
 import { cn } from '@/lib/utils';
 
@@ -97,7 +96,14 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
                   </div>
                   <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[10px] text-muted-foreground">
                     <span className="tnum">
-                      {month.txCount} 笔 · 到账 {formatBtc(month.incomeSat)}
+                      {month.txCount} 笔 · 转账到账{' '}
+                      {formatBtc(month.incomeSat)}
+                      {month.coinbaseCount > 0
+                        ? ` · 含奖励 ${month.coinbaseCount} 笔`
+                        : ''}
+                      {month.coinbaseSat > 0
+                        ? ` · 系统奖励 ${formatBtc(month.coinbaseSat)}`
+                        : ''}
                     </span>
                     <span className="tnum">
                       扣款 {formatBtc(month.expenseSat)}
@@ -115,7 +121,10 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
               </div>
               <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[10px] text-muted-foreground">
                 <span className="tnum">
-                  到账 {formatBtc(totals.incomeSat)}
+                  转账到账 {formatBtc(totals.incomeSat)}
+                  {totals.coinbaseSat > 0
+                    ? ` · 系统奖励 ${formatBtc(totals.coinbaseSat)}`
+                    : ''}
                 </span>
                 <span className="tnum">
                   扣款 {formatBtc(totals.expenseSat)}
@@ -141,8 +150,7 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-[10px] text-muted-foreground">
-                    {formatBlockTime(tx.blockTime)} ·{' '}
-                    {BTC_DIRECTION_LABELS[tx.direction]}
+                    {formatBlockTime(tx.blockTime)} · {txDirectionLabel(tx)}
                   </span>
                   <span
                     className={cn(
@@ -163,6 +171,11 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
                     资金来源 {describeInputTypes(tx.inputAddresses)}
                   </span>
                 </p>
+                {tx.isCoinbase || tx.rbfSignaled ? (
+                  <p className="mt-1 text-[10px] leading-5 text-primary">
+                    {describeTx(tx, false)}
+                  </p>
+                ) : null}
               </div>
             ))}
           </div>
@@ -181,7 +194,7 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-[10px] text-muted-foreground">
-                      还没上链 · {BTC_DIRECTION_LABELS[tx.direction]}
+                      还没上链 · {txDirectionLabel(tx)}
                     </span>
                     <span
                       className={cn(
@@ -202,6 +215,11 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
                       资金来源 {describeInputTypes(tx.inputAddresses)}
                     </span>
                   </p>
+                  {tx.isCoinbase || tx.rbfSignaled ? (
+                    <p className="mt-1 text-[10px] leading-5 text-status-pending">
+                      {describeTx(tx, false)}
+                    </p>
+                  ) : null}
                 </div>
               ))}
             </div>
