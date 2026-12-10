@@ -111,6 +111,16 @@ export function formatMonthKey(unixSeconds: number | null): string | null {
     .slice(0, 7);
 }
 
+export function isMempoolStale(
+  mempoolSeenAt: number | null,
+  nowMs: number,
+): boolean {
+  if (mempoolSeenAt === null) {
+    return false;
+  }
+  return nowMs / 1000 - mempoolSeenAt >= 24 * 60 * 60;
+}
+
 export function formatMempoolAge(
   mempoolSeenAt: number,
   nowMs: number,

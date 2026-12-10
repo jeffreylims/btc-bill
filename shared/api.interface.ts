@@ -218,6 +218,10 @@ export interface EthTxItem {
   blockHeight: number;
   nonce: string;
   methodId: string | null;
+  /** Routescan 解析出的方法签名，接口未提供时 null */
+  functionName: string | null;
+  /** 原始 calldata，接口未提供时 null */
+  input: string | null;
 }
 
 export interface EthMonthlySummary {

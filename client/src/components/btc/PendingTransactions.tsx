@@ -7,6 +7,7 @@ import type { BtcTxItem } from '@shared/api.interface';
 import {
   formatBtc,
   formatMempoolAge,
+  isMempoolStale,
   shortenMiddle,
 } from '@client/src/utils/btc';
 import {
@@ -102,6 +103,11 @@ const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
                     ? ` · 已在待打包池 ${formatMempoolAge(tx.mempoolSeenAt, nowMs)}`
                     : ''}
                 </p>
+                {isMempoolStale(tx.mempoolSeenAt, nowMs) ? (
+                  <p className="text-[10px] font-medium leading-5 text-status-pending">
+                    手续费给低了，矿工不愿打包，提高手续费或等。
+                  </p>
+                ) : null}
               </div>
               <div className="shrink-0 text-right">
                 <p

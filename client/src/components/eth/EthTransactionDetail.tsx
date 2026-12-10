@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { EthTxItem } from '@shared/api.interface';
 import { UniversalLink } from '@lark-apaas/client-toolkit/components/UniversalLink';
-import { ExternalLink, TriangleAlert } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 
 import { formatBlockTime, shortenMiddle } from '@client/src/utils/btc';
 import {
@@ -19,8 +19,8 @@ import {
 import { cn } from '@/lib/utils';
 
 import DirectionBadge from '@client/src/components/btc/DirectionBadge';
-import GlossaryTerm from '@client/src/components/btc/GlossaryTerm';
 
+import EthFailurePanel from './EthFailurePanel';
 import EthStatusBadge from './EthStatusBadge';
 
 interface EthTransactionDetailProps {
@@ -87,16 +87,7 @@ const EthTransactionDetail = ({ tx }: EthTransactionDetailProps) => (
       {describeEthTx(tx)}
     </p>
 
-    {tx.isError ? (
-      <div className="flex items-start gap-2 rounded-sm border border-destructive/25 bg-destructive/5 px-3 py-2 text-[11px] leading-5 text-destructive">
-        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-        <p>
-          <GlossaryTerm term="failed">交易失败</GlossaryTerm>
-          ：转账金额没有生效；如果本地址是发送方，实际支付的{' '}
-          <GlossaryTerm term="gas">gas</GlossaryTerm> 仍会从余额里扣掉。
-        </p>
-      </div>
-    ) : null}
+    {tx.isError ? <EthFailurePanel tx={tx} /> : null}
 
     <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
       <Field label="金额">

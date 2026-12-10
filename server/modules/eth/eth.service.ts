@@ -319,6 +319,8 @@ export class EthService {
       blockHeight,
       nonce: tx.nonce,
       methodId: tx.methodId && tx.methodId !== '0x' ? tx.methodId : null,
+      functionName: tx.functionName?.trim() || null,
+      input: tx.input?.trim() || null,
     };
   }
 

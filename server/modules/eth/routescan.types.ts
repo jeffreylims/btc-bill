@@ -29,5 +29,6 @@ export interface RoutescanTx {
   gasUsed: string;
   methodId: string;
   functionName: string;
+  input?: string;
   contractAddress: string;
 }
