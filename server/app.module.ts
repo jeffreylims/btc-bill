@@ -10,6 +10,7 @@ import { EthModule } from './modules/eth/eth.module';
 import { QueryLogModule } from './modules/query-log/query-log.module';
 import { SolanaModule } from './modules/solana/solana.module';
 import { TronModule } from './modules/tron/tron.module';
+import { VerdictModule } from './modules/verdict/verdict.module';
 import { ViewModule } from './modules/view/view.module';
 
 @Module({
@@ -24,6 +25,7 @@ import { ViewModule } from './modules/view/view.module';
     TronModule,
     SolanaModule,
     ChainModule,
+    VerdictModule,
     AdminModule,
     // ====== @route-section: business-modules END ======
 

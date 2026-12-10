@@ -4,6 +4,8 @@ import { AlertTriangle, ArrowLeft, RotateCw, Wallet } from 'lucide-react';
 
 import { Button } from '@client/src/components/ui/button';
 import { Skeleton } from '@client/src/components/ui/skeleton';
+import BillDetailsSection from '@client/src/components/bill/BillDetailsSection';
+import VerdictPanel from '@client/src/components/verdict/VerdictPanel';
 import CopyButton from '@client/src/components/btc/CopyButton';
 import BillActions from '@client/src/components/btc/BillActions';
 import BillConclusion from '@client/src/components/btc/BillConclusion';
@@ -162,13 +164,16 @@ const BillView = ({ address, addressType }: BillViewProps) => {
           <CopyButton value={address} size="icon" className="mt-0.5 shrink-0" />
         </div>
         <p className="text-[11px] leading-5 text-muted-foreground">
-          先看余额和最近一笔到没到账，再看每月收付和逐笔明细。
+          先看这个地址能不能打钱、为什么，需要时再展开完整流水。
         </p>
       </header>
 
-      {isLoading ? <BillSkeleton /> : null}
+      <VerdictPanel chain="btc" address={address} />
 
-      {isError ? (
+      <BillDetailsSection>
+        {isLoading ? <BillSkeleton /> : null}
+
+        {isError ? (
         <section className="rounded-lg border border-destructive/25 bg-card p-6">
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
@@ -192,14 +197,14 @@ const BillView = ({ address, addressType }: BillViewProps) => {
             </div>
           </div>
         </section>
-      ) : null}
+        ) : null}
 
-      {bill ? (
-        <div className="space-y-5">
-          <BillConclusion bill={bill} />
+        {bill ? (
+          <div className="space-y-5">
+            <BillConclusion bill={bill} />
 
-          {!hasAnyTx ? (
-            <section className="rounded-lg border border-border bg-card px-6 py-12 text-center">
+            {!hasAnyTx ? (
+              <section className="rounded-lg border border-border bg-card px-6 py-12 text-center">
               <Wallet className="mx-auto size-8 text-muted-foreground" />
               <h2 className="mt-3 text-sm font-semibold">
                 这次没有拉到交易记录
@@ -213,28 +218,29 @@ const BillView = ({ address, addressType }: BillViewProps) => {
                 </Button>
               </div>
             </section>
-          ) : (
-            <>
-              <PendingTransactions txs={bill.pendingTxs} />
+            ) : (
+              <>
+                <PendingTransactions txs={bill.pendingTxs} />
 
-              <ConfirmedTransactions txs={bill.confirmedTxs} />
+                <ConfirmedTransactions txs={bill.confirmedTxs} />
 
-              <MonthlySummary
-                summaries={bill.monthlySummaries}
-                confirmedTxs={bill.confirmedTxs}
-              />
-            </>
-          )}
+                <MonthlySummary
+                  summaries={bill.monthlySummaries}
+                  confirmedTxs={bill.confirmedTxs}
+                />
+              </>
+            )}
 
-          <LimitsNotice
-            confirmedCount={bill.confirmedTxs.length}
-            pendingCount={bill.pendingTxs.length}
-            confirmedTotal={bill.chainStats.txCount}
-            pendingTotal={bill.mempoolStats.txCount}
-            truncated={bill.truncated}
-          />
-        </div>
-      ) : null}
+            <LimitsNotice
+              confirmedCount={bill.confirmedTxs.length}
+              pendingCount={bill.pendingTxs.length}
+              confirmedTotal={bill.chainStats.txCount}
+              pendingTotal={bill.mempoolStats.txCount}
+              truncated={bill.truncated}
+            />
+          </div>
+        ) : null}
+      </BillDetailsSection>
     </div>
   );
 };

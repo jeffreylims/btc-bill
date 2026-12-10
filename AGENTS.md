@@ -5,6 +5,7 @@
 输入 BTC、ETH、TRON 或 Solana 主网地址，服务端通过公开链上接口拉取记录，前端把流水翻译成小白能看懂的账单：结论卡（余额、本批到账/扣款、最近一笔）、月度汇总（笔数 / 收入 / 支出 / 自转 / 费用 / 净额）、逐笔明细（方向 / 金额 / 手续费或费用 / 确认状态 / 交易哈希，可展开看地址），并生成可复制、可导出 CSV 的账单文档。
 
 - 只客观呈现链上已发生的事实，不做风险定性，不荐币。
+- 账单页首屏先给「打钱前结论卡」：一句 headline 回答能不能打、为什么，附颜色语义与折叠理由；余额、月度汇总、逐笔明细默认收进「查看完整账单」折叠区。
 - BTC 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC；ETH 金额内部统一用 wei 字符串计算，展示时除以 1e18 换算 ETH；TRON 用 sun（6 位小数），Solana 用 lamports（9 位小数），均以最小单位字符串计算后格式化展示。
 - 地址账单本身不持久化：地址在路由里，每次进入实时拉取，服务端带 60s 内存缓存。
 - 首页链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH、TRON、Solana 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
@@ -29,6 +30,16 @@ BTC、ETH、TRON、Solana 使用同一套现金流口径；BSC 本轮尚未接�
 
 净额按各笔实际净变化相加：`收入 + 特殊转入 − 支出 − 自转支付的费用`。BTC 对应 `incomeSat + coinbaseSat − expenseSat`；TRON / Solana 对应 `incomeAtomic − expenseAtomic`，自转只留费用差额。逐笔明细的 `netAtomic` 是每笔 `inflowAtomic − outflowAtomic` 的实际净变化，月度 `netAtomic` 为这些净变化之和。
 
+## 打钱前结论卡（verdict）
+
+- 纯本地规则，不接 AI；`GET /api/verdict?chain=btc|eth|tron|sol&address=...` 复用链适配器已取的账单，不重新请求第三方。
+- 规则自上而下命中即止：接口失败 / 字段缺失 / 原生转账方向解析失败 → `unknown`；可见交易 0 笔 → `fresh_address`；收 ≥1 支 0 → `receiving_only`；支 ≥1 收 0 → `sending_only`；最近一笔 ≥180 天 → `long_idle`；可疑条件 → `suspicious_pattern`；其余 → `active_normal`。
+- 可疑条件：最大单笔转入 ÷ 总收入 ≥ 0.8，或未确认/待打包笔数 ÷ 总笔数 ≥ 0.5。阈值与置信度在 `server/modules/verdict/verdict.config.ts` 集中配置。
+- 置信度：`active_normal` 0.90；`receiving_only` / `sending_only` / `long_idle` 0.70；`suspicious_pattern` 0.65；`fresh_address` 0.30；`unknown` 0。
+- TRON / Solana 只用原生主币转账参与判断，跳过 `isContractTransfer=true` 的合约/代币行；如果可见记录全是合约行，返回 `unknown`，不把代币活动硬算成主币收付。
+- 地址非法仍抛 400；上游失败降级为 200 + `unknown`；BSC 不进入 verdict DTO，仍按原链入口返回 503 未开放。
+- 单元测试：`node --test server/modules/verdict/verdict.rules.spec.ts`，覆盖全新、活跃、只收、长期沉默、字段缺失、可疑 6 类 fixture。
+
 ## 技术架构
 
 ```
@@ -37,10 +48,15 @@ client/src/pages/Home/HomeContent.tsx    首页主体：五链选择、地址输
 client/src/pages/Home/ChainSelector.tsx  链选择控件（由后端链配置驱动，2/3/5 列响应式）
 client/src/pages/Home/HomePageSkeleton.tsx 首页链配置加载骨架
 client/src/hooks/useChainConfigs.ts      链配置 react-query hook
-client/src/pages/Bill/BillPage.tsx       BTC 账单页（结论 → 待打包 → 逐笔明细 → 每月收付 → 限制）
-client/src/pages/EthBill/EthBillPage.tsx ETH 账单页（结论 → 逐笔明细 → 每月收付 → 限制）
-client/src/pages/Account/AccountBillPage.tsx TRON / Solana 通用账单页（结论 → 每月收付 → 逐笔明细 → 限制）
+client/src/pages/Bill/BillPage.tsx       BTC 账单页（首屏结论卡 → 折叠区：余额 → 待打包 → 逐笔明细 → 每月收付 → 限制）
+client/src/pages/EthBill/EthBillPage.tsx ETH 账单页（首屏结论卡 → 折叠区：余额 → 逐笔明细 → 每月收付 → 限制）
+client/src/pages/Account/AccountBillPage.tsx TRON / Solana 通用账单页（首屏结论卡 → 折叠区：余额 → 每月收付 → 逐笔明细 → 限制）
 client/src/components/account/*          TRON / Solana 通用结论卡、月度汇总、逐笔表格与详情、状态/方向徽标、限制说明、账单文档
+client/src/components/verdict/*         打钱前结论卡、加载骨架与安全降级展示
+client/src/components/bill/BillDetailsSection.tsx 账单页「查看完整账单」折叠区
+client/src/hooks/useVerdict.ts          结论卡 react-query hook
+client/src/api/verdict/index.ts         结论卡请求出口
+client/src/utils/verdict.ts             结论字段缺失 / null / 非法值时降级 unknown
 client/src/hooks/useAccountBill.ts       TRON / Solana 账单 react-query hook
 client/src/components/btc/*             BTC 结论卡、逐笔列表/表格、待打包、账单文档、名词注解、地址类型等展示组件
 client/src/components/eth/*             ETH 结论卡、逐笔表格/明细、失败三行说明、每月收付、状态徽标、账单文档与限制说明
@@ -64,6 +80,7 @@ server/modules/tron/                    TRON 账单服务、TronGrid 客户端�
 server/modules/solana/                  Solana 账单服务、RPC 客户端与 SolanaChainAdapter
 server/common/utils/account-summary.ts  TRON / Solana 通用月度汇总
 server/modules/chain/                  链适配器接口、BTC/ETH/BSC/TRON/Solana 配置、注册表与 /api/chain 统一入口
+server/modules/verdict/                结论规则配置、纯规则引擎、账单→规则输入映射、/api/verdict 接口与单测
 server/modules/query-log/               查询记录写入、筛选分页、统计聚合、CSV 生成
 server/modules/admin/                   管理员登录、会话守卫、统计/记录/导出接口
 shared/api.interface.ts                 前后端共享类型与固定取值
@@ -91,6 +108,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 ### 接口契约
 
 `GET /api/chain/config` → `ChainConfigList`：返回 btc / eth / bsc / tron / sol 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀、账单路由模板和数据源名称/基址。前端所有链文案都从这里读取。
+
+`GET /api/verdict?chain=:chain&address=:address` → `AddressVerdict`：`:chain` 只接受 `btc` / `eth` / `tron` / `sol`。返回 `verdict`（`fresh_address` / `active_normal` / `long_idle` / `receiving_only` / `sending_only` / `suspicious_pattern` / `unknown`）、`level`（`safe` / `caution` / `danger` / `unknown`）、`headline`（≤40 字中文结论）、`reasons`（≤3 条人话理由）、`confidence`（0–1）。上游失败返回 200 + unknown，地址非法返回 400。
 
 `GET /api/chain/:chain/address/:address` → `ChainAddressBill`：统一链账单入口，`:chain` 为 `btc` / `eth` / `bsc` / `tron` / `sol`。BTC 返回 `BtcAddressBill`；ETH 返回 `EthAddressBill`；TRON / Solana 返回 `AccountAddressBill`；BSC 返回 503 `CHAIN_NOT_AVAILABLE` 和明确的未开放消息，不返回空账单；未知链返回 400。带 `?refresh=1` 时绕过服务端 60s 缓存。
 
@@ -233,7 +252,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 页面实现约束
 
-- 信息层级围绕小白三件事：到没到账 → 收/付多少 → 手续费扣了多少。账单页先给结论卡（余额、本批到账/扣款、最近一笔状态），BTC 再给待打包，最后才展开逐笔明细和每月收付；不要退回「统计卡 + 表格」的通用后台结构。
+- 信息层级围绕小白三件事：能不能打 → 为什么 → 需要时再看流水。账单页首屏只给「打钱前结论卡」（headline、level 颜色、折叠 reasons、置信度小字、口径说明）；余额、待打包、月度汇总、逐笔明细统一收进「查看完整账单」折叠区，默认不展开。展开后 BTC 先余额与待打包，再逐笔与月度；ETH / TRON / Solana 先余额、月度、逐笔。不要退回「统计卡 + 表格」的通用后台结构。
+- 结论卡颜色只由 `level` 决定：`safe` 绿、`caution` 黄/橙、`danger` 红、`unknown` 灰；图标与文字徽标同时表达，不只靠颜色。字段缺失、`null`、算不出、非法枚举一律按 unknown 样式与 unknown 人话展示，禁止出现空白、`NaN`、`undefined`、`null`。
 - BTC 结论卡余额下方一行展示 `参考估值 US$ x · ¥ y`，紧跟"仅供参考，价格随行情波动"；价格为空时不占位、不显示 0。ETH / TRON / Solana 结论卡不展示法币估值，改为标注余额来源（Routescan / TronGrid / Solana 公共 RPC）。
 - 首页搜索框上方链选择由 `GET /api/chain/config` 驱动，默认选第一个可用链；选中态用主色边框、浅主色底和勾选图标，链图标用内联 SVG，不引外网图标库；前端不硬编码链名、地址格式、占位和未开放文案。未开放链提交查询后显示后端返回的明确未开放错误，不展示空账单、不报错、不空白；输入其他链能识别的地址前缀时按配置自动切换。
 - 桌面端明细用表格，`lg` 以下改成逐笔卡片列表，金额、日期、哈希用 `.tnum`。
@@ -246,7 +266,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 悬停：卡片 / 按钮至少变化两样（底色、边框、轻微上浮），表格行只加深底色；选中态比悬停更明确。
 - 名词注解：虚线下划线 + `cursor-help`，点击用 Popover 说明，不跳出当前页；只放在账单页字段旁，不堆独立术语页。
 - 所有异步区块 loading 用同构 Skeleton，禁止「加载中…」纯文本；错误态给可重试入口。
-- 公开接口限制（BTC 通常最多 50 笔已确认 + 50 笔待打包，不含铭文/BRC-20/Runes 代币余额；ETH 通常最多 50 笔普通交易，不含 ERC-20 / NFT / 合约内部转账；TRON 通常最多 50 笔已确认交易，不含 TRC-20 / TRC-10 代币余额；Solana 通常最多 50 笔已确认交易，不含 SPL 代币余额）必须在首页与账单页如实标注；只有上游统计总数超过本次返回条数时才提示还有更早记录。
+- 公开接口限制（BTC 通常最多 50 笔已确认 + 50 笔待打包，不含铭文/BRC-20/Runes 代币余额；ETH 通常最多 50 笔普通交易，不含 ERC-20 / NFT / 合约内部转账；TRON 通常最多 50 笔已确认交易，不含 TRC-20 / TRC-10 代币余额；Solana 通常最多 50 笔已确认交易，不含 SPL 代币余额）必须在首页与账单页如实标注；只有上游统计总数超过本次返回条数时才提示还有更早记录。结论卡底部固定注明：基于最近一批可见记录（约最近 50 笔），不等于完整历史，规则只陈述链上特征、不做身份定性。
 - 文案只描述事实：不写「被盗 / 跑路 / 洗钱」等定性，不荐币、不带单。
 
 ### 后台数据与鉴权

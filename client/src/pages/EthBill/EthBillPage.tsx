@@ -4,6 +4,8 @@ import { AlertTriangle, ArrowLeft, RotateCw, Wallet } from 'lucide-react';
 
 import { Button } from '@client/src/components/ui/button';
 import { Skeleton } from '@client/src/components/ui/skeleton';
+import BillDetailsSection from '@client/src/components/bill/BillDetailsSection';
+import VerdictPanel from '@client/src/components/verdict/VerdictPanel';
 import CopyButton from '@client/src/components/btc/CopyButton';
 import GlossaryTerm from '@client/src/components/btc/GlossaryTerm';
 import EthBillActions from '@client/src/components/eth/EthBillActions';
@@ -148,14 +150,17 @@ const EthBillView = ({ address }: { address: string }) => {
           <CopyButton value={address} size="icon" className="mt-0.5 shrink-0" />
         </div>
         <p className="text-[11px] leading-5 text-muted-foreground">
-          先看余额和最近一笔，再看每月收付和逐笔明细。数据来自{' '}
+          先看这个地址能不能打钱、为什么，需要时再展开完整流水。数据来自{' '}
           {bill?.dataSourceName ?? 'Routescan'} 公开接口。
         </p>
       </header>
 
-      {isLoading ? <EthBillSkeleton /> : null}
+      <VerdictPanel chain="eth" address={address} />
 
-      {isError ? (
+      <BillDetailsSection>
+        {isLoading ? <EthBillSkeleton /> : null}
+
+        {isError ? (
         <section className="rounded-lg border border-destructive/25 bg-card p-6">
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
@@ -179,14 +184,14 @@ const EthBillView = ({ address }: { address: string }) => {
             </div>
           </div>
         </section>
-      ) : null}
+        ) : null}
 
-      {bill ? (
-        <div className="space-y-5">
-          <EthBillConclusion bill={bill} />
+        {bill ? (
+          <div className="space-y-5">
+            <EthBillConclusion bill={bill} />
 
-          {bill.confirmedTxs.length === 0 ? (
-            <section className="rounded-lg border border-border bg-card px-6 py-12 text-center">
+            {bill.confirmedTxs.length === 0 ? (
+              <section className="rounded-lg border border-border bg-card px-6 py-12 text-center">
               <Wallet className="mx-auto size-8 text-muted-foreground" />
               <h2 className="mt-3 text-sm font-semibold">
                 这次没有拉到普通 ETH 转账
@@ -201,19 +206,20 @@ const EthBillView = ({ address }: { address: string }) => {
                 </Button>
               </div>
             </section>
-          ) : (
-            <>
-              <EthConfirmedTransactions txs={bill.confirmedTxs} />
-              <EthMonthlySummary
-                summaries={bill.monthlySummaries}
-                confirmedTxs={bill.confirmedTxs}
-              />
-            </>
-          )}
+            ) : (
+              <>
+                <EthConfirmedTransactions txs={bill.confirmedTxs} />
+                <EthMonthlySummary
+                  summaries={bill.monthlySummaries}
+                  confirmedTxs={bill.confirmedTxs}
+                />
+              </>
+            )}
 
-          <EthLimitsNotice bill={bill} />
-        </div>
-      ) : null}
+            <EthLimitsNotice bill={bill} />
+          </div>
+        ) : null}
+      </BillDetailsSection>
     </div>
   );
 };

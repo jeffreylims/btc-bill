@@ -46,6 +46,42 @@ export interface ChainConfigList {
   chains: ChainConfig[];
 }
 
+export const VERDICT_KINDS = [
+  'fresh_address',
+  'active_normal',
+  'long_idle',
+  'receiving_only',
+  'sending_only',
+  'suspicious_pattern',
+  'unknown',
+] as const;
+export type VerdictKind = (typeof VERDICT_KINDS)[number];
+export const isVerdictKind = (v: string): v is VerdictKind =>
+  (VERDICT_KINDS as readonly string[]).includes(v);
+
+export const VERDICT_LEVELS = ['safe', 'caution', 'danger', 'unknown'] as const;
+export type VerdictLevel = (typeof VERDICT_LEVELS)[number];
+export const isVerdictLevel = (v: string): v is VerdictLevel =>
+  (VERDICT_LEVELS as readonly string[]).includes(v);
+export const VERDICT_LEVEL_LABELS: Record<VerdictLevel, string> = {
+  safe: '看起来正常',
+  caution: '需要留意',
+  danger: '需要谨慎',
+  unknown: '判断不了',
+};
+
+/** 地址打钱前的规则结论，不包含身份或风险定性 */
+export interface AddressVerdict {
+  verdict: VerdictKind;
+  level: VerdictLevel;
+  /** 不超过 40 字的中文结论 */
+  headline: string;
+  /** 3 条以内人话理由 */
+  reasons: string[];
+  /** 规则置信度，0–1 */
+  confidence: number;
+}
+
 export const BTC_ADDRESS_TYPES = ['legacy', 'p2sh', 'segwit', 'taproot'] as const;
 export type BtcAddressType = (typeof BTC_ADDRESS_TYPES)[number];
 export const isBtcAddressType = (v: string): v is BtcAddressType =>

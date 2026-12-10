@@ -13,5 +13,6 @@ import { ChainRegistryService } from './chain.registry';
   imports: [BtcModule, EthModule, TronModule, SolanaModule],
   controllers: [ChainController],
   providers: [BscChainAdapter, ChainRegistryService],
+  exports: [ChainRegistryService],
 })
 export class ChainModule {}
