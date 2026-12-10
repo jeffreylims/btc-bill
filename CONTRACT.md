@@ -1,0 +1,456 @@
+# 链上账单接口契约
+
+本文件是前端渲染的唯一依据。页面只做「把字段放到对应位置」，不再判断方向、汇总月度、翻译失败原因或生成结论文案。
+
+- 基础前缀：`/api/v1`
+- 响应：`application/json; charset=utf-8`
+- 所有金额字段同时包含「最小单位原值」和「展示字符串」。前端直接使用 `display` / `signedDisplay`，不要再次换算小数位。
+- 所有中文文案（结论、徽标、月度列名、失败原因、限制说明、账单文档）都由服务端返回，前端不要硬编码业务文案。
+- 时间字符串已按 `Asia/Shanghai` 格式化；`generatedAt` 是 ISO 时间。
+
+## 1. 链配置
+
+`GET /api/v1/chain/config`
+
+返回：
+
+```ts
+interface ChainConfigList {
+  chains: ChainConfig[];
+}
+
+interface ChainConfig {
+  key: 'btc' | 'eth' | 'bsc' | 'tron' | 'sol';
+  name: string;
+  symbol: string;
+  fullName: string;
+  addressLabel: string;
+  addressFormat: string;
+  addressHints: { prefix: string; label: string }[];
+  placeholder: string;
+  unavailableMessage: string;
+  eyebrow: string;
+  intro: string;
+  scopeNotes: string[];
+  available: boolean;
+  submitLabel: string;
+  exampleAddress: string | null;
+  autoDetectPrefixes: string[];
+  billPathTemplate: string | null;
+  dataSourceName: string;
+  dataSourceUrl: string | null;
+  explorerTxUrlTemplate: string | null;
+}
+```
+
+字段说明：
+
+| 字段 | 含义 | 空值 / 特殊值 |
+|---|---|---|
+| `key` | 链标识 | 固定枚举，见第 5 节 |
+| `name` / `symbol` / `fullName` | 链中文名 / 币种符号 / 全名 | 不会为空 |
+| `addressLabel` | 输入框标签 | 不会为空 |
+| `addressFormat` | 地址格式说明 | 不会为空 |
+| `addressHints` | 地址前缀提示 | 可为空数组 |
+| `placeholder` | 输入框占位 | 不会为空 |
+| `unavailableMessage` | 未开放链的提示 | 可用链为空字符串 |
+| `eyebrow` / `intro` | 首页链卡片文案 | 不会为空 |
+| `scopeNotes` | 首页「能看到什么」说明 | 可为空数组 |
+| `available` | 当前是否可查询 | BSC 为 `false` |
+| `submitLabel` | 提交按钮文案 | 不会为空 |
+| `exampleAddress` | 示例地址 | 未接入时为 `null` |
+| `autoDetectPrefixes` | 输入时自动切链的前缀 | 可为空数组 |
+| `billPathTemplate` | 账单路由模板，含 `:address` | 未开放链为 `null` |
+| `dataSourceName` | 数据源展示名 | 不会为空 |
+| `dataSourceUrl` | 数据源基址 | 未接入时为 `null` |
+| `explorerTxUrlTemplate` | 交易哈希浏览器模板，含 `{hash}` | 未接入时为 `null` |
+
+## 2. 地址账单（展示模型）
+
+`GET /api/v1/chain/:chain/address/:address`
+
+### 参数
+
+| 参数 | 位置 | 必填 | 说明 |
+|---|---|---|---|
+| `chain` | path | 是 | `btc` / `eth` / `tron` / `sol`；`bsc` 返回 503 未开放 |
+| `address` | path | 是 | 链地址，需 URL 编码 |
+| `refresh` | query | 否 | `1` 绕过服务端 60 秒缓存；其他值等同不传 |
+
+### 顶层返回
+
+```ts
+interface ChainBillView {
+  schemaVersion: 1;
+  chain: 'btc' | 'eth' | 'tron' | 'sol';
+  chainName: string;
+  symbol: string;
+  decimals: number;
+  address: string;
+  addressTypeLabel: string | null;
+  generatedAt: string;
+  generatedAtText: string;
+  source: string;
+  sourceName: string;
+  sourceUrl: string;
+  conclusionLayout: 'balance' | 'stats';
+  conclusion: ViewConclusion;
+  balanceLabel: string;
+  balance: ViewAmount;
+  balanceNote: string;
+  fiatText: string | null;
+  fiatNote: string | null;
+  metrics: ViewMetricCard[];
+  latest: ViewTx | null;
+  latestEmptyText: string;
+  pendingCount: number;
+  pendingNotice: string | null;
+  monthly: ViewMonthly;
+  txs: ViewTx[];
+  pendingTxs: ViewTx[];
+  txTitle: string;
+  txSubtitle: string;
+  pendingTitle: string;
+  pendingSubtitle: string;
+  emptyTitle: string;
+  emptyText: string;
+  limitsTitle: string;
+  limits: string[];
+  scopeNote: string;
+  document: ViewDocument;
+  truncated: boolean;
+  hasAnyTx: boolean;
+}
+```
+
+| 字段 | 含义 | 空值 / 特殊值 |
+|---|---|---|
+| `schemaVersion` | 契约版本 | 固定 `1` |
+| `chain` / `chainName` / `symbol` | 链标识 / 中文名 / 币种 | 不会为空 |
+| `decimals` | 展示小数位 | BTC `8`、ETH `18`、TRON `6`、Solana `9` |
+| `address` | 归一化后的地址 | 不会为空 |
+| `addressTypeLabel` | 地址类型徽标，如 `Native SegWit（bc1q 开头）` | TRON / Solana 为 `null` |
+| `generatedAt` | 账单生成时间（ISO） | 不会为空 |
+| `generatedAtText` | 生成时间展示文本，已带「（北京时间）」 | 不会为空 |
+| `source` / `sourceName` / `sourceUrl` | 上游标识 / 展示名 / 基址 | `sourceUrl` 不会为空，未接入时为空字符串 |
+| `conclusionLayout` | 结论区布局：`balance`（余额 + 本批合计 + 最近一笔）或 `stats`（四张指标卡） | 不会为空 |
+| `balanceLabel` / `balance` / `balanceNote` | 余额标签 / 金额 / 口径说明 | 不会为空 |
+| `fiatText` / `fiatNote` | 法币参考估值文本 / 说明 | 价格不可用时为 `null`，此时整块不渲染 |
+| `metrics` | 余额下方指标卡，`balance` 布局 3 张、`stats` 布局 4 张 | 不会为空数组 |
+| `latest` | 最近一笔（可来自已确认或待打包） | 没有交易时为 `null`，渲染 `latestEmptyText` |
+| `pendingCount` / `pendingNotice` | 待打包笔数 / 一句提示 | 无待打包时 `pendingNotice` 为 `null` |
+| `monthly` | 月度汇总 | 无交易时 `rows` 为空数组 |
+| `txs` | 已确认逐笔明细，按时间从新到旧 | 可为空数组 |
+| `pendingTxs` | 待打包逐笔明细 | 可为空数组 |
+| `txTitle` / `txSubtitle` | 明细区标题 / 副标题 | 不会为空 |
+| `pendingTitle` / `pendingSubtitle` | 待打包区标题 / 副标题 | 不会为空 |
+| `emptyTitle` / `emptyText` | 无任何交易时的空态标题 / 文案 | 不会为空 |
+| `limitsTitle` / `limits` | 限制区标题 / 条目 | `limits` 不为空数组 |
+| `scopeNote` | 结论卡底部口径说明 | 不会为空 |
+| `document` | 可复制 / 可导出账单文档 | 不会为空 |
+| `truncated` | 上游还有更早记录未返回 | `false` 表示本批已覆盖可见全部 |
+| `hasAnyTx` | 是否存在任意可见交易 | `false` 时渲染空态 |
+
+### ViewAmount
+
+```ts
+interface ViewAmount {
+  raw: string;            // 最小单位原值，可能带负号
+  display: string;        // 绝对值展示，已按币种小数位格式化
+  signedDisplay: string;  // 带符号展示，0 时为 "0"
+  symbol: string;         // BTC / ETH / TRX / SOL
+  tone: ViewTone;         // 金额颜色语义
+}
+```
+
+- `raw` 是最小单位：BTC 聪、ETH wei、TRON sun、Solana lamports。
+- `display` / `signedDisplay` 已包含千分位与固定小数位，前端直接渲染。
+- `tone` 只决定颜色，不参与业务判断。
+
+### ViewConclusion
+
+```ts
+interface ViewConclusion {
+  verdict: VerdictKind;
+  kindLabel: string;
+  headline: string;
+  reasons: string[];
+  dataCompleteness: string;
+  isUnknown: boolean;
+  disclaimer: string;
+  scopeLine: string;
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `verdict` | 行为分类枚举，见第 5 节 |
+| `kindLabel` | 分类中文标签，直接显示 |
+| `headline` | 不超过 40 字的事实结论，直接作为结论卡主标题 |
+| `reasons` | ≤3 条可核对事实，直接作为明细列表 |
+| `dataCompleteness` | `字段齐全` 或 `缺 N 项字段` |
+| `isUnknown` | 信息不足时为 `true`，用于中性灰样式 |
+| `disclaimer` | 结论卡底部固定免责声明 |
+| `scopeLine` | 结论卡底部数据范围说明 |
+
+### ViewMetricCard
+
+```ts
+interface ViewMetricCard {
+  icon: 'wallet' | 'in' | 'out' | 'activity';
+  label: string;
+  value: string;
+  hint: string;
+  extra: string | null;
+  tone: ViewTone;
+}
+```
+
+`value` 已是完整展示字符串（含符号与单位），`hint` 是一句口径说明，`extra` 是可选补充（如待打包笔数）。
+
+### ViewMonthly
+
+```ts
+interface ViewMonthly {
+  title: string;
+  subtitle: string;
+  summaryText: string;
+  emptyText: string;
+  note: string;
+  columns: ViewMonthColumn[]; // { key, label, align: 'left'|'right'|'center' }
+  rows: ViewMonthRow[];
+  total: ViewMonthRow | null;
+}
+
+interface ViewMonthRow {
+  key: string;
+  month: string;   // YYYY-MM
+  label: string;   // 如「2026 年 12 月」
+  cells: Record<string, ViewMonthCell>;
+}
+
+interface ViewMonthCell {
+  display: string;
+  note: string | null;
+  tone: ViewTone;
+}
+```
+
+- 列由 `columns` 决定，前端不要写死列名或列顺序。
+- 每行按 `columns` 顺序取 `row.cells[column.key]`；缺失时显示 `—`。
+- 合计行 `total` 为 `null` 时不渲染合计。
+- 月度金额均为展示字符串，可能带 `+` / `-`。
+
+### ViewTx
+
+```ts
+interface ViewTx {
+  key: string;
+  hash: string;
+  direction: 'in' | 'out' | 'self' | null;
+  directionBadge: ViewBadge;
+  badges: ViewBadge[];
+  amount: ViewAmount;
+  amountLabel: string;
+  summary: string;
+  status: ViewBadge;
+  timeText: string;
+  confirmationText: string;
+  confirmations: number;
+  fee: ViewAmount;
+  feeLabel: string;
+  feeOwnerText: string;
+  feeDetailText: string | null;
+  blockHeightText: string;
+  net: ViewAmount;
+  fields: ViewField[];
+  notes: string[];
+  from: string | null;
+  to: string | null;
+  toFallback: string | null;
+  addressGroups: ViewAddressGroup[];
+  failure: ViewFailure | null;
+  contractLabel: string | null;
+  contractAddress: string | null;
+  isPending: boolean;
+  pendingHint: string | null;
+  explorerUrl: string | null;
+}
+
+interface ViewField {
+  label: string;
+  value: string;
+  hint: string | null;
+  tone: ViewTone;
+}
+
+interface ViewAddressGroup {
+  title: string;
+  emptyText: string;
+  rows: { address: string; label: string; amount: string; isSelf: boolean }[];
+}
+
+interface ViewFailure {
+  title: string;
+  reason: string;
+  action: string;
+  evidence: string[];
+}
+```
+
+| 字段 | 含义 | 空值 / 特殊值 |
+|---|---|---|
+| `key` | 列表 key，唯一 | 不会为空 |
+| `hash` | 交易哈希 | 不会为空 |
+| `direction` | 机器方向 | 无法判断时为 `null` |
+| `directionBadge` | 方向徽标，直接显示 `label`（收入 / 支出 / 自转 / 方向未知） | 不会为空 |
+| `badges` | 附加徽标（特殊转入、系统奖励、可被替换、合约/代币），不含 `directionBadge` | 可为空数组 |
+| `amount` | 该笔对本地址的金额 | 合约/代币未纳入时展示值为 `—` |
+| `amountLabel` | 金额旁说明，如「特殊转入到账」 | 不会为空 |
+| `summary` | 一句白话说明 | 不会为空 |
+| `status` | 状态徽标 | 不会为空 |
+| `timeText` | 交易时间展示 | 待打包时为打包状态文案 |
+| `confirmationText` | 确认状态展示 | 不会为空 |
+| `confirmations` | 确认数，待打包为 `0` | 不会为负 |
+| `fee` / `feeLabel` / `feeOwnerText` | 费用金额 / 费用列名 / 费用承担方 | 不涉及费用时金额为 0 |
+| `feeDetailText` | 费用拆分说明 | 无拆分时为 `null` |
+| `blockHeightText` | 区块高度 / 槽位展示 | 不会为空 |
+| `net` | 该笔净变化 | 不会为空 |
+| `fields` | 展开后的字段键值列表 | 可为空数组 |
+| `notes` | 展开后的补充说明 | 可为空数组 |
+| `from` / `to` | 发送方 / 接收方 | 缺失时为 `null` |
+| `toFallback` | 接收方缺失时的替代展示 | 通常为 `null` |
+| `addressGroups` | 输入 / 输出地址分组 | 可为空数组 |
+| `failure` | 失败原因、怎么办、原始证据 | 成功交易为 `null` |
+| `contractLabel` / `contractAddress` | 合约标签 / 合约地址 | 非合约交易为 `null` |
+| `isPending` | 是否待打包 | 布尔值 |
+| `pendingHint` | 待打包补充提示 | 非待打包为 `null` |
+| `explorerUrl` | 区块浏览器链接 | 无模板时为 `null` |
+
+### ViewDocument
+
+```ts
+interface ViewDocument {
+  title: string;
+  metaLines: string[];
+  sections: { title: string; emptyText: string; rows: { primary: string; secondary: string[] }[] }[];
+  footer: string;
+  text: string;        // 可直接复制的完整账单文本
+  csvFileName: string; // 导出文件名
+  csvContent: string;  // 可直接下载的 CSV 内容
+}
+```
+
+`text` 与 `csvContent` 由服务端生成，前端只负责复制 / 下载，不要再拼装。
+
+## 3. 兼容接口
+
+以下接口保留，返回同一份服务端数据，页面不需要使用：
+
+| 接口 | 返回 | 说明 |
+|---|---|---|
+| `GET /api/chain/:chain/address/:address` | `ChainBillView` | 旧账单入口，内部转调 v1 展示模型 |
+| `GET /api/verdict?chain=&address=` | `AddressVerdict` | 旧结论入口，只返回 `verdict` / `headline` / `reasons` / `dataCompleteness` |
+| `GET /api/chain/config` | `ChainConfigList` | 旧链配置入口，与 v1 同数据 |
+
+`/api/verdict` 在上游失败时仍返回 `200` + `verdict: "unknown"`，保持旧行为；地址非法仍返回 `400`。
+
+## 4. 错误模型
+
+所有失败都返回非 2xx 状态码，并带结构化错误体，不会返回空账单冒充成功：
+
+```ts
+interface ApiErrorBody {
+  error: {
+    code: string;
+    message: string;
+    httpStatus: number;
+    details?: string;
+    fieldErrors?: Record<string, string[]>;
+    timestamp?: number;
+  };
+}
+```
+
+| 场景 | HTTP | `error.code` | `error.message` |
+|---|---|---|---|
+| 地址格式不合法 | `400` | `BAD_REQUEST` | 具体地址格式说明 |
+| 不支持的链标识 | `400` | `BAD_REQUEST` | `不支持的链：xxx` |
+| BSC 未开放 | `503` | `CHAIN_NOT_AVAILABLE` | `币安链查询暂未开放，当前支持 BTC、ETH、TRON 与 Solana 地址。` |
+| 上游节点最终失败 | `503` | `SERVICE_UNAVAILABLE` | 对应上游失败说明 |
+| 未知异常 | `500` | `INTERNAL_ERROR` | `服务器内部错误` |
+
+前端错误提示读取 `error.response?.data?.error?.message`，取不到再用兜底文案。
+
+## 5. 枚举
+
+### 链
+
+```ts
+type ChainKey = 'btc' | 'eth' | 'bsc' | 'tron' | 'sol';
+type BillViewChain = 'btc' | 'eth' | 'tron' | 'sol';
+```
+
+### 行为分类（`conclusion.verdict`）
+
+| 值 | 中文标签 | 含义 |
+|---|---|---|
+| `fresh_address` | 全新地址 | 可见交易 0 笔 |
+| `active_recent` | 有收有支 | 近期既有进账也有转出 |
+| `long_idle` | 长期沉默 | 最近一笔 ≥180 天 |
+| `receiving_only` | 只收不出 | 有进账、无转出 |
+| `sending_only` | 只出不进 | 有转出、无进账 |
+| `concentrated_inflow` | 单笔集中 | 最大单笔转入占总收入 ≥80% |
+| `unknown` | 信息不足 | 接口失败或核心字段缺失 |
+
+### 交易方向（`tx.direction`）
+
+| 值 | 含义 |
+|---|---|
+| `in` | 收入：别人转到本地址 |
+| `out` | 支出：本地址转出 |
+| `self` | 自转：本地址转给自己 |
+| `null` | 无法判断（如只有合约调用信息） |
+
+### 颜色语义（`ViewTone`）
+
+| 值 | 用途 |
+|---|---|
+| `income` | 进账金额、成功方向 |
+| `expense` | 转出金额、失败状态 |
+| `self` | 自转 |
+| `pending` | 待打包 |
+| `primary` | 特殊转入、品牌强调 |
+| `neutral` | 中性数字、无变化 |
+
+`ViewTone` 只用于样式，不代表业务判定；前端维护一张 tone → className 的映射即可。
+
+### 常见状态徽标 `status.label`
+
+服务端会返回中文标签（如 `已确认`、`待打包`、`交易失败`、`成功`）。前端直接显示，不要解析字符串做业务分支。
+
+## 6. 空值与失败展示约定
+
+| 数据情况 | 接口表现 | 前端表现 |
+|---|---|---|
+| 地址合法但没有任何交易 | `200`，`txs=[]`、`pendingTxs=[]`、`latest=null`、`hasAnyTx=false` | 结论卡正常展示；明细区显示 `emptyTitle` / `emptyText` |
+| 只有待打包交易 | `200`，`txs=[]`、`pendingTxs` 非空、`latest` 可能来自待打包 | 先展示待打包区 |
+| 法币价格不可用 | `200`，`fiatText=null` | 整行估值不渲染 |
+| 合约/代币转账 | `200`，该笔 `amount.display` 为 `—`，`badges` 含合约/代币标签 | 金额列显示未纳入，不显示 0 |
+| 失败交易 | `200`，`failure` 非空、`status.label` 为失败 | 展示失败面板与红色徽标 |
+| 上游最终失败 | `503` + 错误体 | 错误卡片 + 重试 |
+| 地址非法 | `400` + 错误体 | 错误卡片 + 换地址 |
+| BSC | `503` + `CHAIN_NOT_AVAILABLE` | 显示未开放文案，不渲染空账单 |
+
+## 7. 页面渲染顺序
+
+1. 顶栏：返回首页、刷新、账单文档 / 导出、链名、地址类型、生成时间、地址与复制。
+2. 结论卡：`conclusion.kindLabel`、`dataCompleteness`、`headline`、可折叠 `reasons`、`disclaimer`、`scopeLine`。
+3. 「查看完整账单」折叠区：
+   - 结论指标：`balance` + `metrics` + `latest`（`conclusionLayout=balance`），或 `metrics` 四卡（`stats`）。
+   - 月度汇总：按 `monthly.columns` 渲染，最后渲染 `monthly.total`。
+   - 逐笔明细：先 `pendingTxs`，再 `txs`；每行展示时间、方向徽标、金额、费用、状态、哈希；展开渲染 `summary`、`failure`、`fields`、`feeDetailText`、`addressGroups`、`contractLabel`、`notes`、`explorerUrl`。
+   - 限制说明：`limitsTitle` + `limits` + `scopeNote`。
+4. 账单文档弹窗：渲染 `document.sections`，复制 `document.text`，下载 `document.csvContent`（文件名 `csvFileName`）。
+
+前端不需要、也不允许根据方向、金额、月份、失败字段再做计算或分类。

@@ -485,3 +485,215 @@ export interface AdminQueryRecordFilter {
   /** 仅看成功或失败记录，不传表示全部 */
   success?: boolean;
 }
+
+/* v1 展示模型：服务端算完业务规则，前端只渲染 */
+
+export type BillViewChain = 'btc' | 'eth' | 'tron' | 'sol';
+
+export type ViewTone =
+  | 'income'
+  | 'expense'
+  | 'self'
+  | 'neutral'
+  | 'pending'
+  | 'primary';
+
+export interface ViewBadge {
+  label: string;
+  tone: ViewTone;
+}
+
+export interface ViewAmount {
+  /** 最小单位原值，可能为负 */
+  raw: string;
+  /** 绝对值展示，如 0.00120000 */
+  display: string;
+  /** 带符号展示，如 +0.0012 / -0.0031 */
+  signedDisplay: string;
+  symbol: string;
+  tone: ViewTone;
+}
+
+export interface ViewMetricCard {
+  icon: 'wallet' | 'in' | 'out' | 'activity';
+  label: string;
+  value: string;
+  hint: string;
+  extra: string | null;
+  tone: ViewTone;
+}
+
+export interface ViewField {
+  label: string;
+  value: string;
+  hint: string | null;
+  tone: ViewTone;
+}
+
+export interface ViewAddressLine {
+  address: string;
+  label: string;
+  amount: string;
+  isSelf: boolean;
+}
+
+export interface ViewAddressGroup {
+  title: string;
+  emptyText: string;
+  rows: ViewAddressLine[];
+}
+
+export interface ViewFailure {
+  title: string;
+  reason: string;
+  action: string;
+  evidence: string[];
+}
+
+export interface ViewTx {
+  key: string;
+  hash: string;
+  direction: BtcDirection | null;
+  directionBadge: ViewBadge;
+  badges: ViewBadge[];
+  amount: ViewAmount;
+  amountLabel: string;
+  summary: string;
+  status: ViewBadge;
+  timeText: string;
+  confirmationText: string;
+  confirmations: number;
+  fee: ViewAmount;
+  feeLabel: string;
+  feeOwnerText: string;
+  feeDetailText: string | null;
+  blockHeightText: string;
+  net: ViewAmount;
+  fields: ViewField[];
+  notes: string[];
+  from: string | null;
+  to: string | null;
+  toFallback: string | null;
+  addressGroups: ViewAddressGroup[];
+  failure: ViewFailure | null;
+  contractLabel: string | null;
+  contractAddress: string | null;
+  isPending: boolean;
+  pendingHint: string | null;
+  explorerUrl: string | null;
+}
+
+export interface ViewMonthColumn {
+  key: string;
+  label: string;
+  align: 'left' | 'right' | 'center';
+}
+
+export interface ViewMonthCell {
+  display: string;
+  note: string | null;
+  tone: ViewTone;
+}
+
+export interface ViewMonthRow {
+  key: string;
+  month: string;
+  label: string;
+  cells: Record<string, ViewMonthCell>;
+}
+
+export interface ViewMonthly {
+  title: string;
+  subtitle: string;
+  summaryText: string;
+  emptyText: string;
+  note: string;
+  columns: ViewMonthColumn[];
+  rows: ViewMonthRow[];
+  total: ViewMonthRow | null;
+}
+
+export interface ViewConclusion {
+  verdict: VerdictKind;
+  kindLabel: string;
+  headline: string;
+  reasons: string[];
+  dataCompleteness: string;
+  isUnknown: boolean;
+  disclaimer: string;
+  scopeLine: string;
+}
+
+export interface ViewDocumentRow {
+  primary: string;
+  secondary: string[];
+}
+
+export interface ViewDocumentSection {
+  title: string;
+  emptyText: string;
+  rows: ViewDocumentRow[];
+}
+
+export interface ViewDocument {
+  title: string;
+  metaLines: string[];
+  sections: ViewDocumentSection[];
+  footer: string;
+  text: string;
+  csvFileName: string;
+  csvContent: string;
+}
+
+export interface ChainBillView {
+  schemaVersion: 1;
+  chain: BillViewChain;
+  chainName: string;
+  symbol: string;
+  decimals: number;
+  address: string;
+  addressTypeLabel: string | null;
+  generatedAt: string;
+  generatedAtText: string;
+  source: string;
+  sourceName: string;
+  sourceUrl: string;
+  conclusionLayout: 'balance' | 'stats';
+  conclusion: ViewConclusion;
+  balanceLabel: string;
+  balance: ViewAmount;
+  balanceNote: string;
+  fiatText: string | null;
+  fiatNote: string | null;
+  metrics: ViewMetricCard[];
+  latest: ViewTx | null;
+  latestEmptyText: string;
+  pendingCount: number;
+  pendingNotice: string | null;
+  monthly: ViewMonthly;
+  txs: ViewTx[];
+  pendingTxs: ViewTx[];
+  txTitle: string;
+  txSubtitle: string;
+  pendingTitle: string;
+  pendingSubtitle: string;
+  emptyTitle: string;
+  emptyText: string;
+  limitsTitle: string;
+  limits: string[];
+  scopeNote: string;
+  document: ViewDocument;
+  truncated: boolean;
+  hasAnyTx: boolean;
+}
+
+export interface ApiErrorBody {
+  error: {
+    code: string;
+    message: string;
+    httpStatus: number;
+    details?: unknown;
+    fieldErrors?: Record<string, string[]>;
+  };
+}
+

@@ -1,12 +1,11 @@
+import type { ViewConclusion } from '@shared/api.interface';
 import { Skeleton } from '@client/src/components/ui/skeleton';
-import { useVerdict } from '@client/src/hooks/useVerdict';
-import type { VerdictChain } from '@client/src/api/verdict';
 
 import VerdictCard from './VerdictCard';
 
 interface VerdictPanelProps {
-  chain: VerdictChain;
-  address: string;
+  conclusion?: ViewConclusion | null;
+  loading?: boolean;
 }
 
 const VerdictSkeleton = () => (
@@ -26,14 +25,14 @@ const VerdictSkeleton = () => (
   </section>
 );
 
-const VerdictPanel = ({ chain, address }: VerdictPanelProps) => {
-  const query = useVerdict(chain, address);
-
-  if (query.isLoading) {
+const VerdictPanel = ({ conclusion, loading }: VerdictPanelProps) => {
+  if (loading) {
     return <VerdictSkeleton />;
   }
-
-  return <VerdictCard verdict={query.isError ? null : query.data} />;
+  if (!conclusion) {
+    return null;
+  }
+  return <VerdictCard conclusion={conclusion} />;
 };
 
 export default VerdictPanel;

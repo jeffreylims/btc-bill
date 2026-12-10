@@ -6,6 +6,8 @@ export interface ApiErrorResponse {
     code: string;
     /** 错误消息 */
     message: string;
+    /** HTTP 状态码，与响应状态行一致 */
+    httpStatus?: number;
     /** 错误详情 */
     details?: string;
     /** 字段验证错误 */

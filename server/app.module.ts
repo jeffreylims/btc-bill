@@ -4,6 +4,7 @@ import { PlatformModule } from '@lark-apaas/fullstack-nestjs-core';
 
 import { GlobalExceptionFilter } from './common/filters/exception.filter';
 import { AdminModule } from './modules/admin/admin.module';
+import { BillViewModule } from './modules/bill-view/bill-view.module';
 import { BtcModule } from './modules/btc/btc.module';
 import { ChainModule } from './modules/chain/chain.module';
 import { EthModule } from './modules/eth/eth.module';
@@ -25,6 +26,7 @@ import { ViewModule } from './modules/view/view.module';
     TronModule,
     SolanaModule,
     ChainModule,
+    BillViewModule,
     VerdictModule,
     AdminModule,
     // ====== @route-section: business-modules END ======

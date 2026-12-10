@@ -14,13 +14,11 @@ import {
 import { Button } from '@client/src/components/ui/button';
 import { Input } from '@client/src/components/ui/input';
 import { cn } from '@client/src/lib/utils';
-import { fetchChainBill, getChainErrorMessage } from '@client/src/api/btc';
-import { checkBtcAddress } from '@client/src/utils/btc';
-import { checkEthAddress } from '@client/src/utils/eth';
-import {
-  checkSolanaAddress,
-  checkTronAddress,
-} from '@client/src/utils/account';
+import { fetchBillView, getChainErrorMessage } from '@client/src/api/btc';
+import { checkBtcAddress } from '@shared/btc-address';
+import { checkEthAddress } from '@shared/eth-address';
+import { checkSolanaAddress } from '@shared/solana-address';
+import { checkTronAddress } from '@shared/tron-address';
 import type { ChainConfig, ChainKey } from '@shared/api.interface';
 
 import ChainSelector from './ChainSelector';
@@ -55,7 +53,7 @@ const detectChainByPrefix = (
 const CHECK_PARTS = [
   {
     icon: Clock,
-    title: '这笔钱到账没有',
+    title: '这笔转账发生了什么',
     description:
       '最近一笔是已确认、还在排队，还是根本没有发出，一眼先看到。',
   },
@@ -63,13 +61,13 @@ const CHECK_PARTS = [
     icon: ArrowLeftRight,
     title: '收了多少、花了多少',
     description:
-      '先给本批合计，再按月份拆开；扣款写实际被扣掉的金额，含手续费。',
+      '先给本批合计，再按月份拆开，逐笔写清金额与费用。',
   },
   {
     icon: ListOrdered,
     title: '每笔手续费多少',
     description:
-      '逐笔写清实际到账或扣款，以及手续费由谁承担、本地址有没有被扣。',
+      '逐笔写清金额、费用由谁承担，以及这笔交易是否失败。',
   },
 ];
 
@@ -108,7 +106,7 @@ const HomeContent = ({ chains }: HomeContentProps) => {
     }
     setIsSubmitting(true);
     try {
-      await fetchChainBill(activeChain.key, trimmed);
+      await fetchBillView(activeChain.key, trimmed);
       setError(activeChain.unavailableMessage);
     } catch (errorResponse: unknown) {
       setError(

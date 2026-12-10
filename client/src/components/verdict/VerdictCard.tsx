@@ -1,27 +1,21 @@
 import { useState } from 'react';
 import { ChevronDown, ClipboardList, Info } from 'lucide-react';
 
-import type { AddressVerdict } from '@shared/api.interface';
-import { VERDICT_KIND_LABELS } from '@shared/api.interface';
+import type { ViewConclusion } from '@shared/api.interface';
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@client/src/components/ui/collapsible';
-import { normalizeVerdict } from '@client/src/utils/verdict';
 import { cn } from '@/lib/utils';
 
 interface VerdictCardProps {
-  verdict: AddressVerdict | null | undefined;
+  conclusion: ViewConclusion;
 }
 
-const FACTUAL_DISCLAIMER =
-  '仅陈述链上已发生的事实，不代表风险判断，也不构成投资建议。';
-
-const VerdictCard = ({ verdict }: VerdictCardProps) => {
+const VerdictCard = ({ conclusion }: VerdictCardProps) => {
   const [open, setOpen] = useState(false);
-  const safeVerdict = normalizeVerdict(verdict);
-  const isUnknown = safeVerdict.verdict === 'unknown';
+  const isUnknown = conclusion.isUnknown;
 
   return (
     <section
@@ -48,10 +42,10 @@ const VerdictCard = ({ verdict }: VerdictCardProps) => {
                   : 'bg-primary/10 text-primary',
               )}
             >
-              {VERDICT_KIND_LABELS[safeVerdict.verdict]}
+              {conclusion.kindLabel}
             </span>
             <span className="text-[11px] text-muted-foreground">
-              数据完整度 · {safeVerdict.dataCompleteness}
+              数据完整度 · {conclusion.dataCompleteness}
             </span>
           </div>
 
@@ -61,7 +55,7 @@ const VerdictCard = ({ verdict }: VerdictCardProps) => {
               isUnknown ? 'text-muted-foreground' : 'text-foreground',
             )}
           >
-            {safeVerdict.headline}
+            {conclusion.headline}
           </h2>
 
           <Collapsible open={open} onOpenChange={setOpen}>
@@ -80,7 +74,7 @@ const VerdictCard = ({ verdict }: VerdictCardProps) => {
             </CollapsibleTrigger>
             <CollapsibleContent>
               <ul className="mt-4 max-w-[660px] space-y-2.5 border-t border-border/60 pt-4">
-                {safeVerdict.reasons.map(
+                {conclusion.reasons.map(
                   (reason: string, index: number) => (
                     <li
                       key={`${index}-${reason}`}
@@ -114,11 +108,9 @@ const VerdictCard = ({ verdict }: VerdictCardProps) => {
       <div className="mt-7 space-y-1.5 border-t border-border/60 pt-4 text-[10px] leading-5 text-muted-foreground">
         <p className="flex items-start gap-2">
           <Info className="mt-0.5 size-3.5 shrink-0" />
-          <span>{FACTUAL_DISCLAIMER}</span>
+          <span>{conclusion.disclaimer}</span>
         </p>
-        <p className="pl-5">
-          基于最近一批可见记录（约最近 50 笔），不等于链上完整历史。
-        </p>
+        <p className="pl-5">{conclusion.scopeLine}</p>
       </div>
     </section>
   );

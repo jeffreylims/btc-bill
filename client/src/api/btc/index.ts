@@ -3,13 +3,8 @@ import { axiosForBackend } from '@lark-apaas/client-toolkit/utils/getAxiosForBac
 import { logger } from '@lark-apaas/client-toolkit/logger';
 
 import type {
-  AccountAddressBill,
-  BtcAddressBill,
-  BtcMempoolSnapshot,
-  ChainAddressBill,
+  ChainBillView,
   ChainConfigList,
-  ChainKey,
-  EthAddressBill,
 } from '@shared/api.interface';
 
 interface BackendErrorBody {
@@ -22,7 +17,7 @@ interface BackendErrorBody {
 export async function fetchChainConfigs(): Promise<ChainConfigList> {
   try {
     const response = await axiosForBackend.get<ChainConfigList>(
-      '/api/chain/config',
+      '/api/v1/chain/config',
     );
     return response.data;
   } catch (error: unknown) {
@@ -31,52 +26,18 @@ export async function fetchChainConfigs(): Promise<ChainConfigList> {
   }
 }
 
-export function fetchChainBill(
-  chain: 'btc',
-  address: string,
-  forceRefresh?: boolean,
-): Promise<BtcAddressBill>;
-export function fetchChainBill(
-  chain: 'eth',
-  address: string,
-  forceRefresh?: boolean,
-): Promise<EthAddressBill>;
-export function fetchChainBill(
-  chain: 'tron' | 'sol',
-  address: string,
-  forceRefresh?: boolean,
-): Promise<AccountAddressBill>;
-export function fetchChainBill(
-  chain: ChainKey,
-  address: string,
-  forceRefresh?: boolean,
-): Promise<ChainAddressBill>;
-export async function fetchChainBill(
-  chain: ChainKey,
+export async function fetchBillView(
+  chain: string,
   address: string,
   forceRefresh = false,
-): Promise<ChainAddressBill> {
+): Promise<ChainBillView> {
   try {
-    const response = await axiosForBackend.get<ChainAddressBill>(
-      `/api/chain/${chain}/address/${encodeURIComponent(address)}${forceRefresh ? '?refresh=1' : ''}`,
+    const response = await axiosForBackend.get<ChainBillView>(
+      `/api/v1/chain/${encodeURIComponent(chain)}/address/${encodeURIComponent(address)}${forceRefresh ? '?refresh=1' : ''}`,
     );
     return response.data;
   } catch (error: unknown) {
     logger.error(`获取 ${chain} 账单失败`, error);
-    throw error;
-  }
-}
-
-export async function fetchBtcMempool(
-  address: string,
-): Promise<BtcMempoolSnapshot> {
-  try {
-    const response = await axiosForBackend.get<BtcMempoolSnapshot>(
-      `/api/btc/address/${encodeURIComponent(address)}/mempool`,
-    );
-    return response.data;
-  } catch (error: unknown) {
-    logger.error('获取 BTC 待打包交易失败', error);
     throw error;
   }
 }

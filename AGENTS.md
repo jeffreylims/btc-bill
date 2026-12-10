@@ -50,41 +50,23 @@ client/src/pages/Home/HomeContent.tsx    首页主体：五链选择、地址输
 client/src/pages/Home/ChainSelector.tsx  链选择控件（由后端链配置驱动，2/3/5 列响应式）
 client/src/pages/Home/HomePageSkeleton.tsx 首页链配置加载骨架
 client/src/hooks/useChainConfigs.ts      链配置 react-query hook
-client/src/pages/Bill/BillPage.tsx       BTC 账单页（首屏结论卡 → 折叠区：余额 → 待打包 → 逐笔明细 → 每月收付 → 限制）
-client/src/pages/EthBill/EthBillPage.tsx ETH 账单页（首屏结论卡 → 折叠区：余额 → 逐笔明细 → 每月收付 → 限制）
-client/src/pages/Account/AccountBillPage.tsx TRON / Solana 通用账单页（首屏结论卡 → 折叠区：余额 → 每月收付 → 逐笔明细 → 限制）
-client/src/components/account/*          TRON / Solana 通用结论卡、月度汇总、逐笔表格与详情、状态/方向徽标、限制说明、账单文档
-client/src/components/verdict/*         链上事实结论卡、加载骨架与信息不足降级展示
-client/src/components/bill/BillDetailsSection.tsx 账单页「查看完整账单」折叠区
-client/src/hooks/useVerdict.ts          结论卡 react-query hook
-client/src/api/verdict/index.ts         结论卡请求出口
-client/src/utils/verdict.ts             结论字段缺失 / null / 非法值时降级 unknown
-client/src/hooks/useAccountBill.ts       TRON / Solana 账单 react-query hook
-client/src/components/btc/*             BTC 结论卡、逐笔列表/表格、待打包、账单文档、名词注解、地址类型等展示组件
-client/src/components/eth/*             ETH 结论卡、逐笔表格/明细、失败三行说明、每月收付、状态徽标、账单文档与限制说明
-client/src/hooks/useBtcBill.ts          react-query 拉取 BTC 账单，并轮询待打包轻量快照
-client/src/hooks/useEthBill.ts          react-query 拉取 ETH 账单
-client/src/api/btc/index.ts             前端链账单请求出口（统一入口与 BTC 旧入口）
-client/src/utils/btc.ts                 聪→BTC、日期格式化、BTC 地址校验
-client/src/utils/eth.ts                 wei→ETH、gwei、gasUsed 格式化与 ETH 地址校验
-client/src/utils/eth-summary.ts         ETH 单笔白话、金额口径、累计收付
-client/src/utils/eth-failure.ts         ETH 失败原因、该怎么办与原始调用证据
-client/src/utils/glossary.ts            名词注解词条（聪 / BTC / ETH / wei / gas / 手续费 / 确认数 / mempool 等）
-client/src/utils/tx-summary.ts          BTC 单笔白话总结、输入地址类型聚合
-client/src/utils/bill-document.ts       BTC 账单文本与 CSV 生成
-client/src/utils/eth-bill-document.ts   ETH 账单文本与 CSV 生成
-client/src/utils/account.ts             最小单位格式化、TRON/Solana 地址校验重导出
-client/src/utils/account-summary.ts     通用单笔白话、金额口径、累计收付
-client/src/utils/account-bill-document.ts 通用账单文本与 CSV 生成
-server/modules/btc/                     BTC 账单接口与 BtcChainAdapter（双节点备用），返回账单时写入查询记录
+client/src/pages/ChainBill/ChainBillPage.tsx 通用账单页：只渲染 v1 展示模型，不含业务判定
+client/src/pages/Bill/BillPage.tsx       BTC 账单页薄包装（读取 :address，渲染 ChainBillPage）
+client/src/pages/EthBill/EthBillPage.tsx ETH 账单页薄包装
+client/src/pages/Account/AccountBillPage.tsx TRON / Solana 账单页薄包装（读取 :chain 与 :address）
+client/src/components/bill/*            通用账单组件：结论、指标、月度、逐笔、详情、限制、文档、复制/导出
+client/src/components/verdict/*         链上事实结论卡（纯展示 ViewConclusion）
+client/src/hooks/useBillView.ts          统一账单查询 hook（60s staleTime，路由变化重新拉取）
+client/src/api/btc/index.ts              前端链账单与链配置请求出口（/api/v1）
+client/src/utils/btc.ts                  前端仅保留的 BTC 展示格式化与地址校验重导出
+server/modules/bill-view/                v1 展示模型：视图服务、逐笔构建器、服务端格式化、v1 控制器与旧接口兼容转发
+server/modules/btc/                     BTC 账单与 BtcChainAdapter（双节点备用），返回账单时写入查询记录
 server/modules/eth/                     ETH 账单服务、Routescan 客户端与 EthChainAdapter
 server/modules/tron/                    TRON 账单服务、TronGrid 客户端与 TronChainAdapter
 server/modules/solana/                  Solana 账单服务、RPC 客户端与 SolanaChainAdapter
 server/common/utils/account-summary.ts  TRON / Solana 通用月度汇总
-server/modules/chain/                  链适配器接口、BTC/ETH/BSC/TRON/Solana 配置、注册表与 /api/chain 统一入口
-server/modules/verdict/                结论规则配置、纯规则引擎、账单→规则输入映射、/api/verdict 接口与单测
-server/modules/query-log/               查询记录写入、筛选分页、统计聚合、CSV 生成
-server/modules/admin/                   管理员登录、会话守卫、统计/记录/导出接口
+server/modules/chain/                  链适配器接口、BTC/ETH/BSC/TRON/Solana 配置、注册表与 /api/chain 配置入口
+server/modules/verdict/                结论规则配置、纯规则引擎、账单→规则输入映射、单测；接口复用 BillViewService
 shared/api.interface.ts                 前后端共享类型与固定取值
 shared/eth-address.ts                   ETH 地址校验
 shared/base58.ts                        base58 编解码
@@ -109,37 +91,16 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 接口契约
 
-`GET /api/chain/config` → `ChainConfigList`：返回 btc / eth / bsc / tron / sol 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀、账单路由模板和数据源名称/基址。前端所有链文案都从这里读取。
+完整字段、单位、空值与失败语义见工程根目录 `CONTRACT.md`；本文件只记架构约束。
 
-`GET /api/verdict?chain=:chain&address=:address` → `AddressVerdict`：`:chain` 只接受 `btc` / `eth` / `tron` / `sol`。返回 `verdict`（`fresh_address` / `active_recent` / `long_idle` / `receiving_only` / `sending_only` / `concentrated_inflow` / `unknown`）、`headline`（≤40 字事实描述）、`reasons`（≤3 条可核对事实）、`dataCompleteness`（`字段齐全` 或 `缺 N 项字段`）。不含 `level` 与 `confidence`。上游失败返回 200 + unknown，地址非法返回 400。
+`GET /api/v1/chain/config` → `ChainConfigList`：返回 btc / eth / bsc / tron / sol 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀、账单路由模板和数据源名称/基址。前端所有链文案都从这里读取。
 
-`GET /api/chain/:chain/address/:address` → `ChainAddressBill`：统一链账单入口，`:chain` 为 `btc` / `eth` / `bsc` / `tron` / `sol`。BTC 返回 `BtcAddressBill`；ETH 返回 `EthAddressBill`；TRON / Solana 返回 `AccountAddressBill`；BSC 返回 503 `CHAIN_NOT_AVAILABLE` 和明确的未开放消息，不返回空账单；未知链返回 400。带 `?refresh=1` 时绕过服务端 60s 缓存。
+`GET /api/v1/chain/:chain/address/:address` → `ChainBillView`：唯一的账单接口，`chain` 取 `btc` / `eth` / `tron` / `sol`，`bsc` 返回 503 `CHAIN_NOT_AVAILABLE`。返回已经翻译好的展示模型：`conclusion`（行为分类 / headline / reasons / 数据完整度）、`balance` 与 `fiatText`、`metrics`、`latest`、`monthly`（列定义 + 行 + 合计）、`txs` / `pendingTxs`（方向徽标、金额人话、费用、状态、失败原因 / 怎么办 / 原始证据、哈希、时间、区块与确认数、是否待打包、是否特殊转入）、`limits`、`scopeNote`、`document`。带 `?refresh=1` 绕过 60 秒缓存。
 
-`AccountAddressBill` 字段：`chain`、`symbol`、`decimals`、`address`、`balanceAtomic`、`txCount`、`failedCount`、`contractTransferCount`、`confirmedTxs`、`monthlySummaries`、`tipHeight`、`tipLabel`、`feeLabel`、`generatedAt`、`source`、`truncated`、`dataSourceName`、`dataSourceUrl`、`scopeNotes`、`explorerTxUrlTemplate`。
-
-`AccountTxItem` 字段：`hash`、`direction`（`in` / `out` / `self` / `null`）、`valueAtomic`、`inflowAtomic`、`outflowAtomic`、`netAtomic`、`feeAtomic`、`feeBearer`、`feeParts`、`isError`、`isContractTransfer`、`contractNote`、`statusText`、`failureReason`、`confirmations`、`from`、`to`、`contractAddress`、`blockTime`、`blockHeight`（TRON 块高 / Solana slot）、`rawType`。
-
-`AccountMonthlySummary` 字段：`month`、`txCount`（成功笔数）、`failedCount`、`incomeAtomic`、`expenseAtomic`、`selfCount`、`selfAtomic`、`feeAtomic`、`netAtomic`。
-
-`GET /api/btc/address/:address` → `BtcAddressBill`：兼容旧入口，内部转调 `BtcChainAdapter`，与统一入口同口径。
-
-`GET /api/btc/address/:address/mempool` → `BtcMempoolSnapshot`：只返回当前待打包交易哈希与数量，供 BTC 账单页轮询，不写查询记录。
-
-- BTC 400：地址格式不合法 / 上游无法识别；ETH 400：不是 0x 开头的 42 位十六进制地址。
-- BTC 503：两个公开节点都不可用；ETH 503：Routescan 请求最终失败。
-- BTC 返回字段：`chain`、`dataSourceName`、`addressType`、`chainStats`（含 `utxoCount`）、`mempoolStats`、`balanceSat`、`fiatValuation`、`confirmedTxs`、`pendingTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source`、`truncated`
-- ETH 返回字段：`chain='eth'`、`address`、`balanceWei`、`txCount`、`failedCount`、`confirmedTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source='routescan'`、`truncated`、`dataSourceName`、`dataSourceUrl`
-- ETH 单笔字段：`hash`、`direction`、`valueWei`、`inflowWei`、`outflowWei`、`netWei`、`gasFeeWei`、`feeBearer`、`isSpecialInflow`、`isError`、`confirmations`、`from`、`to`、`gasLimit`、`gasUsed`、`gasPriceWei`、`blockTime`、`blockHeight`、`nonce`、`methodId`、`functionName`、`input`
-- ETH 月度字段：`month`、`txCount`（成功笔数）、`failedCount`、`incomeWei`、`specialInflowWei`、`specialInflowCount`、`expenseWei`、`selfCount`、`selfWei`、`gasFeeWei`、`netWei`
-- ETH `truncated` 用 `offset=51` 判定：上游返回超过 50 笔时为 true；刚好 50 笔且没有更多记录时不误报。
-- TRON 400：不是 T 开头、34 位 base58 且解码后为 21 字节 TRON 地址；Solana 400：不是 32 字节 base58 公钥。
-- TRON 503：TronGrid 请求最终失败；Solana 503：公共 RPC 请求最终失败。
-- `fiatValuation` 为 BTC 余额的 USD/CNY 参考估值；价格不可用时为 `null`，前端整行隐藏。
-- BTC 单笔字段：`direction`、`inflowSat`、`outflowSat`、`changeSat`、`netSat`、`feeSat`、`feeBearer`（`self` / `counterparty` / `none`）、`isCoinbase`、`rbfSignaled`、`confirmed`、`confirmations`、`inputAddresses` / `outputAddresses`、`blockTime`、`blockHeight`、`mempoolSeenAt`
-- 方向：`in` 收入 / `out` 支出 / `self` 自转（BTC 找零单独标注）。
-- BTC `truncated` 按上游统计总数是否超过本批返回条数判断：`chainStats.txCount > confirmedTxs.length` 或 `mempoolStats.txCount > pendingTxs.length` 才为 true。
-- BTC `monthlySummaries` 只统计已确认交易，按 `Asia/Shanghai` 归月；`txCount` 含系统奖励交易，另用 `coinbaseCount` / `coinbaseSat` 单列奖励，`incomeSat` 只含他人转账到账，`netSat = incomeSat + coinbaseSat − expenseSat`。
-- 法币估值只折当前余额，不逐笔折算本批到账/扣款；USD/CNY 各保留 2 位小数，使用等宽数字，旁注"仅供参考，价格随行情波动"，不出现涨跌、买卖等投资建议话术。价格取不到时整行隐藏，不显示 0 或编造价格。
+- 旧 `GET /api/chain/:chain/address/:address` 兼容转发同一 `ChainBillView`；旧 `GET /api/chain/config` 与 v1 同数据。
+- `GET /api/verdict` 保留兼容，复用 `BillViewService` 从展示模型提取结论；上游失败返回 200 + unknown，非法地址仍 400。
+- 错误模型统一为 `{ error: { code, message, httpStatus, details?, ... } }`：非法地址 400 `BAD_REQUEST`，BSC 未开放 503 `CHAIN_NOT_AVAILABLE`，上游最终失败 503 `SERVICE_UNAVAILABLE`，不返回空账单假装成功。
+- 前端只做纯格式化（币种小数位、日期、千分位、地址截断、单位展示）与 tone → 样式映射；方向判定、自转识别、月度汇总、失败原因翻译、结论文案一律在服务端，前端不得出现业务判定分支。
 
 ### 后台接口
 

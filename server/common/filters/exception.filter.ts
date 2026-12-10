@@ -78,6 +78,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       };
     }
 
-    response.status(httpStatus).json(errorResponse);
+    response.status(httpStatus).json({
+      error: { ...errorResponse.error, httpStatus },
+    });
   }
 }

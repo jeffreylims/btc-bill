@@ -1,12 +1,12 @@
 import { Module } from '@nestjs/common';
 
-import { ChainModule } from '@server/modules/chain/chain.module';
+import { BillViewModule } from '@server/modules/bill-view/bill-view.module';
 
 import { VerdictController } from './verdict.controller';
 import { VerdictService } from './verdict.service';
 
 @Module({
-  imports: [ChainModule],
+  imports: [BillViewModule],
   controllers: [VerdictController],
   providers: [VerdictService],
 })

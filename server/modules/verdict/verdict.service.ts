@@ -1,51 +1,33 @@
 import {
-  BadRequestException,
   HttpException,
   Injectable,
   Logger,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 
 import type { AddressVerdict } from '@shared/api.interface';
-import { ChainRegistryService } from '@server/modules/chain/chain.registry';
+import { BillViewService } from '@server/modules/bill-view/bill-view.service';
 
-import { VERDICT_RULES_CONFIG } from './verdict.config';
-import { toVerdictInput } from './verdict.mapper';
-import {
-  createUnknownVerdict,
-  evaluateVerdict,
-} from './verdict.rules';
+import { createUnknownVerdict } from './verdict.rules';
 
 @Injectable()
 export class VerdictService {
   private readonly logger = new Logger(VerdictService.name);
 
-  constructor(
-    private readonly chainRegistry: ChainRegistryService,
-  ) {}
+  constructor(private readonly billViewService: BillViewService) {}
 
   async getVerdict(
     chain: string,
     address: string,
   ): Promise<AddressVerdict> {
-    const adapter = this.chainRegistry.getAdapter(chain);
-    if (adapter.config.available === false) {
-      throw new ServiceUnavailableException(
-        adapter.config.unavailableMessage || '这条链暂时没有开放',
-      );
-    }
-
     try {
-      const bill = await adapter.getAddressBill(address);
-      const input = toVerdictInput(bill);
-      if (input === null) {
-        return createUnknownVerdict();
-      }
-      return evaluateVerdict(input, VERDICT_RULES_CONFIG);
+      const view = await this.billViewService.getView(chain, address);
+      return {
+        verdict: view.conclusion.verdict,
+        headline: view.conclusion.headline,
+        reasons: view.conclusion.reasons,
+        dataCompleteness: view.conclusion.dataCompleteness,
+      };
     } catch (error: unknown) {
-      if (error instanceof BadRequestException) {
-        throw error;
-      }
       if (error instanceof HttpException && error.getStatus() === 400) {
         throw error;
       }
