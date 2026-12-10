@@ -1,58 +1,10 @@
 import { Check } from 'lucide-react';
 
+import type { ChainConfig, ChainKey } from '@shared/api.interface';
 import { cn } from '@/lib/utils';
 
-export type HomeChain = 'btc' | 'eth' | 'bsc';
-
-export interface HomeChainOption {
-  id: HomeChain;
-  name: string;
-  symbol: string;
-  fullName: string;
-  addressLabel: string;
-  placeholder: string;
-  eyebrow: string;
-  intro: string;
-}
-
-export const HOME_CHAIN_ORDER: HomeChain[] = ['btc', 'eth', 'bsc'];
-
-export const HOME_CHAIN_OPTIONS: Record<HomeChain, HomeChainOption> = {
-  btc: {
-    id: 'btc',
-    name: '比特币',
-    symbol: 'BTC',
-    fullName: 'Bitcoin',
-    addressLabel: 'BTC 地址',
-    placeholder: '粘贴 1 / 3 / bc1 开头的地址',
-    eyebrow: 'BTC 主网 · 帮你看懂一笔转账',
-    intro:
-      '输入一个 BTC 地址，先告诉你最近一笔成没成功，再把这段时间收了多少、花了多少、每笔手续费扣了多少拆开写清楚。',
-  },
-  eth: {
-    id: 'eth',
-    name: '以太坊',
-    symbol: 'ETH',
-    fullName: 'Ethereum',
-    addressLabel: 'ETH 地址',
-    placeholder: '该链查询暂未开放',
-    eyebrow: 'ETH 主网 · 查询暂未开放',
-    intro: '以太坊查询暂未开放，当前仅支持 BTC 地址。',
-  },
-  bsc: {
-    id: 'bsc',
-    name: '币安链',
-    symbol: 'BSC',
-    fullName: 'BNB Smart Chain',
-    addressLabel: 'BSC 地址',
-    placeholder: '该链查询暂未开放',
-    eyebrow: 'BSC 主网 · 查询暂未开放',
-    intro: '币安链查询暂未开放，当前仅支持 BTC 地址。',
-  },
-};
-
 interface ChainIconProps {
-  chain: HomeChain;
+  chain: ChainKey;
   className?: string;
 }
 
@@ -111,38 +63,68 @@ const ChainIcon = ({ chain, className }: ChainIconProps) => {
     );
   }
 
+  if (chain === 'bsc') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+        className={className}
+      >
+        <path d="m12 2.6 3.1 3.1L12 8.8 8.9 5.7 12 2.6Z" />
+        <path d="m6.1 8.5 3.1 3.1-3.1 3.1L3 11.6l3.1-3.1Z" />
+        <path d="m17.9 8.5 3.1 3.1-3.1 3.1-3.1-3.1 3.1-3.1Z" />
+        <path d="m12 14.4 3.1 3.1L12 20.6l-3.1-3.1 3.1-3.1Z" />
+        <path
+          d="m12 8.8 3.1 3.1-3.1 3.1-3.1-3.1L12 8.8Z"
+          fillOpacity=".65"
+        />
+      </svg>
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 24 24"
-      fill="currentColor"
+      fill="none"
       aria-hidden="true"
       className={className}
     >
-      <path d="m12 2.6 3.1 3.1L12 8.8 8.9 5.7 12 2.6Z" />
-      <path d="m6.1 8.5 3.1 3.1-3.1 3.1L3 11.6l3.1-3.1Z" />
-      <path d="m17.9 8.5 3.1 3.1-3.1 3.1-3.1-3.1 3.1-3.1Z" />
-      <path d="m12 14.4 3.1 3.1L12 20.6l-3.1-3.1 3.1-3.1Z" />
+      <circle
+        cx="12"
+        cy="12"
+        r="8.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
       <path
-        d="m12 8.8 3.1 3.1-3.1 3.1-3.1-3.1L12 8.8Z"
-        fillOpacity=".65"
+        d="M8.2 12h7.6M12 8.2v7.6"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
       />
     </svg>
   );
 };
 
 interface ChainSelectorProps {
-  value: HomeChain;
-  onChange: (chain: HomeChain) => void;
+  chains: ChainConfig[];
+  value: ChainKey;
+  onChange: (chain: ChainKey) => void;
 }
 
-const ChainSelector = ({ value, onChange }: ChainSelectorProps) => (
+const ChainSelector = ({
+  chains,
+  value,
+  onChange,
+}: ChainSelectorProps) => (
   <div
     role="radiogroup"
     aria-label="选择区块链"
     className="grid grid-cols-3 gap-2"
   >
-    {HOME_CHAIN_ORDER.map((chainId: HomeChain) => {
-      const option = HOME_CHAIN_OPTIONS[chainId];
+    {chains.map((option: ChainConfig) => {
+      const chainId = option.key;
       const selected = chainId === value;
       return (
         <button

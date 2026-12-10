@@ -5,6 +5,8 @@ import { logger } from '@lark-apaas/client-toolkit/logger';
 import type {
   BtcAddressBill,
   BtcMempoolSnapshot,
+  ChainConfigList,
+  ChainKey,
 } from '@shared/api.interface';
 
 interface BackendErrorBody {
@@ -14,17 +16,30 @@ interface BackendErrorBody {
   };
 }
 
-export async function fetchBtcBill(
+export async function fetchChainConfigs(): Promise<ChainConfigList> {
+  try {
+    const response = await axiosForBackend.get<ChainConfigList>(
+      '/api/chain/config',
+    );
+    return response.data;
+  } catch (error: unknown) {
+    logger.error('获取链配置失败', error);
+    throw error;
+  }
+}
+
+export async function fetchChainBill(
+  chain: ChainKey,
   address: string,
   forceRefresh = false,
 ): Promise<BtcAddressBill> {
   try {
     const response = await axiosForBackend.get<BtcAddressBill>(
-      `/api/btc/address/${encodeURIComponent(address)}${forceRefresh ? '?refresh=1' : ''}`,
+      `/api/chain/${chain}/address/${encodeURIComponent(address)}${forceRefresh ? '?refresh=1' : ''}`,
     );
     return response.data;
   } catch (error: unknown) {
-    logger.error('获取 BTC 账单失败', error);
+    logger.error(`获取 ${chain} 账单失败`, error);
     throw error;
   }
 }
@@ -43,7 +58,7 @@ export async function fetchBtcMempool(
   }
 }
 
-export function getBtcErrorMessage(error: unknown, fallback: string): string {
+export function getChainErrorMessage(error: unknown, fallback: string): string {
   if (isAxiosError(error)) {
     const body = error.response?.data as BackendErrorBody | undefined;
     const fieldMessage = body?.error?.fieldErrors

@@ -8,12 +8,17 @@
 - 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC。
 - 地址账单本身不持久化：地址在路由里（`/bill/:address`），每次进入实时拉取，服务端带 60s 内存缓存。
 - 另有一套管理员后台：每次地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV。前台无需登录，后台需账号口令。
-- 首页提供 BTC / ETH / BSC 三链选择 UI；当前仅 BTC 可查询，ETH / BSC 只显示"该链查询暂未开放"，不发起新链接口或链上解析。
+- 首页三链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`；当前仅 BTC 可查询，ETH / BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起新链链上解析。
+- 后端按链适配器组织：BTC 适配器原样复用现有 Esplora 能力与口径，ETH / BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
 
 ## 技术架构
 
 ```
-client/src/pages/Home/HomePage.tsx      地址输入与说明
+client/src/pages/Home/HomePage.tsx      首页容器：加载链配置，失败给重试
+client/src/pages/Home/HomeContent.tsx    首页主体：三链选择、地址输入、自动认链、说明
+client/src/pages/Home/ChainSelector.tsx  三链选择控件（由后端链配置驱动）
+client/src/pages/Home/HomePageSkeleton.tsx 首页链配置加载骨架
+client/src/hooks/useChainConfigs.ts      链配置 react-query hook
 client/src/pages/Bill/BillPage.tsx      账单页（结论 → 待打包 → 逐笔明细 → 每月收付 → 限制）
 client/src/components/btc/*             结论卡、逐笔列表/表格、待打包、账单文档、名词注解、地址类型等展示组件
 client/src/components/btc/ConfirmedTransactions.tsx 已确认明细容器（方向/月份筛选、排序、桌面/移动端切换）
@@ -26,7 +31,8 @@ client/src/utils/btc.ts                 聪→BTC、日期格式化
 client/src/utils/glossary.ts            名词注解词条（聪 / BTC / 手续费 / 确认数 / mempool 等）
 client/src/utils/tx-summary.ts          单笔白话总结、输入地址类型聚合
 client/src/utils/bill-document.ts       账单文本与 CSV 生成
-server/modules/btc/                     NestJS 账单接口（双节点备用），返回账单时写入查询记录
+server/modules/btc/                     BTC 账单接口与 BtcChainAdapter（双节点备用），返回账单时写入查询记录
+server/modules/chain/                  链适配器接口、BTC/ETH/BSC 配置、注册表与 /api/chain 统一入口
 server/modules/query-log/               查询记录写入、筛选分页、统计聚合、CSV 生成
 server/modules/admin/                   管理员登录、会话守卫、统计/记录/导出接口
 shared/api.interface.ts                 前后端共享类型与固定取值
@@ -45,7 +51,11 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 接口契约
 
-`GET /api/btc/address/:address` → `BtcAddressBill`（定义在 `shared/api.interface.ts`）；带 `?refresh=1` 时绕过服务端 60s 缓存，供待打包状态变化后的强制刷新使用。
+`GET /api/chain/config` → `ChainConfigList`：返回 btc / eth / bsc 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀和账单路由模板。前端所有链文案都从这里读取。
+
+`GET /api/chain/:chain/address/:address` → `BtcAddressBill`：统一链账单入口，`:chain` 为 `btc` / `eth` / `bsc`。BTC 与旧入口共用同一个 `BtcChainAdapter`；ETH / BSC 返回 503 `CHAIN_NOT_AVAILABLE` 和明确的未开放消息，不返回空账单；未知链返回 400。带 `?refresh=1` 时绕过服务端 60s 缓存。
+
+`GET /api/btc/address/:address` → `BtcAddressBill`：兼容旧入口，内部转调 `BtcChainAdapter`，与统一入口同口径。带 `?refresh=1` 时绕过服务端 60s 缓存，供待打包状态变化后的强制刷新使用。
 
 `GET /api/btc/address/:address/mempool` → `BtcMempoolSnapshot`：只返回当前待打包交易哈希与数量，供账单页轮询，不写查询记录。
 
@@ -74,6 +84,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 同一笔交易里既有输入又有输出 → `self` 自转，返回转入部分作为找零金额。
 - `feeSat` 取交易的 `fee`；`feeBearer` 标出手续费由谁承担：纯收入为 `counterparty`（付款方），转出 / 自转为 `self`（本地址）。
 - `confirmations = tipHeight − block_height + 1`，待打包为 0；`inputAddresses` 按 `vin.prevout` 聚合，`outputAddresses` 按 `vout.scriptpubkey_address` 聚合，均标出 Legacy / P2SH / Native SegWit / Taproot 以及是否本地址。
+- 链适配器统一实现 `getAddressBill(rawAddress, options)`；BTC 适配器只委托 `BtcService` 并负责查询记录，ETH / BSC 适配器统一抛 `CHAIN_NOT_AVAILABLE`，不得返回空账单、默认余额或假装成功。
+- 链配置与适配器注册表是唯一链清单来源；前端自动认链使用配置里的 `autoDetectPrefixes`，当前链能处理该前缀时保持当前链，不能处理时才切换。
 - 待打包交易优先按 `mempoolSeenAt` 从新到旧排序；该时间只在 mempool.space 的 `/v1/transaction-times` 可用时写入，无法取得时保持上游顺序并在界面不显示时长。
 - 账单页每 45 秒轮询一次轻量待打包快照，切回前台时也会检查；只有待打包哈希集合变化才强制重拉账单，避免反复重拉已确认历史。
 - 每笔交易生成一句白话（方向、金额、手续费、确认状态），账单文本与 CSV 同步输出该句、确认数、手续费承担方和输入地址类型。
@@ -132,7 +144,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 - 信息层级围绕小白三件事：到没到账 → 收/付多少 → 手续费扣了多少。账单页先给结论卡（余额、本批到账/扣款、最近一笔状态），再给待打包，最后才展开逐笔明细和每月收付；不要退回「统计卡 + 表格」的通用后台结构。
 - 结论卡余额下方一行展示 `参考估值 US$ x · ¥ y`，紧跟"仅供参考，价格随行情波动"；价格为空时不占位、不显示 0。
-- 首页搜索框上方链选择三选一：BTC / ETH / BSC，默认 BTC；选中态用主色边框、浅主色底和勾选图标，链图标用内联 SVG，不引外网图标库；非 BTC 选项禁用搜索框与提交按钮并显示"该链查询暂未开放"，不报错、不空白。
+- 首页搜索框上方链选择由 `GET /api/chain/config` 驱动，默认选第一个可用链；选中态用主色边框、浅主色底和勾选图标，链图标用内联 SVG，不引外网图标库；前端不硬编码链名、地址格式、占位和未开放文案。非 BTC 链提交查询后显示后端返回的明确未开放错误，不展示空账单、不报错、不空白；输入其他链能识别的地址前缀时按配置自动切换。
 - 桌面端明细用表格，`lg` 以下改成逐笔卡片列表，金额、日期、哈希用 `.tnum`。
 - 颜色、字体、圆角只用 `tailwind-theme.css` 变量与 `index.css` 全局类，禁止写死色值；状态色用 `--status-income` / `--status-expense` / `--status-pending` / `--status-self`。
 - 金额、日期、地址、哈希加 `.tnum`；页标题用 `.font-display`；齿孔只用在账单文档面板。

@@ -5,6 +5,7 @@ import { PlatformModule } from '@lark-apaas/fullstack-nestjs-core';
 import { GlobalExceptionFilter } from './common/filters/exception.filter';
 import { AdminModule } from './modules/admin/admin.module';
 import { BtcModule } from './modules/btc/btc.module';
+import { ChainModule } from './modules/chain/chain.module';
 import { QueryLogModule } from './modules/query-log/query-log.module';
 import { ViewModule } from './modules/view/view.module';
 
@@ -16,6 +17,7 @@ import { ViewModule } from './modules/view/view.module';
     // Place all business modules here.Do NOT add fallback modules here.
     QueryLogModule,
     BtcModule,
+    ChainModule,
     AdminModule,
     // ====== @route-section: business-modules END ======
 

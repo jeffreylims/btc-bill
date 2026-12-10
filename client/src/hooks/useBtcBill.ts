@@ -3,7 +3,7 @@ import { isAxiosError } from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { logger } from '@lark-apaas/client-toolkit/logger';
 
-import { fetchBtcBill, fetchBtcMempool } from '@client/src/api/btc';
+import { fetchBtcMempool, fetchChainBill } from '@client/src/api/btc';
 
 const PENDING_POLL_INTERVAL_MS = 45_000;
 
@@ -15,7 +15,7 @@ export function useBtcBill(address: string) {
   const lastRequestedKeyRef = useRef<string | null>(null);
   const billQuery = useQuery({
     queryKey: ['btc-bill', address],
-    queryFn: () => fetchBtcBill(address),
+    queryFn: () => fetchChainBill('btc', address),
     enabled: address !== '',
     staleTime: 60_000,
     retry: (failureCount: number, error: unknown) => {
@@ -59,7 +59,7 @@ export function useBtcBill(address: string) {
     () =>
       queryClient.fetchQuery({
         queryKey: ['btc-bill', address],
-        queryFn: () => fetchBtcBill(address, true),
+        queryFn: () => fetchChainBill('btc', address, true),
         staleTime: 0,
       }),
     [queryClient, address],

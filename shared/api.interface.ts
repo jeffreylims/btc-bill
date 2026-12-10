@@ -1,5 +1,45 @@
 /* 前后端共享的类型写在这里 */
 
+export const CHAIN_KEYS = ['btc', 'eth', 'bsc'] as const;
+export type ChainKey = (typeof CHAIN_KEYS)[number];
+export const isChainKey = (v: string): v is ChainKey =>
+  (CHAIN_KEYS as readonly string[]).includes(v);
+
+export interface ChainAddressHint {
+  prefix: string;
+  label: string;
+}
+
+export interface ChainConfig {
+  key: ChainKey;
+  name: string;
+  symbol: string;
+  fullName: string;
+  addressLabel: string;
+  /** 地址格式说明，用于输入框下方的提示 */
+  addressFormat: string;
+  /** BTC 等链的地址前缀提示，未开放链可为空 */
+  addressHints: ChainAddressHint[];
+  placeholder: string;
+  /** 未开放链的明确提示，可用链为空字符串 */
+  unavailableMessage: string;
+  eyebrow: string;
+  intro: string;
+  /** 首页“先说清楚能看到什么”的链相关说明 */
+  scopeNotes: string[];
+  available: boolean;
+  submitLabel: string;
+  exampleAddress: string | null;
+  /** 输入时用于自动切换链的前缀，按配置顺序匹配 */
+  autoDetectPrefixes: string[];
+  /** 可用链的账单路由模板，未开放链为 null */
+  billPathTemplate: string | null;
+}
+
+export interface ChainConfigList {
+  chains: ChainConfig[];
+}
+
 export const BTC_ADDRESS_TYPES = ['legacy', 'p2sh', 'segwit', 'taproot'] as const;
 export type BtcAddressType = (typeof BTC_ADDRESS_TYPES)[number];
 export const isBtcAddressType = (v: string): v is BtcAddressType =>

@@ -13,7 +13,7 @@ import PendingTransactions from '@client/src/components/btc/PendingTransactions'
 import LimitsNotice from '@client/src/components/btc/LimitsNotice';
 import AddressTypeTag from '@client/src/components/btc/AddressTypeTag';
 import { useBtcBill } from '@client/src/hooks/useBtcBill';
-import { getBtcErrorMessage } from '@client/src/api/btc';
+import { getChainErrorMessage } from '@client/src/api/btc';
 import {
   checkBtcAddress,
   formatGeneratedAt,
@@ -175,7 +175,7 @@ const BillView = ({ address, addressType }: BillViewProps) => {
             <div className="min-w-0">
               <h2 className="text-sm font-semibold">账单暂时没有拉下来</h2>
               <p className="mt-1.5 break-words text-sm leading-6 text-muted-foreground">
-                {getBtcErrorMessage(
+                {getChainErrorMessage(
                   error,
                   '公开节点暂时没有返回结果，请稍后重试。',
                 )}
