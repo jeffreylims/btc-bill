@@ -53,6 +53,7 @@ const EthTransactionTable = ({ txs }: EthTransactionTableProps) => {
               <DirectionBadge
                 direction={record.direction}
                 isCoinbase={false}
+                isSpecialInflow={record.isSpecialInflow}
                 className="mt-0.5 shrink-0"
               />
               <EthStatusBadge isError={record.isError} className="mt-0.5" />

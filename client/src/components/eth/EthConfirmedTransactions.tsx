@@ -61,6 +61,7 @@ const EthConfirmedTransactions = ({
                   <DirectionBadge
                     direction={tx.direction}
                     isCoinbase={false}
+                    isSpecialInflow={tx.isSpecialInflow}
                   />
                   <EthStatusBadge isError={tx.isError} />
                 </div>

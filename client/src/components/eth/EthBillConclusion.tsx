@@ -70,6 +70,12 @@ const EthBillConclusion = ({ bill }: EthBillConclusionProps) => {
                   ? `，另有 ${totals.failedCount} 笔失败交易`
                   : ''}
               </p>
+              {totals.specialInflowWei > 0n ? (
+                <p className="tnum mt-1 text-[10px] text-primary">
+                  另有特殊转入 +{formatEth(totals.specialInflowWei.toString())}
+                  （{totals.specialInflowCount} 笔，单独列示）
+                </p>
+              ) : null}
             </div>
             <div className="min-w-0 rounded-md border border-border bg-background/60 p-3">
               <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -105,6 +111,7 @@ const EthBillConclusion = ({ bill }: EthBillConclusionProps) => {
                 <DirectionBadge
                   direction={latest.direction}
                   isCoinbase={false}
+                  isSpecialInflow={latest.isSpecialInflow}
                 />
                 <EthStatusBadge isError={latest.isError} />
               </div>
@@ -144,12 +151,11 @@ const EthBillConclusion = ({ bill }: EthBillConclusionProps) => {
 
       <p className="mt-5 border-t border-border pt-3 text-[11px] leading-5 text-muted-foreground">
         口径：余额是全量数据；本批到账/扣款、月度汇总和逐笔明细，只算这次拉到的{' '}
-        <span className="tnum">{bill.txCount}</span> 笔普通交易。失败交易不记转账到账，
+        <span className="tnum">{bill.txCount}</span> 笔普通交易。收入只算他人普通转入；
+        自转本金单列，不重复计入收支；特殊转入单独列示。失败交易不记转账到账，
         但本地址实际支付的 <GlossaryTerm term="gas">gas</GlossaryTerm>{' '}
         仍计入扣款。
-        {hasSelf
-          ? ' 自转的转账金额会在到账和扣款两边同时出现，净变化只体现 gas 支出。'
-          : ''}
+        {hasSelf ? ' 自转只体现 gas 支出，本金不计入到账和扣款。' : ''}
       </p>
     </section>
   );

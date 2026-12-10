@@ -5,25 +5,55 @@ export interface EthTotals {
   successCount: number;
   failedCount: number;
   incomeWei: bigint;
+  specialInflowWei: bigint;
+  specialInflowCount: number;
   expenseWei: bigint;
+  selfCount: number;
+  selfWei: bigint;
+  gasFeeWei: bigint;
   netWei: bigint;
 }
 
 export function getEthTotals(txs: EthTxItem[]): EthTotals {
   return txs.reduce<EthTotals>(
-    (totals: EthTotals, tx: EthTxItem) => ({
-      successCount: totals.successCount + (tx.isError ? 0 : 1),
-      failedCount: totals.failedCount + (tx.isError ? 1 : 0),
-      incomeWei: totals.incomeWei + BigInt(tx.inflowWei),
-      expenseWei: totals.expenseWei + BigInt(tx.outflowWei),
-      netWei:
-        totals.netWei + BigInt(tx.inflowWei) - BigInt(tx.outflowWei),
-    }),
+    (totals: EthTotals, tx: EthTxItem) => {
+      const ordinaryIncome =
+        !tx.isError && tx.direction === 'in' && !tx.isSpecialInflow;
+      const specialIncome =
+        !tx.isError && tx.direction === 'in' && tx.isSpecialInflow;
+      const selfTransfer = !tx.isError && tx.direction === 'self';
+      return {
+        successCount: totals.successCount + (tx.isError ? 0 : 1),
+        failedCount: totals.failedCount + (tx.isError ? 1 : 0),
+        incomeWei:
+          totals.incomeWei + (ordinaryIncome ? BigInt(tx.inflowWei) : 0n),
+        specialInflowWei:
+          totals.specialInflowWei +
+          (specialIncome ? BigInt(tx.inflowWei) : 0n),
+        specialInflowCount:
+          totals.specialInflowCount + (specialIncome ? 1 : 0),
+        expenseWei:
+          totals.expenseWei +
+          (tx.direction === 'out' ? BigInt(tx.outflowWei) : 0n),
+        selfCount: totals.selfCount + (selfTransfer ? 1 : 0),
+        selfWei:
+          totals.selfWei + (selfTransfer ? BigInt(tx.valueWei) : 0n),
+        gasFeeWei:
+          totals.gasFeeWei +
+          (tx.feeBearer === 'self' ? BigInt(tx.gasFeeWei) : 0n),
+        netWei: totals.netWei + BigInt(tx.netWei),
+      };
+    },
     {
       successCount: 0,
       failedCount: 0,
       incomeWei: 0n,
+      specialInflowWei: 0n,
+      specialInflowCount: 0,
       expenseWei: 0n,
+      selfCount: 0,
+      selfWei: 0n,
+      gasFeeWei: 0n,
       netWei: 0n,
     },
   );
@@ -47,7 +77,7 @@ export function ethTxAmountLabel(tx: EthTxItem): string {
     return '转账失败，只扣 gas';
   }
   if (tx.direction === 'in') {
-    return '实际到账';
+    return tx.isSpecialInflow ? '特殊转入到账' : '实际到账';
   }
   if (tx.direction === 'out') {
     return '实际扣款（含 gas）';
@@ -74,6 +104,11 @@ export function describeEthTx(tx: EthTxItem): string {
       : '这笔交易执行失败，转账金额没有生效，gas 由发送方支付。';
   }
   if (tx.direction === 'in') {
+    if (tx.isSpecialInflow) {
+      return `收到 ${formatEth(
+        tx.inflowWei,
+      )} ETH 的特殊转入（带合约方法调用，如空投 / 合约派发），gas 由发送方支付。`;
+    }
     return `收到 ${formatEth(tx.inflowWei)} ETH，gas 由发送方支付。`;
   }
   if (tx.direction === 'out') {

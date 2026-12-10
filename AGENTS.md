@@ -2,7 +2,7 @@
 
 ## 应用概览
 
-输入 BTC 或 ETH 主网地址，服务端通过公开链上接口拉取记录，前端把流水翻译成小白能看懂的账单：结论卡（余额、本批到账/扣款、最近一笔）、月度汇总（笔数 / 收入 / 支出 / 净额）、逐笔明细（方向 / 金额 / 手续费或 gas / 确认状态 / 交易哈希，可展开看地址），并生成可复制、可导出 CSV 的账单文档。
+输入 BTC 或 ETH 主网地址，服务端通过公开链上接口拉取记录，前端把流水翻译成小白能看懂的账单：结论卡（余额、本批到账/扣款、最近一笔）、月度汇总（笔数 / 收入 / 特殊转入 / 支出 / 自转 / gas / 净额）、逐笔明细（方向 / 金额 / 手续费或 gas / 确认状态 / 交易哈希，可展开看地址），并生成可复制、可导出 CSV 的账单文档。
 
 - 只客观呈现链上已发生的事实，不做风险定性，不荐币。
 - BTC 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC；ETH 金额内部统一用 wei 字符串计算，展示时除以 1e18 换算 ETH。
@@ -10,6 +10,22 @@
 - 首页三链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
 - 后端按链适配器组织：BTC 适配器原样复用现有 Esplora 能力与口径，ETH 适配器使用 Routescan 免 key 数据源，BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
 - 另有一套管理员后台：每次 BTC 地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV。前台无需登录，后台需账号口令。
+
+## 三链共用账单口径
+
+BTC、ETH、BSC 使用同一套现金流口径。BSC 本轮尚未接入，不生成账单。
+
+| 项目 | 统一口径 | 各链落地 |
+|---|---|---|
+| 收入 | 别人转到这个地址 | BTC 只算他人转入；ETH 只算他人普通转入，不含自转与特殊转入；失败交易不记收入 |
+| 支出 | 这个地址转出去，含本地址支付的手续费 | BTC `expenseSat` 含本地址手续费；ETH `expenseWei` 含本地址 gas，不含自转本金 |
+| 自转 | 自己转给自己单列，不重复计入收入或支出 | BTC 用 `direction=self` 单列找零；ETH 用 `selfCount` / `selfWei` 单列本金，净额只体现 gas |
+| EVM gas | 单列本地址实际支付的 gas 合计 | ETH `gasFeeWei` 汇总本地址支付的 gas，含自转与失败交易；支出列已含普通转出的 gas，净额不重复扣 |
+| 特殊转入 | 系统奖励、空投等单独标注 | BTC coinbase 进 `coinbaseSat`；ETH 带合约方法调用的成功转入进 `specialInflowWei` / `specialInflowCount`，接口不提供空投标记 |
+| 失败交易 | 转账金额不计到账，本地址实际支付的 gas 仍计入扣款 | BTC 不返回失败交易；ETH 保留失败明细，`inflowWei=0`，本地址发送时只把 gas 计入支出 |
+| 待打包 | 不计入已确认合计 | BTC `pendingTxs` 只展示预计变化；ETH 只取已确认 `txlist`，不轮询待打包 |
+
+净额按各笔实际净变化相加：`收入 + 特殊转入 − 支出 − 自转支付的 gas`。BTC 对应 `incomeSat + coinbaseSat − expenseSat`。
 
 ## 技术架构
 
@@ -70,8 +86,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - BTC 503：两个公开节点都不可用；ETH 503：Routescan 请求最终失败。
 - BTC 返回字段：`chain`、`dataSourceName`、`addressType`、`chainStats`（含 `utxoCount`）、`mempoolStats`、`balanceSat`、`fiatValuation`、`confirmedTxs`、`pendingTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source`、`truncated`
 - ETH 返回字段：`chain='eth'`、`address`、`balanceWei`、`txCount`、`failedCount`、`confirmedTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source='routescan'`、`truncated`、`dataSourceName`、`dataSourceUrl`
-- ETH 单笔字段：`hash`、`direction`、`valueWei`、`inflowWei`、`outflowWei`、`netWei`、`gasFeeWei`、`feeBearer`、`isError`、`confirmations`、`from`、`to`、`gasLimit`、`gasUsed`、`gasPriceWei`、`blockTime`、`blockHeight`、`nonce`、`methodId`、`functionName`、`input`
-- ETH 月度字段：`month`、`txCount`（成功笔数）、`failedCount`、`incomeWei`、`expenseWei`、`netWei`
+- ETH 单笔字段：`hash`、`direction`、`valueWei`、`inflowWei`、`outflowWei`、`netWei`、`gasFeeWei`、`feeBearer`、`isSpecialInflow`、`isError`、`confirmations`、`from`、`to`、`gasLimit`、`gasUsed`、`gasPriceWei`、`blockTime`、`blockHeight`、`nonce`、`methodId`、`functionName`、`input`
+- ETH 月度字段：`month`、`txCount`（成功笔数）、`failedCount`、`incomeWei`、`specialInflowWei`、`specialInflowCount`、`expenseWei`、`selfCount`、`selfWei`、`gasFeeWei`、`netWei`
 - ETH `truncated` 用 `offset=51` 判定：上游返回超过 50 笔时为 true；刚好 50 笔且没有更多记录时不误报。
 - `fiatValuation` 为 BTC 余额的 USD/CNY 参考估值；价格不可用时为 `null`，前端整行隐藏。
 - BTC 单笔字段：`direction`、`inflowSat`、`outflowSat`、`changeSat`、`netSat`、`feeSat`、`feeBearer`（`self` / `counterparty` / `none`）、`isCoinbase`、`rbfSignaled`、`confirmed`、`confirmations`、`inputAddresses` / `outputAddresses`、`blockTime`、`blockHeight`、`mempoolSeenAt`
@@ -101,7 +117,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 名词注解覆盖：聪、BTC、手续费、确认数、mempool（待打包池）、找零、UTXO、SegWit、Taproot（另含 Legacy / P2SH）。
 - `status.confirmed === false` 只进 `pendingTxs`，标「待打包」，不计入月度汇总与合计。
 - 待打包交易如果 `mempoolSeenAt` 已超过 24 小时，单笔提示「手续费给低了，矿工不愿打包，提高手续费或等」；时间未知时不猜测超时。
-- 月度汇总的收入 / 支出为毛额：到账含自转找零，扣款是本地址实际被扣金额（含本地址付的手续费），净额 = 到账 − 扣款；自转会在两侧同时计入，页面需明确说明。
+- BTC 月度汇总当前沿用上游毛额：`incomeSat` 含自转找零，`expenseSat` 是本地址实际被扣金额（含本地址付的手续费），`netSat = incomeSat + coinbaseSat − expenseSat`；自转找零在逐笔明细单列。ETH 月度已按共用口径把自转本金从收入/支出剔除。
 - 待打包金额在界面上写「预计到账 / 预计扣款 / 预计净变化」，不与「还没上链」并列成已发生金额。RBF 只作为"确认前可能被更高手续费交易替换"的信号，不写成已经替换。
 - coinbase 是区块新发行的出块奖励，界面徽标写「系统奖励」，说明里明确"不是有人转给你、不计作转账收入"；只进入 `coinbaseSat`，不进入 `incomeSat`。
 - 被替换、被丢弃、冲突的交易 Esplora 不提供状态字段，且通常已从地址交易列表消失；不要根据 RBF 信号推断"已被替换"，也不要把未确认交易计入已确认合计。
@@ -114,12 +130,13 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 交易取 `txlist` 最近最多 50 笔普通交易；`to` 为空表示合约创建；不含 ERC-20 / NFT 代币转账、合约内部转账和代币余额。
 - 方向：`from` 是本地址且 `to` 不是 → `out`；`to` 是本地址且 `from` 不是 → `in`；两者都是本地址 → `self`。
 - 金额：`valueWei` 是交易声明的转账金额；`inflowWei` 为失败时 0、否则本地址收到的 value；`outflowWei` 为本地址发出的 value 加本地址支付的 gas；`netWei = inflowWei − outflowWei`。
+- 特殊转入：`to` 是本地址、`from` 不是，且交易带方法调用（`methodId` 非 `0x` 或 `functionName` 非空）的成功转入，标记 `isSpecialInflow=true`，不计入普通收入，逐笔徽标写「特殊转入」，金额旁写「特殊转入到账」。接口不提供空投标记，不能仅凭金额判断空投。
 - `gasFeeWei = gasUsed × gasPriceWei`；`feeBearer`：本地址发出为 `self`，纯收入为 `counterparty`，无转账为 `none`。
 - `confirmations = tipHeight − blockNumber + 1`；所有 `txlist` 交易都按已确认展示，不做 ETH 待打包轮询。
 - 失败交易（`isError=1` 或 `txreceipt_status=0`）保留在明细里，`inflowWei=0`；如果本地址是发送方，只把实际支付的 gas 计入 `outflowWei`。界面用红色「失败」徽标，说明转账金额未生效、gas 仍会扣。
 - 失败交易点开后依次给「人话原因 / 该怎么办 / 原始调用证据」。判断按方法与特征：transfer / transferFrom 失败归为代币余额不足或代币合约限制；approve 失败归为代币合约拒绝授权；swap* 失败归为滑点过低或价格变动过快；addLiquidity 失败归为授权额度或币余额不足；`gasUsed >= gasLimit` 优先归为 gas 给少了；方法不认识时只写「这笔合约调用被拒绝，具体原因接口不提供（推测）」。
 - 原始调用证据由方法名、选择器、calldata 参数摘要组成；接口不返回 revert 原因文本时写「接口不提供」，禁止编造 revert 字符串。
-- `monthlySummaries` 按 `Asia/Shanghai` 归月；`txCount` 只算成功交易，`failedCount` 单列失败笔数；`incomeWei` / `expenseWei` 为 wei 字符串，`netWei = incomeWei − expenseWei`。
+- `monthlySummaries` 按 `Asia/Shanghai` 归月；`txCount` 只算成功交易，`failedCount` 单列失败笔数。`incomeWei` 只含他人普通转入；`specialInflowWei` / `specialInflowCount` 单列带合约方法调用的成功转入（接口不提供空投标记）；`expenseWei` 是本地址转给他人的实际扣款（含本地址 gas，不含自转本金）；`selfWei` / `selfCount` 单列自转本金；`gasFeeWei` 汇总本地址支付的全部 gas（含自转与失败交易）；`netWei` 按每笔 `netWei` 相加，自转只体现 gas 支出。
 - ETH 账单文本与 CSV 由 `eth-bill-document.ts` 生成：文本按「每月收付 → 逐笔明细」组织；CSV 含月度汇总、合计、明细和账单信息行。
 - 名词注解覆盖：ETH、wei、gas 费、交易失败、ETH 地址；不把 BTC 特有的聪 / UTXO / RBF / coinbase 概念带进 ETH 页面。
 

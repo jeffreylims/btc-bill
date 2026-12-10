@@ -39,16 +39,25 @@ function directionText(tx: EthTxItem): string {
   if (tx.isError) {
     return `${DIRECTION_LABELS[tx.direction]}（失败）`;
   }
+  if (tx.isSpecialInflow) {
+    return '特殊转入';
+  }
   return DIRECTION_LABELS[tx.direction];
 }
 
 function monthText(month: EthMonthlySummary): string {
   const failed =
     month.failedCount > 0 ? `｜另有失败 ${month.failedCount} 笔` : '';
-  return `${month.txCount} 笔成功${failed}｜到账 ${formatEth(
+  return `${month.txCount} 笔成功${failed}｜收入 ${formatEth(
     month.incomeWei,
-  )} ETH｜实际扣款 ${formatEth(
+  )} ETH｜特殊转入 ${formatEth(
+    month.specialInflowWei,
+  )} ETH（${month.specialInflowCount} 笔）｜支出 ${formatEth(
     month.expenseWei,
+  )} ETH｜自转 ${formatEth(month.selfWei)} ETH（${
+    month.selfCount
+  } 笔，不计收支）｜gas 合计 ${formatEth(
+    month.gasFeeWei,
   )} ETH｜净额 ${formatSignedEth(month.netWei)} ETH`;
 }
 
@@ -86,8 +95,16 @@ export function buildEthBillText(bill: EthAddressBill): string {
     lines.push(
       `合计｜${totals.successCount} 笔成功｜另有失败 ${
         totals.failedCount
-      } 笔｜到账 ${formatEth(totals.incomeWei.toString())} ETH｜实际扣款 ${formatEth(
+      } 笔｜收入 ${formatEth(
+        totals.incomeWei.toString(),
+      )} ETH｜特殊转入 ${formatEth(
+        totals.specialInflowWei.toString(),
+      )} ETH（${totals.specialInflowCount} 笔）｜支出 ${formatEth(
         totals.expenseWei.toString(),
+      )} ETH｜自转 ${formatEth(
+        totals.selfWei.toString(),
+      )} ETH（${totals.selfCount} 笔，不计收支）｜gas 合计 ${formatEth(
+        totals.gasFeeWei.toString(),
       )} ETH｜净额 ${formatSignedEth(totals.netWei.toString())} ETH`,
     );
   }
@@ -143,6 +160,8 @@ const CSV_HEADER = [
   '交易哈希',
   '备注',
   '白话总结',
+  '特殊转入(ETH)',
+  '自转(ETH)',
 ];
 
 const EMPTY_ROW = Array.from({ length: CSV_HEADER.length }).map(() => '');
@@ -158,7 +177,14 @@ function monthlyCsvRow(
   row[4] = formatEthPlain(month.incomeWei);
   row[5] = formatEthPlain(month.expenseWei);
   row[6] = formatSignedEthPlain(month.netWei);
-  row[14] = `${month.txCount} 笔成功，失败 ${month.failedCount} 笔`;
+  row[7] = formatEthPlain(month.gasFeeWei);
+  row[14] = `${month.txCount} 笔成功，失败 ${
+    month.failedCount
+  } 笔；自转 ${month.selfCount} 笔；特殊转入 ${
+    month.specialInflowCount
+  } 笔`;
+  row[16] = formatEthPlain(month.specialInflowWei);
+  row[17] = formatEthPlain(month.selfWei);
   return row;
 }
 
@@ -179,6 +205,11 @@ function txCsvRow(tx: EthTxItem): (string | number)[] {
     tx.gasPriceWei,
   )} Gwei × ${tx.gasUsed}`;
   row[15] = describeEthTx(tx);
+  row[16] = tx.isSpecialInflow ? formatEthPlain(tx.inflowWei) : '';
+  row[17] =
+    tx.direction === 'self' && !tx.isError
+      ? formatEthPlain(tx.valueWei)
+      : '';
   return row;
 }
 
@@ -202,7 +233,12 @@ export function buildEthBillCsv(bill: EthAddressBill): string {
       txCount: totals.successCount,
       failedCount: totals.failedCount,
       incomeWei: totals.incomeWei.toString(),
+      specialInflowWei: totals.specialInflowWei.toString(),
+      specialInflowCount: totals.specialInflowCount,
       expenseWei: totals.expenseWei.toString(),
+      selfCount: totals.selfCount,
+      selfWei: totals.selfWei.toString(),
+      gasFeeWei: totals.gasFeeWei.toString(),
       netWei: totals.netWei.toString(),
     };
     rows.push(monthlyCsvRow('合计', '全部月份', totalsMonth));

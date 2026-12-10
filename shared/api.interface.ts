@@ -206,6 +206,8 @@ export interface EthTxItem {
   netWei: string;
   gasFeeWei: string;
   feeBearer: BtcFeeBearer;
+  /** 带合约方法调用的成功转入，如空投 / 合约派发；接口不提供空投标记 */
+  isSpecialInflow: boolean;
   /** Routescan 的 isError=1 或 txreceipt_status=0 */
   isError: boolean;
   confirmations: number;
@@ -227,13 +229,23 @@ export interface EthTxItem {
 export interface EthMonthlySummary {
   /** YYYY-MM，按 Asia/Shanghai 归月 */
   month: string;
-  /** 成功的交易笔数 */
+  /** 成功的交易笔数，含自转与特殊转入 */
   txCount: number;
   /** 失败的交易笔数，不计入金额 */
   failedCount: number;
+  /** 他人普通转入合计，不含自转与特殊转入 */
   incomeWei: string;
-  /** 实际扣款，含本地址支付的 gas */
+  /** 带合约方法调用的成功转入合计，如空投 / 合约派发；接口不提供空投标记 */
+  specialInflowWei: string;
+  specialInflowCount: number;
+  /** 本地址转给他人的实际扣款，含本地址支付的 gas；自转本金不计入 */
   expenseWei: string;
+  /** 成功自转笔数与本金合计，不计入收入 / 支出 */
+  selfCount: number;
+  selfWei: string;
+  /** 本地址实际支付的 gas 合计，含自转与失败交易 */
+  gasFeeWei: string;
+  /** 每笔实际净变化之和；自转只体现 gas 支出 */
   netWei: string;
 }
 

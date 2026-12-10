@@ -38,6 +38,9 @@ const netClass = (netWei: string): string =>
       ? 'text-status-expense'
       : 'text-muted-foreground';
 
+const amountOrDash = (wei: string): string =>
+  BigInt(wei) === 0n ? '—' : formatEth(wei);
+
 const EthBillDocumentPanel = ({ bill }: EthBillDocumentPanelProps) => {
   const billText = useMemo(() => buildEthBillText(bill), [bill]);
   const totals = getEthTotals(bill.confirmedTxs);
@@ -94,10 +97,22 @@ const EthBillDocumentPanel = ({ bill }: EthBillDocumentPanelProps) => {
                       {month.failedCount > 0
                         ? ` · 失败 ${month.failedCount} 笔`
                         : ''}{' '}
-                      · 到账 {formatEth(month.incomeWei)}
+                      · 收入 {formatEth(month.incomeWei)}
                     </span>
                     <span className="tnum">
-                      扣款 {formatEth(month.expenseWei)}
+                      支出 {formatEth(month.expenseWei)}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[10px] text-muted-foreground">
+                    <span className="tnum">
+                      特殊转入 {amountOrDash(month.specialInflowWei)}
+                      {month.specialInflowCount > 0
+                        ? `（${month.specialInflowCount} 笔）`
+                        : ''}
+                      {' · '}自转 {amountOrDash(month.selfWei)}
+                    </span>
+                    <span className="tnum">
+                      gas {amountOrDash(month.gasFeeWei)}
                     </span>
                   </div>
                 </div>
@@ -117,10 +132,22 @@ const EthBillDocumentPanel = ({ bill }: EthBillDocumentPanelProps) => {
               </div>
               <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[10px] text-muted-foreground">
                 <span className="tnum">
-                  到账 {formatEth(totals.incomeWei.toString())}
+                  收入 {formatEth(totals.incomeWei.toString())}
                 </span>
                 <span className="tnum">
-                  扣款 {formatEth(totals.expenseWei.toString())}
+                  支出 {formatEth(totals.expenseWei.toString())}
+                </span>
+              </div>
+              <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[10px] text-muted-foreground">
+                <span className="tnum">
+                  特殊转入 {amountOrDash(totals.specialInflowWei.toString())}
+                  {totals.specialInflowCount > 0
+                    ? `（${totals.specialInflowCount} 笔）`
+                    : ''}
+                  {' · '}自转 {amountOrDash(totals.selfWei.toString())}
+                </span>
+                <span className="tnum">
+                  gas {amountOrDash(totals.gasFeeWei.toString())}
                 </span>
               </div>
             </div>

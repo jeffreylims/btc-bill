@@ -40,7 +40,13 @@ interface MonthBucket {
   txCount: number;
   failedCount: number;
   incomeWei: bigint;
+  specialInflowWei: bigint;
+  specialInflowCount: number;
   expenseWei: bigint;
+  selfCount: number;
+  selfWei: bigint;
+  gasFeeWei: bigint;
+  netWei: bigint;
 }
 
 const MONTH_FORMATTER = new Intl.DateTimeFormat('en-CA', {
@@ -296,6 +302,15 @@ export class EthService {
     const effectiveValueWei = isError ? 0n : valueWei;
     const direction: BtcDirection =
       fromSelf && toSelf ? 'self' : fromSelf ? 'out' : 'in';
+    const hasMethod = Boolean(
+      (tx.methodId && tx.methodId !== '0x') || tx.functionName?.trim(),
+    );
+    const isSpecialInflow =
+      toSelf &&
+      !fromSelf &&
+      !isError &&
+      effectiveValueWei > 0n &&
+      hasMethod;
     const inflowWei = toSelf ? effectiveValueWei : 0n;
     const outflowWei = fromSelf ? effectiveValueWei + gasFeeWei : 0n;
 
@@ -308,6 +323,7 @@ export class EthService {
       netWei: (inflowWei - outflowWei).toString(),
       gasFeeWei: gasFeeWei.toString(),
       feeBearer: fromSelf ? 'self' : toSelf ? 'counterparty' : 'none',
+      isSpecialInflow,
       isError,
       confirmations: Math.max(1, tipHeight - blockHeight + 1),
       from,
@@ -342,15 +358,40 @@ export class EthService {
         txCount: 0,
         failedCount: 0,
         incomeWei: 0n,
+        specialInflowWei: 0n,
+        specialInflowCount: 0,
         expenseWei: 0n,
+        selfCount: 0,
+        selfWei: 0n,
+        gasFeeWei: 0n,
+        netWei: 0n,
       };
       if (tx.isError) {
         bucket.failedCount += 1;
       } else {
         bucket.txCount += 1;
       }
-      bucket.incomeWei += BigInt(tx.inflowWei);
-      bucket.expenseWei += BigInt(tx.outflowWei);
+      if (tx.feeBearer === 'self') {
+        bucket.gasFeeWei += BigInt(tx.gasFeeWei);
+      }
+      if (!tx.isError) {
+        if (tx.direction === 'in') {
+          if (tx.isSpecialInflow) {
+            bucket.specialInflowWei += BigInt(tx.inflowWei);
+            bucket.specialInflowCount += 1;
+          } else {
+            bucket.incomeWei += BigInt(tx.inflowWei);
+          }
+        } else if (tx.direction === 'out') {
+          bucket.expenseWei += BigInt(tx.outflowWei);
+        } else {
+          bucket.selfCount += 1;
+          bucket.selfWei += BigInt(tx.valueWei);
+        }
+      } else if (tx.direction === 'out') {
+        bucket.expenseWei += BigInt(tx.outflowWei);
+      }
+      bucket.netWei += BigInt(tx.netWei);
       buckets.set(month, bucket);
     }
 
@@ -363,8 +404,13 @@ export class EthService {
         txCount: bucket.txCount,
         failedCount: bucket.failedCount,
         incomeWei: bucket.incomeWei.toString(),
+        specialInflowWei: bucket.specialInflowWei.toString(),
+        specialInflowCount: bucket.specialInflowCount,
         expenseWei: bucket.expenseWei.toString(),
-        netWei: (bucket.incomeWei - bucket.expenseWei).toString(),
+        selfCount: bucket.selfCount,
+        selfWei: bucket.selfWei.toString(),
+        gasFeeWei: bucket.gasFeeWei.toString(),
+        netWei: bucket.netWei.toString(),
       }));
   }
 
