@@ -60,13 +60,13 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
             组成，也就是还没花掉的收款
           </p>
 
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <div className="rounded-md border border-border bg-background/60 p-3">
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0 rounded-md border border-border bg-background/60 p-3">
               <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
                 <ArrowDownLeft className="size-3.5 text-status-income" />
                 <GlossaryTerm term="batch">本批</GlossaryTerm>转账到账
               </p>
-              <p className="tnum mt-1.5 text-[17px] font-semibold text-status-income">
+              <p className="tnum mt-1.5 break-all text-[16px] font-semibold text-status-income sm:text-[17px]">
                 +{formatBtc(totals.incomeSat)}
               </p>
               <p className="mt-1 text-[10px] text-muted-foreground">
@@ -81,14 +81,14 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
                 </p>
               ) : null}
             </div>
-            <div className="rounded-md border border-border bg-background/60 p-3">
+            <div className="min-w-0 rounded-md border border-border bg-background/60 p-3">
               <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
                 <ArrowUpRight className="size-3.5 text-status-expense" />
                 <GlossaryTerm term="batch">本批</GlossaryTerm>扣款
               </p>
               <p
                 className={cn(
-                  'tnum mt-1.5 text-[17px] font-semibold',
+                  'tnum mt-1.5 break-all text-[16px] font-semibold sm:text-[17px]',
                   totals.expenseSat > 0
                     ? 'text-status-expense'
                     : 'text-muted-foreground',
