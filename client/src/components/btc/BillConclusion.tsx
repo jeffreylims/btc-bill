@@ -4,6 +4,7 @@ import type { BtcAddressBill } from '@shared/api.interface';
 import {
   formatBlockTime,
   formatBtc,
+  formatFiat,
 } from '@client/src/utils/btc';
 import { getConfirmedTotals } from '@client/src/utils/bill-document';
 import {
@@ -59,6 +60,22 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
             <GlossaryTerm term="utxo">UTXO</GlossaryTerm>{' '}
             组成，也就是还没花掉的收款
           </p>
+
+          {bill.fiatValuation ? (
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[11px] leading-5 text-muted-foreground">
+              <span>参考估值</span>
+              <span className="tnum font-medium text-foreground">
+                {formatFiat(bill.fiatValuation.usd, 'USD')}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="tnum font-medium text-foreground">
+                {formatFiat(bill.fiatValuation.cny, 'CNY')}
+              </span>
+              <span className="text-[10px]">
+                仅供参考，价格随行情波动
+              </span>
+            </p>
+          ) : null}
 
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="min-w-0 rounded-md border border-border bg-background/60 p-3">

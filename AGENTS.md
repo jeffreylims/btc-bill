@@ -37,6 +37,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 ```
 
 - 数据源：`https://mempool.space/api` 优先，失败自动切换 `https://blockstream.info/api`，每个请求 10s 超时；链顶高度取 `/blocks/tip/height`，失败时用本批交易最高块高兜底。
+- 法币估值：BTC/USD 取 `https://mempool.space/api/v1/prices`，USD/CNY 取 `https://open.er-api.com/v6/latest/USD`，均免 key、公开可访问；服务端缓存 60s，失败结果缓存 30s 避免连续打外部接口；价格失败只隐藏估值，不影响账单响应。
 - 状态字段：coinbase 用 `vin[].is_coinbase === true`；RBF 信号用未确认交易任一 `vin[].sequence < 0xfffffffe`；未确认只用 `status.confirmed === false`。Esplora 不返回"已被替换 / 被丢弃 / 冲突"字段，界面不猜测这些状态。
 - 账单本身不持久化；每次地址查询在应用 PG 的 `btc_query_record` 落一条匿名记录（地址、成功与否、累计收付、笔数、时间）；`refresh=1` 的后台刷新不重复记一条；不使用插件。
 - 前端请求统一 `axiosForBackend`；错误文案读 `error.response?.data?.error?.message`（见 `client/src/api/btc/index.ts` 的 `getBtcErrorMessage`）。
@@ -49,11 +50,13 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 - 400：地址格式不合法 / 上游无法识别
 - 503：两个公开节点都不可用
-- 返回字段：`addressType`、`chainStats`（含 `utxoCount`）、`mempoolStats`、`balanceSat`、`confirmedTxs`、`pendingTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source`、`truncated`
+- 返回字段：`addressType`、`chainStats`（含 `utxoCount`）、`mempoolStats`、`balanceSat`、`fiatValuation`、`confirmedTxs`、`pendingTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source`、`truncated`
+- `fiatValuation` 为余额的 USD/CNY 参考估值（`usd`、`cny`、`usdPerBtc`、`usdCnyRate`、`pricedAt`）；价格不可用时为 `null`，前端整行隐藏。
 - 单笔交易字段：`direction`、`inflowSat`、`outflowSat`、`changeSat`、`netSat`、`feeSat`、`feeBearer`（`self` / `counterparty` / `none`）、`isCoinbase`、`rbfSignaled`、`confirmed`、`confirmations`、`inputAddresses` / `outputAddresses`（地址 + 类型 + 是否本地址）、`blockTime`、`blockHeight`、`mempoolSeenAt`
 - 方向：`in` 收入 / `out` 支出 / `self` 自转（找零单独标注）
 - `truncated` 按上游统计总数是否超过本批返回条数判断：`chainStats.txCount > confirmedTxs.length` 或 `mempoolStats.txCount > pendingTxs.length` 才为 true；刚好等于返回上限但总数一致时不误报
 - `monthlySummaries` 只统计已确认交易，按 `Asia/Shanghai` 归月；`txCount` 含系统奖励交易，另用 `coinbaseCount` / `coinbaseSat` 单列奖励，`incomeSat` 只含他人转账到账，`netSat = incomeSat + coinbaseSat − expenseSat`
+- 法币估值只折当前余额，不逐笔折算本批到账/扣款；USD/CNY 各保留 2 位小数，使用等宽数字，旁注"仅供参考，价格随行情波动"，不出现涨跌、买卖等投资建议话术。价格取不到时整行隐藏，不显示 0 或编造价格。
 
 ### 后台接口
 
@@ -127,6 +130,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 ### 页面实现约束
 
 - 信息层级围绕小白三件事：到没到账 → 收/付多少 → 手续费扣了多少。账单页先给结论卡（余额、本批到账/扣款、最近一笔状态），再给待打包，最后才展开逐笔明细和每月收付；不要退回「统计卡 + 表格」的通用后台结构。
+- 结论卡余额下方一行展示 `参考估值 US$ x · ¥ y`，紧跟"仅供参考，价格随行情波动"；价格为空时不占位、不显示 0。
 - 桌面端明细用表格，`lg` 以下改成逐笔卡片列表，金额、日期、哈希用 `.tnum`。
 - 颜色、字体、圆角只用 `tailwind-theme.css` 变量与 `index.css` 全局类，禁止写死色值；状态色用 `--status-income` / `--status-expense` / `--status-pending` / `--status-self`。
 - 金额、日期、地址、哈希加 `.tnum`；页标题用 `.font-display`；齿孔只用在账单文档面板。

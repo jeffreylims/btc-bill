@@ -13,6 +13,7 @@ import type {
   BtcAddressStats,
   BtcAddressType,
   BtcDirection,
+  BtcFiatValuation,
   BtcMempoolSnapshot,
   BtcMonthlySummary,
   BtcTxAddress,
@@ -30,6 +31,12 @@ import {
 
 const CACHE_TTL_MS = 60_000;
 const CACHE_LIMIT = 50;
+const FIAT_PRICE_CACHE_TTL_MS = 60_000;
+const FIAT_PRICE_FAILURE_TTL_MS = 30_000;
+const FIAT_PRICE_TIMEOUT_MS = 4_000;
+const SATS_PER_BTC = 100_000_000;
+const MEMPOOL_PRICES_URL = 'https://mempool.space/api/v1/prices';
+const USD_CNY_URL = 'https://open.er-api.com/v6/latest/USD';
 const SHANGHAI_OFFSET_SECONDS = 8 * 60 * 60;
 /** BIP125：输入 sequence 小于 0xfffffffe 即发出可替换信号 */
 const RBF_SEQUENCE_THRESHOLD = 0xfffffffe;
@@ -37,6 +44,28 @@ const RBF_SEQUENCE_THRESHOLD = 0xfffffffe;
 interface CachedBill {
   expiresAt: number;
   bill: BtcAddressBill;
+}
+
+interface FiatPriceQuote {
+  usdPerBtc: number;
+  usdCnyRate: number;
+  pricedAt: string;
+}
+
+interface CachedFiatPrice {
+  expiresAt: number;
+  quote: FiatPriceQuote | null;
+}
+
+interface MempoolPriceResponse {
+  USD?: number;
+}
+
+interface UsdCnyResponse {
+  result?: string;
+  rates?: {
+    CNY?: number;
+  };
 }
 
 interface ChainSnapshot {
@@ -51,6 +80,8 @@ interface ChainSnapshot {
 export class BtcService {
   private readonly logger = new Logger(BtcService.name);
   private readonly cache = new Map<string, CachedBill>();
+  private fiatPriceCache: CachedFiatPrice | null = null;
+  private fiatPriceInFlight: Promise<FiatPriceQuote | null> | null = null;
 
   constructor(private readonly httpService: HttpService) {}
 
@@ -71,8 +102,11 @@ export class BtcService {
       }
     }
 
-    const snapshot = await this.fetchSnapshot(normalized);
-    const bill = this.buildBill(normalized, type, snapshot);
+    const [snapshot, fiatQuote] = await Promise.all([
+      this.fetchSnapshot(normalized),
+      this.getFiatPriceQuote(),
+    ]);
+    const bill = this.buildBill(normalized, type, snapshot, fiatQuote);
     this.remember(normalized, bill);
     return bill;
   }
@@ -132,6 +166,92 @@ export class BtcService {
       `所有公开节点均不可用，最后错误：${this.describeError(lastError)}`,
     );
     throw new ServiceUnavailableException('链上数据服务暂时不可用，请稍后重试');
+  }
+
+  private async getFiatPriceQuote(): Promise<FiatPriceQuote | null> {
+    const now = Date.now();
+    if (this.fiatPriceCache && this.fiatPriceCache.expiresAt > now) {
+      return this.fiatPriceCache.quote;
+    }
+    if (this.fiatPriceInFlight) {
+      return this.fiatPriceInFlight;
+    }
+
+    const inFlight = this.fetchFiatPriceQuote()
+      .then((quote: FiatPriceQuote | null) => {
+        this.fiatPriceCache = {
+          quote,
+          expiresAt:
+            Date.now() +
+            (quote === null
+              ? FIAT_PRICE_FAILURE_TTL_MS
+              : FIAT_PRICE_CACHE_TTL_MS),
+        };
+        return quote;
+      })
+      .finally(() => {
+        this.fiatPriceInFlight = null;
+      });
+    this.fiatPriceInFlight = inFlight;
+    return inFlight;
+  }
+
+  private async fetchFiatPriceQuote(): Promise<FiatPriceQuote | null> {
+    try {
+      const [priceResponse, fxResponse] = await Promise.all([
+        firstValueFrom(
+          this.httpService.get<MempoolPriceResponse>(MEMPOOL_PRICES_URL, {
+            timeout: FIAT_PRICE_TIMEOUT_MS,
+          }),
+        ),
+        firstValueFrom(
+          this.httpService.get<UsdCnyResponse>(USD_CNY_URL, {
+            timeout: FIAT_PRICE_TIMEOUT_MS,
+          }),
+        ),
+      ]);
+
+      const usdPerBtc = Number(priceResponse.data?.USD);
+      const usdCnyRate = Number(fxResponse.data?.rates?.CNY);
+      if (
+        fxResponse.data?.result !== 'success' ||
+        !Number.isFinite(usdPerBtc) ||
+        usdPerBtc <= 0 ||
+        !Number.isFinite(usdCnyRate) ||
+        usdCnyRate <= 0
+      ) {
+        throw new Error('价格接口返回内容不完整');
+      }
+
+      return {
+        usdPerBtc,
+        usdCnyRate,
+        pricedAt: new Date().toISOString(),
+      };
+    } catch (error: unknown) {
+      this.logger.warn(
+        `法币价格获取失败，本次隐藏估值：${this.describeError(error)}`,
+      );
+      return null;
+    }
+  }
+
+  private toFiatValuation(
+    balanceSat: number,
+    quote: FiatPriceQuote,
+  ): BtcFiatValuation {
+    const btcBalance = balanceSat / SATS_PER_BTC;
+    return {
+      usd: this.roundFiat(btcBalance * quote.usdPerBtc),
+      cny: this.roundFiat(btcBalance * quote.usdPerBtc * quote.usdCnyRate),
+      usdPerBtc: quote.usdPerBtc,
+      usdCnyRate: quote.usdCnyRate,
+      pricedAt: quote.pricedAt,
+    };
+  }
+
+  private roundFiat(value: number): number {
+    return Math.round(value * 100) / 100;
   }
 
   private async fetchSnapshot(address: string): Promise<ChainSnapshot> {
@@ -196,6 +316,7 @@ export class BtcService {
     address: string,
     addressType: BtcAddressType,
     snapshot: ChainSnapshot,
+    fiatQuote: FiatPriceQuote | null,
   ): BtcAddressBill {
     const chainStats = this.toStats(snapshot.address.chain_stats);
     const mempoolStats = this.toStats(snapshot.address.mempool_stats);
@@ -235,12 +356,18 @@ export class BtcService {
       return 0;
     });
 
+    const balanceSat = chainStats.fundedSat - chainStats.spentSat;
+
     return {
       address,
       addressType,
       chainStats,
       mempoolStats,
-      balanceSat: chainStats.fundedSat - chainStats.spentSat,
+      balanceSat,
+      fiatValuation:
+        fiatQuote === null
+          ? null
+          : this.toFiatValuation(balanceSat, fiatQuote),
       confirmedTxs,
       pendingTxs,
       monthlySummaries: this.summarizeMonths(confirmedTxs),

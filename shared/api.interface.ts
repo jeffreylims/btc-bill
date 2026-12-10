@@ -110,12 +110,27 @@ export interface BtcMonthlySummary {
   netSat: number;
 }
 
+export interface BtcFiatValuation {
+  /** 当前余额折算美元，保留 2 位小数 */
+  usd: number;
+  /** 当前余额折算人民币，保留 2 位小数 */
+  cny: number;
+  /** 本次估值使用的 BTC 美元价格 */
+  usdPerBtc: number;
+  /** 本次估值使用的 USD/CNY 汇率 */
+  usdCnyRate: number;
+  /** 价格获取时间，ISO 时间 */
+  pricedAt: string;
+}
+
 export interface BtcAddressBill {
   address: string;
   addressType: BtcAddressType;
   chainStats: BtcAddressStats;
   mempoolStats: BtcAddressStats;
   balanceSat: number;
+  /** 价格不可用时为 null，前端整行隐藏 */
+  fiatValuation: BtcFiatValuation | null;
   confirmedTxs: BtcTxItem[];
   pendingTxs: BtcTxItem[];
   monthlySummaries: BtcMonthlySummary[];

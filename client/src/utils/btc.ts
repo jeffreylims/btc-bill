@@ -2,6 +2,21 @@ export { checkBtcAddress } from '@shared/btc-address';
 export type { BtcAddressCheck, ParsedBtcAddress } from '@shared/btc-address';
 
 const SATS_PER_BTC = 100_000_000;
+const FIAT_FRACTION_DIGITS = 2;
+
+export type FiatCurrency = 'USD' | 'CNY';
+
+export function formatFiat(
+  value: number,
+  currency: FiatCurrency,
+): string {
+  const formatted = Math.abs(value).toLocaleString('zh-CN', {
+    minimumFractionDigits: FIAT_FRACTION_DIGITS,
+    maximumFractionDigits: FIAT_FRACTION_DIGITS,
+  });
+  const prefix = currency === 'USD' ? 'US$' : '¥';
+  return `${value < 0 ? '-' : ''}${prefix} ${formatted}`;
+}
 
 export function satToBtc(sat: number): number {
   return sat / SATS_PER_BTC;
