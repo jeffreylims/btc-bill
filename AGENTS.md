@@ -1,15 +1,15 @@
-# BTC 链上账单工具
+# 链上账单工具
 
 ## 应用概览
 
-输入 BTC 主网地址，服务端通过公开 Esplora 接口拉取链上记录，前端把流水翻译成小白能看懂的账单：月度汇总（笔数 / 收入 / 支出 / 净额）、逐笔明细（方向 / 金额 / 手续费 / 确认状态 / 交易哈希，可按方向与月份筛选、排序并展开看输入输出地址）、待打包交易单列，并生成可复制、可导出 CSV 的账单文档。
+输入 BTC 或 ETH 主网地址，服务端通过公开链上接口拉取记录，前端把流水翻译成小白能看懂的账单：结论卡（余额、本批到账/扣款、最近一笔）、月度汇总（笔数 / 收入 / 支出 / 净额）、逐笔明细（方向 / 金额 / 手续费或 gas / 确认状态 / 交易哈希，可展开看地址），并生成可复制、可导出 CSV 的账单文档。
 
 - 只客观呈现链上已发生的事实，不做风险定性，不荐币。
-- 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC。
-- 地址账单本身不持久化：地址在路由里（`/bill/:address`），每次进入实时拉取，服务端带 60s 内存缓存。
-- 另有一套管理员后台：每次地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV。前台无需登录，后台需账号口令。
-- 首页三链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`；当前仅 BTC 可查询，ETH / BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起新链链上解析。
-- 后端按链适配器组织：BTC 适配器原样复用现有 Esplora 能力与口径，ETH / BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
+- BTC 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC；ETH 金额内部统一用 wei 字符串计算，展示时除以 1e18 换算 ETH。
+- 地址账单本身不持久化：地址在路由里，每次进入实时拉取，服务端带 60s 内存缓存。
+- 首页三链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
+- 后端按链适配器组织：BTC 适配器原样复用现有 Esplora 能力与口径，ETH 适配器使用 Routescan 免 key 数据源，BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
+- 另有一套管理员后台：每次 BTC 地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV。前台无需登录，后台需账号口令。
 
 ## 技术架构
 
@@ -19,23 +19,27 @@ client/src/pages/Home/HomeContent.tsx    首页主体：三链选择、地址输
 client/src/pages/Home/ChainSelector.tsx  三链选择控件（由后端链配置驱动）
 client/src/pages/Home/HomePageSkeleton.tsx 首页链配置加载骨架
 client/src/hooks/useChainConfigs.ts      链配置 react-query hook
-client/src/pages/Bill/BillPage.tsx      账单页（结论 → 待打包 → 逐笔明细 → 每月收付 → 限制）
-client/src/components/btc/*             结论卡、逐笔列表/表格、待打包、账单文档、名词注解、地址类型等展示组件
-client/src/components/btc/ConfirmedTransactions.tsx 已确认明细容器（方向/月份筛选、排序、桌面/移动端切换）
-client/src/components/btc/TransactionFilters.tsx     明细筛选与排序控件
-client/src/components/btc/TransactionDetail.tsx      单笔详情（输入输出地址、手续费、确认数、地址类型、状态说明）
-client/src/components/btc/RbfBadge.tsx               待打包交易的 RBF"可被替换"徽标
-client/src/hooks/useBtcBill.ts          react-query 拉取账单，并轮询待打包轻量快照
-client/src/api/btc/index.ts             前端请求出口
-client/src/utils/btc.ts                 聪→BTC、日期格式化
-client/src/utils/glossary.ts            名词注解词条（聪 / BTC / 手续费 / 确认数 / mempool 等）
-client/src/utils/tx-summary.ts          单笔白话总结、输入地址类型聚合
-client/src/utils/bill-document.ts       账单文本与 CSV 生成
+client/src/pages/Bill/BillPage.tsx       BTC 账单页（结论 → 待打包 → 逐笔明细 → 每月收付 → 限制）
+client/src/pages/EthBill/EthBillPage.tsx ETH 账单页（结论 → 逐笔明细 → 每月收付 → 限制）
+client/src/components/btc/*             BTC 结论卡、逐笔列表/表格、待打包、账单文档、名词注解、地址类型等展示组件
+client/src/components/eth/*             ETH 结论卡、逐笔表格/明细、每月收付、状态徽标、账单文档与限制说明
+client/src/hooks/useBtcBill.ts          react-query 拉取 BTC 账单，并轮询待打包轻量快照
+client/src/hooks/useEthBill.ts          react-query 拉取 ETH 账单
+client/src/api/btc/index.ts             前端链账单请求出口（统一入口与 BTC 旧入口）
+client/src/utils/btc.ts                 聪→BTC、日期格式化、BTC 地址校验
+client/src/utils/eth.ts                 wei→ETH、gwei、gasUsed 格式化与 ETH 地址校验
+client/src/utils/eth-summary.ts         ETH 单笔白话、金额口径、累计收付
+client/src/utils/glossary.ts            名词注解词条（聪 / BTC / ETH / wei / gas / 手续费 / 确认数 / mempool 等）
+client/src/utils/tx-summary.ts          BTC 单笔白话总结、输入地址类型聚合
+client/src/utils/bill-document.ts       BTC 账单文本与 CSV 生成
+client/src/utils/eth-bill-document.ts   ETH 账单文本与 CSV 生成
 server/modules/btc/                     BTC 账单接口与 BtcChainAdapter（双节点备用），返回账单时写入查询记录
+server/modules/eth/                     ETH 账单服务、Routescan 客户端与 EthChainAdapter
 server/modules/chain/                  链适配器接口、BTC/ETH/BSC 配置、注册表与 /api/chain 统一入口
 server/modules/query-log/               查询记录写入、筛选分页、统计聚合、CSV 生成
 server/modules/admin/                   管理员登录、会话守卫、统计/记录/导出接口
 shared/api.interface.ts                 前后端共享类型与固定取值
+shared/eth-address.ts                   ETH 地址校验
 client/src/pages/Admin/                 后台登录、统计概览、查询记录
 client/src/pages/NotFound/NotFound.tsx  应用自有 404 页
 client/src/components/admin/            后台布局、会话守卫、图表、筛选与记录表格
@@ -43,31 +47,37 @@ client/src/api/admin/                   后台请求出口（401/403 触发会�
 client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录与导出 hooks
 ```
 
-- 数据源：`https://mempool.space/api` 优先，失败自动切换 `https://blockstream.info/api`，每个请求 10s 超时；链顶高度取 `/blocks/tip/height`，失败时用本批交易最高块高兜底。
-- 法币估值：BTC/USD 取 `https://mempool.space/api/v1/prices`，USD/CNY 取 `https://open.er-api.com/v6/latest/USD`，均免 key、公开可访问；服务端缓存 60s，失败结果缓存 30s 避免连续打外部接口；价格失败只隐藏估值，不影响账单响应。
-- 状态字段：coinbase 用 `vin[].is_coinbase === true`；RBF 信号用未确认交易任一 `vin[].sequence < 0xfffffffe`；未确认只用 `status.confirmed === false`。Esplora 不返回"已被替换 / 被丢弃 / 冲突"字段，界面不猜测这些状态。
-- 账单本身不持久化；每次地址查询在应用 PG 的 `btc_query_record` 落一条匿名记录（地址、成功与否、累计收付、笔数、时间）；`refresh=1` 的后台刷新不重复记一条；不使用插件。
-- 前端请求统一 `axiosForBackend`；错误文案读 `error.response?.data?.error?.message`（见 `client/src/api/btc/index.ts` 的 `getBtcErrorMessage`）。
+- BTC 数据源：`https://mempool.space/api` 优先，失败自动切换 `https://blockstream.info/api`，每个请求 10s 超时；链顶高度取 `/blocks/tip/height`，失败时用本批交易最高块高兜底。
+- ETH 数据源：`https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api`，免 key；余额走 `module=account&action=balance`，交易走 `module=account&action=txlist&sort=desc&offset=51`，链顶走 `module=proxy&action=eth_blockNumber`。每个请求 10s 超时，服务端缓存 60s；429 或 5xx 退避重试 2 次，最终失败抛 503，不返回空账单。
+- BTC 法币估值：BTC/USD 取 `https://mempool.space/api/v1/prices`，USD/CNY 取 `https://open.er-api.com/v6/latest/USD`，均免 key、公开可访问；服务端缓存 60s，失败结果缓存 30s 避免连续打外部接口；价格失败只隐藏估值，不影响账单响应。ETH 暂不做法币估值。
+- BTC 状态字段：coinbase 用 `vin[].is_coinbase === true`；RBF 信号用未确认交易任一 `vin[].sequence < 0xfffffffe`；未确认只用 `status.confirmed === false`。Esplora 不返回“已被替换 / 被丢弃 / 冲突”字段，界面不猜测这些状态。
+- ETH 状态字段：失败交易用 `isError === '1'` 或 `txreceipt_status === '0'` 判断；失败交易保留在明细里并标注，转账金额不计到账，但本地址支付的 gas 计入扣款。
+- BTC 账单本身不持久化；每次 BTC 地址查询在应用 PG 的 `btc_query_record` 落一条匿名记录（地址、成功与否、累计收付、笔数、时间）；`refresh=1` 的后台刷新不重复记一条。ETH 查询不写查询记录；不使用插件。
+- 前端请求统一 `axiosForBackend`；错误文案读 `error.response?.data?.error?.message`（见 `client/src/api/btc/index.ts` 的 `getChainErrorMessage`）。
 
 ### 接口契约
 
-`GET /api/chain/config` → `ChainConfigList`：返回 btc / eth / bsc 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀和账单路由模板。前端所有链文案都从这里读取。
+`GET /api/chain/config` → `ChainConfigList`：返回 btc / eth / bsc 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀、账单路由模板和数据源名称/基址。前端所有链文案都从这里读取。
 
-`GET /api/chain/:chain/address/:address` → `BtcAddressBill`：统一链账单入口，`:chain` 为 `btc` / `eth` / `bsc`。BTC 与旧入口共用同一个 `BtcChainAdapter`；ETH / BSC 返回 503 `CHAIN_NOT_AVAILABLE` 和明确的未开放消息，不返回空账单；未知链返回 400。带 `?refresh=1` 时绕过服务端 60s 缓存。
+`GET /api/chain/:chain/address/:address` → `ChainAddressBill`：统一链账单入口，`:chain` 为 `btc` / `eth` / `bsc`。BTC 返回 `BtcAddressBill`；ETH 返回 `EthAddressBill`；BSC 返回 503 `CHAIN_NOT_AVAILABLE` 和明确的未开放消息，不返回空账单；未知链返回 400。带 `?refresh=1` 时绕过服务端 60s 缓存。
 
-`GET /api/btc/address/:address` → `BtcAddressBill`：兼容旧入口，内部转调 `BtcChainAdapter`，与统一入口同口径。带 `?refresh=1` 时绕过服务端 60s 缓存，供待打包状态变化后的强制刷新使用。
+`GET /api/btc/address/:address` → `BtcAddressBill`：兼容旧入口，内部转调 `BtcChainAdapter`，与统一入口同口径。
 
-`GET /api/btc/address/:address/mempool` → `BtcMempoolSnapshot`：只返回当前待打包交易哈希与数量，供账单页轮询，不写查询记录。
+`GET /api/btc/address/:address/mempool` → `BtcMempoolSnapshot`：只返回当前待打包交易哈希与数量，供 BTC 账单页轮询，不写查询记录。
 
-- 400：地址格式不合法 / 上游无法识别
-- 503：两个公开节点都不可用
-- 返回字段：`addressType`、`chainStats`（含 `utxoCount`）、`mempoolStats`、`balanceSat`、`fiatValuation`、`confirmedTxs`、`pendingTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source`、`truncated`
-- `fiatValuation` 为余额的 USD/CNY 参考估值（`usd`、`cny`、`usdPerBtc`、`usdCnyRate`、`pricedAt`）；价格不可用时为 `null`，前端整行隐藏。
-- 单笔交易字段：`direction`、`inflowSat`、`outflowSat`、`changeSat`、`netSat`、`feeSat`、`feeBearer`（`self` / `counterparty` / `none`）、`isCoinbase`、`rbfSignaled`、`confirmed`、`confirmations`、`inputAddresses` / `outputAddresses`（地址 + 类型 + 是否本地址）、`blockTime`、`blockHeight`、`mempoolSeenAt`
-- 方向：`in` 收入 / `out` 支出 / `self` 自转（找零单独标注）
-- `truncated` 按上游统计总数是否超过本批返回条数判断：`chainStats.txCount > confirmedTxs.length` 或 `mempoolStats.txCount > pendingTxs.length` 才为 true；刚好等于返回上限但总数一致时不误报
-- `monthlySummaries` 只统计已确认交易，按 `Asia/Shanghai` 归月；`txCount` 含系统奖励交易，另用 `coinbaseCount` / `coinbaseSat` 单列奖励，`incomeSat` 只含他人转账到账，`netSat = incomeSat + coinbaseSat − expenseSat`
-- 法币估值只折当前余额，不逐笔折算本批到账/扣款；USD/CNY 各保留 2 位小数，使用等宽数字，旁注"仅供参考，价格随行情波动"，不出现涨跌、买卖等投资建议话术。价格取不到时整行隐藏，不显示 0 或编造价格。
+- BTC 400：地址格式不合法 / 上游无法识别；ETH 400：不是 0x 开头的 42 位十六进制地址。
+- BTC 503：两个公开节点都不可用；ETH 503：Routescan 请求最终失败。
+- BTC 返回字段：`chain`、`dataSourceName`、`addressType`、`chainStats`（含 `utxoCount`）、`mempoolStats`、`balanceSat`、`fiatValuation`、`confirmedTxs`、`pendingTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source`、`truncated`
+- ETH 返回字段：`chain='eth'`、`address`、`balanceWei`、`txCount`、`failedCount`、`confirmedTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source='routescan'`、`truncated`、`dataSourceName`、`dataSourceUrl`
+- ETH 单笔字段：`hash`、`direction`、`valueWei`、`inflowWei`、`outflowWei`、`netWei`、`gasFeeWei`、`feeBearer`、`isError`、`confirmations`、`from`、`to`、`gasLimit`、`gasUsed`、`gasPriceWei`、`blockTime`、`blockHeight`、`nonce`、`methodId`
+- ETH 月度字段：`month`、`txCount`（成功笔数）、`failedCount`、`incomeWei`、`expenseWei`、`netWei`
+- ETH `truncated` 用 `offset=51` 判定：上游返回超过 50 笔时为 true；刚好 50 笔且没有更多记录时不误报。
+- `fiatValuation` 为 BTC 余额的 USD/CNY 参考估值；价格不可用时为 `null`，前端整行隐藏。
+- BTC 单笔字段：`direction`、`inflowSat`、`outflowSat`、`changeSat`、`netSat`、`feeSat`、`feeBearer`（`self` / `counterparty` / `none`）、`isCoinbase`、`rbfSignaled`、`confirmed`、`confirmations`、`inputAddresses` / `outputAddresses`、`blockTime`、`blockHeight`、`mempoolSeenAt`
+- 方向：`in` 收入 / `out` 支出 / `self` 自转（BTC 找零单独标注）。
+- BTC `truncated` 按上游统计总数是否超过本批返回条数判断：`chainStats.txCount > confirmedTxs.length` 或 `mempoolStats.txCount > pendingTxs.length` 才为 true。
+- BTC `monthlySummaries` 只统计已确认交易，按 `Asia/Shanghai` 归月；`txCount` 含系统奖励交易，另用 `coinbaseCount` / `coinbaseSat` 单列奖励，`incomeSat` 只含他人转账到账，`netSat = incomeSat + coinbaseSat − expenseSat`。
+- 法币估值只折当前余额，不逐笔折算本批到账/扣款；USD/CNY 各保留 2 位小数，使用等宽数字，旁注“仅供参考，价格随行情波动”，不出现涨跌、买卖等投资建议话术。价格取不到时整行隐藏，不显示 0 或编造价格。
 
 ### 后台接口
 
@@ -77,25 +87,37 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - `GET /api/admin/records/export`：按同一筛选条件导出查询记录 CSV，最多 5000 行，响应头 `X-Export-Truncated` 标明是否截断。
 - 四个后台接口统一走 `AdminSessionGuard`，无有效会话返回 401；无效登录同样返回 401。后台请求遇到 401/403 时前端派发会话过期事件，自动回到登录页。
 
-### 业务规则
+### BTC 业务规则
 
 - 地址校验：`1` 开头 base58（Legacy）、`3` 开头 base58（P2SH）、`bc1` 开头 bech32/bech32m（SegWit / Taproot）。
 - 收入 = 该地址出现在 `vout.scriptpubkey_address` 的金额之和；支出 = 出现在 `vin.prevout.scriptpubkey_address` 的金额之和（含手续费）。
 - 同一笔交易里既有输入又有输出 → `self` 自转，返回转入部分作为找零金额。
 - `feeSat` 取交易的 `fee`；`feeBearer` 标出手续费由谁承担：纯收入为 `counterparty`（付款方），转出 / 自转为 `self`（本地址）。
 - `confirmations = tipHeight − block_height + 1`，待打包为 0；`inputAddresses` 按 `vin.prevout` 聚合，`outputAddresses` 按 `vout.scriptpubkey_address` 聚合，均标出 Legacy / P2SH / Native SegWit / Taproot 以及是否本地址。
-- 链适配器统一实现 `getAddressBill(rawAddress, options)`；BTC 适配器只委托 `BtcService` 并负责查询记录，ETH / BSC 适配器统一抛 `CHAIN_NOT_AVAILABLE`，不得返回空账单、默认余额或假装成功。
-- 链配置与适配器注册表是唯一链清单来源；前端自动认链使用配置里的 `autoDetectPrefixes`，当前链能处理该前缀时保持当前链，不能处理时才切换。
 - 待打包交易优先按 `mempoolSeenAt` 从新到旧排序；该时间只在 mempool.space 的 `/v1/transaction-times` 可用时写入，无法取得时保持上游顺序并在界面不显示时长。
-- 账单页每 45 秒轮询一次轻量待打包快照，切回前台时也会检查；只有待打包哈希集合变化才强制重拉账单，避免反复重拉已确认历史。
-- 每笔交易生成一句白话（方向、金额、手续费、确认状态），账单文本与 CSV 同步输出该句、确认数、手续费承担方和输入地址类型。
-- 名词注解覆盖：聪、BTC、手续费、确认数、mempool（待打包池）、找零、UTXO、SegWit、Taproot（另含 Legacy / P2SH），点击弹出解释。
+- BTC 账单页每 45 秒轮询一次轻量待打包快照，切回前台时也会检查；只有待打包哈希集合变化才强制重拉账单。
+- 每笔 BTC 交易生成一句白话（方向、金额、手续费、确认状态），账单文本与 CSV 同步输出该句、确认数、手续费承担方和输入地址类型。
+- 名词注解覆盖：聪、BTC、手续费、确认数、mempool（待打包池）、找零、UTXO、SegWit、Taproot（另含 Legacy / P2SH）。
 - `status.confirmed === false` 只进 `pendingTxs`，标「待打包」，不计入月度汇总与合计。
 - 月度汇总的收入 / 支出为毛额：到账含自转找零，扣款是本地址实际被扣金额（含本地址付的手续费），净额 = 到账 − 扣款；自转会在两侧同时计入，页面需明确说明。
-- 待打包金额在界面上写「预计到账 / 预计扣款 / 预计净变化」，不与「还没上链」并列成已发生金额。RBF 只作为"确认前可能被更高手续费交易替换"的信号，不写成已经替换。
-- coinbase 是区块新发行的出块奖励，界面徽标写「系统奖励」，说明里明确"不是有人转给你、不计作转账收入"；只进入 `coinbaseSat`，不进入 `incomeSat`。
-- 被替换、被丢弃、冲突的交易 Esplora 不提供状态字段，且通常已从地址交易列表消失；不要根据 RBF 信号推断"已被替换"，也不要把未确认交易计入已确认合计。
+- 待打包金额在界面上写「预计到账 / 预计扣款 / 预计净变化」，不与「还没上链」并列成已发生金额。RBF 只作为“确认前可能被更高手续费交易替换”的信号，不写成已经替换。
+- coinbase 是区块新发行的出块奖励，界面徽标写「系统奖励」，说明里明确“不是有人转给你、不计作转账收入”；只进入 `coinbaseSat`，不进入 `incomeSat`。
+- 被替换、被丢弃、冲突的交易 Esplora 不提供状态字段，且通常已从地址交易列表消失；不要根据 RBF 信号推断“已被替换”，也不要把未确认交易计入已确认合计。
 - 复制账单文本与 CSV 使用同一套账单数据：文本按「每月收付 → 逐笔明细 → 待打包」组织；CSV 第一行是表头，地址、生成时间和范围说明放在末尾账单信息行。
+
+### ETH 业务规则
+
+- 地址校验：`0x` 开头 + 40 位十六进制，共 42 位；进入账单页前统一为小写。
+- 余额取 Routescan 全量 `balance`，是地址当前全部 ETH 主币余额，不是本批交易相加。
+- 交易取 `txlist` 最近最多 50 笔普通交易；`to` 为空表示合约创建；不含 ERC-20 / NFT 代币转账、合约内部转账和代币余额。
+- 方向：`from` 是本地址且 `to` 不是 → `out`；`to` 是本地址且 `from` 不是 → `in`；两者都是本地址 → `self`。
+- 金额：`valueWei` 是交易声明的转账金额；`inflowWei` 为失败时 0、否则本地址收到的 value；`outflowWei` 为本地址发出的 value 加本地址支付的 gas；`netWei = inflowWei − outflowWei`。
+- `gasFeeWei = gasUsed × gasPriceWei`；`feeBearer`：本地址发出为 `self`，纯收入为 `counterparty`，无转账为 `none`。
+- `confirmations = tipHeight − blockNumber + 1`；所有 `txlist` 交易都按已确认展示，不做 ETH 待打包轮询。
+- 失败交易（`isError=1` 或 `txreceipt_status=0`）保留在明细里，`inflowWei=0`；如果本地址是发送方，只把实际支付的 gas 计入 `outflowWei`。界面标「交易失败」，说明转账金额未生效、gas 仍会扣。
+- `monthlySummaries` 按 `Asia/Shanghai` 归月；`txCount` 只算成功交易，`failedCount` 单列失败笔数；`incomeWei` / `expenseWei` 为 wei 字符串，`netWei = incomeWei − expenseWei`。
+- ETH 账单文本与 CSV 由 `eth-bill-document.ts` 生成：文本按「每月收付 → 逐笔明细」组织；CSV 含月度汇总、合计、明细和账单信息行。
+- 名词注解覆盖：ETH、wei、gas 费、交易失败、ETH 地址；不把 BTC 特有的聪 / UTXO / RBF / coinbase 概念带进 ETH 页面。
 
 ## 设计规范
 
@@ -142,22 +164,23 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 页面实现约束
 
-- 信息层级围绕小白三件事：到没到账 → 收/付多少 → 手续费扣了多少。账单页先给结论卡（余额、本批到账/扣款、最近一笔状态），再给待打包，最后才展开逐笔明细和每月收付；不要退回「统计卡 + 表格」的通用后台结构。
-- 结论卡余额下方一行展示 `参考估值 US$ x · ¥ y`，紧跟"仅供参考，价格随行情波动"；价格为空时不占位、不显示 0。
-- 首页搜索框上方链选择由 `GET /api/chain/config` 驱动，默认选第一个可用链；选中态用主色边框、浅主色底和勾选图标，链图标用内联 SVG，不引外网图标库；前端不硬编码链名、地址格式、占位和未开放文案。非 BTC 链提交查询后显示后端返回的明确未开放错误，不展示空账单、不报错、不空白；输入其他链能识别的地址前缀时按配置自动切换。
+- 信息层级围绕小白三件事：到没到账 → 收/付多少 → 手续费扣了多少。账单页先给结论卡（余额、本批到账/扣款、最近一笔状态），BTC 再给待打包，最后才展开逐笔明细和每月收付；不要退回「统计卡 + 表格」的通用后台结构。
+- BTC 结论卡余额下方一行展示 `参考估值 US$ x · ¥ y`，紧跟“仅供参考，价格随行情波动”；价格为空时不占位、不显示 0。ETH 结论卡不展示法币估值，改为标注余额来自 Routescan 全量接口。
+- 首页搜索框上方链选择由 `GET /api/chain/config` 驱动，默认选第一个可用链；选中态用主色边框、浅主色底和勾选图标，链图标用内联 SVG，不引外网图标库；前端不硬编码链名、地址格式、占位和未开放文案。未开放链提交查询后显示后端返回的明确未开放错误，不展示空账单、不报错、不空白；输入其他链能识别的地址前缀时按配置自动切换。
 - 桌面端明细用表格，`lg` 以下改成逐笔卡片列表，金额、日期、哈希用 `.tnum`。
 - 颜色、字体、圆角只用 `tailwind-theme.css` 变量与 `index.css` 全局类，禁止写死色值；状态色用 `--status-income` / `--status-expense` / `--status-pending` / `--status-self`。
 - 金额、日期、地址、哈希加 `.tnum`；页标题用 `.font-display`；齿孔只用在账单文档面板。
-- 系统奖励和 RBF 用文字徽标（「系统奖励」「可被替换」）加一句白话，不只靠颜色；coinbase 不显示成普通「收入」。
+- BTC 系统奖励和 RBF 用文字徽标（「系统奖励」「可被替换」）加一句白话，不只靠颜色；coinbase 不显示成普通「收入」。
+- ETH 失败交易用文字徽标（「交易失败」）加一句白话，转账金额不显示成已到账；gas 由谁支付要在金额旁标清。
 - 悬停：卡片 / 按钮至少变化两样（底色、边框、轻微上浮），表格行只加深底色；选中态比悬停更明确。
 - 名词注解：虚线下划线 + `cursor-help`，点击用 Popover 说明，不跳出当前页；只放在账单页字段旁，不堆独立术语页。
 - 所有异步区块 loading 用同构 Skeleton，禁止「加载中…」纯文本；错误态给可重试入口。
-- 公开接口限制（通常最多 50 笔已确认 + 最多 50 笔待打包、不含铭文/BRC-20/Runes 代币余额）必须在首页与账单页如实标注；只有上游统计总数超过本次返回条数时才提示还有更早记录。
+- 公开接口限制（BTC 通常最多 50 笔已确认 + 50 笔待打包，不含铭文/BRC-20/Runes 代币余额；ETH 通常最多 50 笔普通交易，不含 ERC-20 / NFT / 合约内部转账）必须在首页与账单页如实标注；只有上游统计总数超过本次返回条数时才提示还有更早记录。
 - 文案只描述事实：不写「被盗 / 跑路 / 洗钱」等定性，不荐币、不带单。
 
 ### 后台数据与鉴权
 
-- 查询记录写入 `btc_query_record`，字段为地址、是否成功、累计收到/发出（聪）、交易笔数、查询时间；写入失败只记日志，不影响前台账单响应。失败记录在表格与导出 CSV 中的累计收付、交易笔数显示为「—」，不写成 0。
+- BTC 查询记录写入 `btc_query_record`，字段为地址、是否成功、累计收到/发出（聪）、交易笔数、查询时间；写入失败只记日志，不影响前台账单响应。失败记录在表格与导出 CSV 中的累计收付、交易笔数显示为「—」，不写成 0。ETH 查询不写查询记录。
 - 管理员账号存 `btc_admin_account`（scrypt 哈希），会话存 `btc_admin_session`（只存 token SHA-256 哈希，12 小时过期）。账号口令不在代码与文档中保存，初始账号由 DDL 初始化。
 - 后台不做注册、找回口令、多角色权限；管理员入口只有 `/admin/login`，登录后进入 `/admin` 与 `/admin/records`。
 - 应用是公开访问，后台登录不依赖平台登录；`anon` 角色保留账号、会话与查询记录的读取策略，仅供服务端后台接口使用，HTTP 层仍由 `AdminSessionGuard` 拦截。不要改成只允许 `authenticated`，否则匿名管理员无法用口令登录。

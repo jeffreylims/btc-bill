@@ -83,6 +83,31 @@ export const GLOSSARY = {
     description:
       'P2SH 是 3 开头的地址格式，常见于多签钱包或需要兼容旧钱包的场景。',
   },
+  eth: {
+    label: 'ETH',
+    description:
+      'ETH 是以太坊主网的原生货币单位，账单里的金额都表示多少 ETH。',
+  },
+  wei: {
+    label: 'wei',
+    description:
+      'wei 是以太坊的最小单位，1 ETH = 1,000,000,000,000,000,000 wei。账单内部按 wei 计算，展示时换算成 ETH。',
+  },
+  gas: {
+    label: 'gas 费',
+    description:
+      'gas 是执行一笔以太坊交易消耗的计算量。手续费 = gasUsed × gasPrice，由发送方支付；交易失败也会消耗 gas。',
+  },
+  failed: {
+    label: '交易失败',
+    description:
+      '交易失败表示链上执行回滚，转账金额没有生效；如果本地址是发送方，实际支付过的 gas 仍会从余额里扣掉。',
+  },
+  ethAddress: {
+    label: 'ETH 地址',
+    description:
+      'ETH 地址以 0x 开头，后面是 40 位十六进制字符，共 42 位。',
+  },
 } as const satisfies Record<string, GlossaryEntry>;
 
 export type GlossaryKey = keyof typeof GLOSSARY;

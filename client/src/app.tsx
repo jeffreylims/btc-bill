@@ -9,6 +9,7 @@ import NotFound from './pages/NotFound/NotFound';
 import { Skeleton } from '@client/src/components/ui/skeleton';
 
 const BillPage = lazy(() => import('@client/src/pages/Bill/BillPage'));
+const EthBillPage = lazy(() => import('@client/src/pages/EthBill/EthBillPage'));
 const AdminLoginPage = lazy(
   () => import('@client/src/pages/Admin/AdminLoginPage'),
 );
@@ -41,6 +42,7 @@ const RoutesComponent = () => {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
+        <Route path="bill/eth/:address" element={page(<EthBillPage />)} />
         <Route path="bill/:address" element={page(<BillPage />)} />
       </Route>
       <Route path="admin/login" element={page(<AdminLoginPage />)} />

@@ -5,8 +5,10 @@ import { logger } from '@lark-apaas/client-toolkit/logger';
 import type {
   BtcAddressBill,
   BtcMempoolSnapshot,
+  ChainAddressBill,
   ChainConfigList,
   ChainKey,
+  EthAddressBill,
 } from '@shared/api.interface';
 
 interface BackendErrorBody {
@@ -28,13 +30,28 @@ export async function fetchChainConfigs(): Promise<ChainConfigList> {
   }
 }
 
+export function fetchChainBill(
+  chain: 'btc',
+  address: string,
+  forceRefresh?: boolean,
+): Promise<BtcAddressBill>;
+export function fetchChainBill(
+  chain: 'eth',
+  address: string,
+  forceRefresh?: boolean,
+): Promise<EthAddressBill>;
+export function fetchChainBill(
+  chain: ChainKey,
+  address: string,
+  forceRefresh?: boolean,
+): Promise<ChainAddressBill>;
 export async function fetchChainBill(
   chain: ChainKey,
   address: string,
   forceRefresh = false,
-): Promise<BtcAddressBill> {
+): Promise<ChainAddressBill> {
   try {
-    const response = await axiosForBackend.get<BtcAddressBill>(
+    const response = await axiosForBackend.get<ChainAddressBill>(
       `/api/chain/${chain}/address/${encodeURIComponent(address)}${forceRefresh ? '?refresh=1' : ''}`,
     );
     return response.data;

@@ -1,5 +1,5 @@
 import type {
-  BtcAddressBill,
+  ChainAddressBill,
   ChainConfig,
   ChainKey,
 } from '@shared/api.interface';
@@ -14,5 +14,5 @@ export interface ChainAdapter {
   getAddressBill(
     rawAddress: string,
     options?: ChainQueryOptions,
-  ): Promise<BtcAddressBill>;
+  ): Promise<ChainAddressBill>;
 }

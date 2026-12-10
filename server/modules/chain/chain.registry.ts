@@ -4,9 +4,9 @@ import type { ChainConfig, ChainKey } from '@shared/api.interface';
 import { isChainKey } from '@shared/api.interface';
 
 import { BtcChainAdapter } from '@server/modules/btc/btc-chain.adapter';
+import { EthChainAdapter } from '@server/modules/eth/eth-chain.adapter';
 
 import { BscChainAdapter } from './adapters/bsc-chain.adapter';
-import { EthChainAdapter } from './adapters/eth-chain.adapter';
 import type { ChainAdapter } from './chain.interface';
 
 @Injectable()

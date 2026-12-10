@@ -359,6 +359,7 @@ export class BtcService {
     const balanceSat = chainStats.fundedSat - chainStats.spentSat;
 
     return {
+      chain: 'btc',
       address,
       addressType,
       chainStats,
@@ -377,6 +378,7 @@ export class BtcService {
       truncated:
         chainStats.txCount > confirmedTxs.length ||
         mempoolStats.txCount > pendingTxs.length,
+      dataSourceName: 'mempool.space / blockstream.info',
     };
   }
 

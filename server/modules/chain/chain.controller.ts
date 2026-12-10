@@ -1,7 +1,7 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
 
 import type {
-  BtcAddressBill,
+  ChainAddressBill,
   ChainConfigList,
 } from '@shared/api.interface';
 
@@ -21,7 +21,7 @@ export class ChainController {
     @Param('chain') chain: string,
     @Param('address') address: string,
     @Query('refresh') refresh?: string,
-  ): Promise<BtcAddressBill> {
+  ): Promise<ChainAddressBill> {
     const adapter = this.chainRegistry.getAdapter(chain);
     return adapter.getAddressBill(address, { bypassCache: refresh === '1' });
   }

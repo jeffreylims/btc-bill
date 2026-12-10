@@ -16,6 +16,7 @@ import { Input } from '@client/src/components/ui/input';
 import { cn } from '@client/src/lib/utils';
 import { fetchChainBill, getChainErrorMessage } from '@client/src/api/btc';
 import { checkBtcAddress } from '@client/src/utils/btc';
+import { checkEthAddress } from '@client/src/utils/eth';
 import type { ChainConfig, ChainKey } from '@shared/api.interface';
 
 import ChainSelector from './ChainSelector';
@@ -137,6 +138,26 @@ const HomeContent = ({ chains }: HomeContentProps) => {
     );
   };
 
+  const queryEthBill = (value: string): void => {
+    const check = checkEthAddress(value);
+    if (check.ok === false) {
+      setError(check.message);
+      inputRef.current?.focus();
+      return;
+    }
+    if (activeChain.billPathTemplate === null) {
+      setError(activeChain.unavailableMessage);
+      return;
+    }
+    setError('');
+    navigate(
+      activeChain.billPathTemplate.replace(
+        ':address',
+        encodeURIComponent(check.address),
+      ),
+    );
+  };
+
   const queryChainBill = async (value: string): Promise<void> => {
     if (!activeChain.available) {
       await queryUnavailableChain(value);
@@ -144,6 +165,10 @@ const HomeContent = ({ chains }: HomeContentProps) => {
     }
     if (activeChain.key === 'btc') {
       queryBtcBill(value);
+      return;
+    }
+    if (activeChain.key === 'eth') {
+      queryEthBill(value);
       return;
     }
     const trimmed = value.trim();

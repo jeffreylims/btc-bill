@@ -1,7 +1,8 @@
 import type { ChainConfig } from '@shared/api.interface';
 
-const ETH_UNAVAILABLE = '以太坊查询暂未开放，当前仅支持 BTC 地址。';
-const BSC_UNAVAILABLE = '币安链查询暂未开放，当前仅支持 BTC 地址。';
+const BSC_UNAVAILABLE = '币安链查询暂未开放，当前支持 BTC 与 ETH 地址。';
+const ROUTESCAN_ETH_URL =
+  'https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api';
 
 export const BTC_CHAIN_CONFIG: ChainConfig = {
   key: 'btc',
@@ -29,6 +30,8 @@ export const BTC_CHAIN_CONFIG: ChainConfig = {
   exampleAddress: 'bc1qzmtn0q92ayejt2hpffvlktcpmyy7vvsd06sefu',
   autoDetectPrefixes: ['1', '3', 'bc1'],
   billPathTemplate: '/bill/:address',
+  dataSourceName: 'mempool.space / blockstream.info',
+  dataSourceUrl: 'https://mempool.space/api',
 };
 
 export const ETH_CHAIN_CONFIG: ChainConfig = {
@@ -37,18 +40,25 @@ export const ETH_CHAIN_CONFIG: ChainConfig = {
   symbol: 'ETH',
   fullName: 'Ethereum',
   addressLabel: 'ETH 地址',
-  addressFormat: '0x 开头的 42 位地址',
-  addressHints: [],
-  placeholder: '该链查询暂未开放',
-  unavailableMessage: ETH_UNAVAILABLE,
-  eyebrow: 'ETH 主网 · 查询暂未开放',
-  intro: ETH_UNAVAILABLE,
-  scopeNotes: [ETH_UNAVAILABLE],
-  available: false,
+  addressFormat: '0x 开头、42 位十六进制地址',
+  addressHints: [{ prefix: '0x', label: '开头 · 42 位' }],
+  placeholder: '粘贴 0x 开头的 42 位地址',
+  unavailableMessage: '',
+  eyebrow: 'ETH 主网 · 把转账记录读成账单',
+  intro:
+    '输入一个 ETH 地址，先看余额和最近一笔交易成没成功，再把本批到账、扣款和每笔 gas 费拆开写清楚。',
+  scopeNotes: [
+    '公开接口通常只返回最近 50 笔普通交易，不是这个地址的完整历史；待打包交易暂不展示。',
+    '只统计 ETH 原生转账和 gas 费，不含 ERC-20、NFT、内部交易；失败交易会标出，不计入收付。',
+    '只列链上已经发生的事实，不判断风险，也不构成投资建议。',
+  ],
+  available: true,
   submitLabel: '查看账单',
-  exampleAddress: null,
+  exampleAddress: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045',
   autoDetectPrefixes: ['0x'],
-  billPathTemplate: null,
+  billPathTemplate: '/bill/eth/:address',
+  dataSourceName: 'Routescan',
+  dataSourceUrl: ROUTESCAN_ETH_URL,
 };
 
 export const BSC_CHAIN_CONFIG: ChainConfig = {
@@ -69,4 +79,6 @@ export const BSC_CHAIN_CONFIG: ChainConfig = {
   exampleAddress: null,
   autoDetectPrefixes: ['0x'],
   billPathTemplate: null,
+  dataSourceName: '未接入',
+  dataSourceUrl: null,
 };

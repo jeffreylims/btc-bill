@@ -34,6 +34,10 @@ export interface ChainConfig {
   autoDetectPrefixes: string[];
   /** 可用链的账单路由模板，未开放链为 null */
   billPathTemplate: string | null;
+  /** 链上数据源名称，用于页面与账单文档标注 */
+  dataSourceName: string;
+  /** 链上数据源基址；未接入数据源时为 null */
+  dataSourceUrl: string | null;
 }
 
 export interface ChainConfigList {
@@ -164,6 +168,7 @@ export interface BtcFiatValuation {
 }
 
 export interface BtcAddressBill {
+  chain: 'btc';
   address: string;
   addressType: BtcAddressType;
   chainStats: BtcAddressStats;
@@ -181,7 +186,75 @@ export interface BtcAddressBill {
   source: BtcDataSource;
   /** 上游统计总数超过本批返回条数，说明还有更多记录未展示 */
   truncated: boolean;
+  /** 链上数据源名称，用于页面与账单文档标注 */
+  dataSourceName: string;
 }
+
+export const ETH_DATA_SOURCES = ['routescan'] as const;
+export type EthDataSource = (typeof ETH_DATA_SOURCES)[number];
+
+/** 单笔 ETH 交易对该地址的现金流，金额单位均为 wei 字符串 */
+export interface EthTxItem {
+  hash: string;
+  direction: BtcDirection;
+  /** 交易原始转账金额，失败时也保留链上声明值 */
+  valueWei: string;
+  /** 实际转入该地址的金额；失败交易为 0 */
+  inflowWei: string;
+  /** 实际从该地址扣掉的金额，含本地址支付的 gas；失败交易只算 gas */
+  outflowWei: string;
+  netWei: string;
+  gasFeeWei: string;
+  feeBearer: BtcFeeBearer;
+  /** Routescan 的 isError=1 或 txreceipt_status=0 */
+  isError: boolean;
+  confirmations: number;
+  from: string;
+  to: string | null;
+  gasLimit: string;
+  gasUsed: string;
+  gasPriceWei: string;
+  blockTime: number;
+  blockHeight: number;
+  nonce: string;
+  methodId: string | null;
+}
+
+export interface EthMonthlySummary {
+  /** YYYY-MM，按 Asia/Shanghai 归月 */
+  month: string;
+  /** 成功的交易笔数 */
+  txCount: number;
+  /** 失败的交易笔数，不计入金额 */
+  failedCount: number;
+  incomeWei: string;
+  /** 实际扣款，含本地址支付的 gas */
+  expenseWei: string;
+  netWei: string;
+}
+
+export interface EthAddressBill {
+  chain: 'eth';
+  address: string;
+  /** 全量余额，十进制 wei 字符串 */
+  balanceWei: string;
+  /** 本次返回的交易笔数（最多 50 笔） */
+  txCount: number;
+  /** 其中失败交易笔数 */
+  failedCount: number;
+  confirmedTxs: EthTxItem[];
+  monthlySummaries: EthMonthlySummary[];
+  tipHeight: number;
+  /** ISO 时间 */
+  generatedAt: string;
+  source: EthDataSource;
+  /** 上游还有更多记录时 true */
+  truncated: boolean;
+  dataSourceName: string;
+  dataSourceUrl: string;
+}
+
+export type ChainAddressBill = BtcAddressBill | EthAddressBill;
 
 /** 只包含待打包信息的轻量快照，用于账单页轮询 */
 export interface BtcMempoolSnapshot {

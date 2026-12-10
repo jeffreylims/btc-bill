@@ -1,5 +1,5 @@
 import { Link, Outlet } from 'react-router-dom';
-import { Bitcoin } from 'lucide-react';
+import { ReceiptText } from 'lucide-react';
 
 const Layout = () => {
   return (
@@ -11,10 +11,10 @@ const Layout = () => {
             className="group flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <Bitcoin className="size-4" />
+              <ReceiptText className="size-4" />
             </span>
             <span className="font-display text-[15px] font-bold">
-              BTC 链上账单
+              链上账单
             </span>
           </Link>
           <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -30,7 +30,7 @@ const Layout = () => {
 
       <footer className="mx-auto w-full max-w-[1200px] px-5 pb-8 md:px-8">
         <p className="border-t border-border pt-4 text-[11px] text-muted-foreground">
-          数据来源：mempool.space / blockstream.info 公开接口
+          数据来源：mempool.space / blockstream.info / Routescan 公开接口
         </p>
       </footer>
     </div>

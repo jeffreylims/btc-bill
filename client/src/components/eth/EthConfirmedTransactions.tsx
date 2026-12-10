@@ -1,0 +1,102 @@
+import type { EthTxItem } from '@shared/api.interface';
+import { UniversalLink } from '@lark-apaas/client-toolkit/components/UniversalLink';
+import { ExternalLink } from 'lucide-react';
+
+import { formatBlockTime, shortenMiddle } from '@client/src/utils/btc';
+import { formatEth } from '@client/src/utils/eth';
+import {
+  describeEthTx,
+  ethFeeOwnerText,
+  ethTxAmountClass,
+  ethTxAmountLabel,
+  ethTxAmountText,
+} from '@client/src/utils/eth-summary';
+import { cn } from '@/lib/utils';
+
+import DirectionBadge from '@client/src/components/btc/DirectionBadge';
+
+import EthStatusBadge from './EthStatusBadge';
+import EthTransactionTable from './EthTransactionTable';
+
+interface EthConfirmedTransactionsProps {
+  txs: EthTxItem[];
+}
+
+const EthConfirmedTransactions = ({
+  txs,
+}: EthConfirmedTransactionsProps) => {
+  const failedCount = txs.filter((tx: EthTxItem) => tx.isError).length;
+
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-4 py-3 md:px-5">
+        <div>
+          <h2 className="text-sm font-semibold">逐笔明细</h2>
+          <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+            按北京时间从新到旧；失败交易也列出来，但转账金额不记到账
+          </p>
+        </div>
+        <span className="text-[11px] text-muted-foreground">
+          {txs.length} 笔
+          {failedCount > 0 ? ` · 失败 ${failedCount} 笔` : ''}
+        </span>
+      </header>
+
+      <div className="hidden lg:block">
+        <EthTransactionTable txs={txs} />
+      </div>
+
+      <div className="divide-y divide-border lg:hidden">
+        {txs.map((tx: EthTxItem) => (
+          <article key={tx.hash} className="space-y-2 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <DirectionBadge
+                  direction={tx.direction}
+                  isCoinbase={false}
+                />
+                <EthStatusBadge isError={tx.isError} />
+              </div>
+              <span className="tnum text-[11px] text-muted-foreground">
+                {formatBlockTime(tx.blockTime)}
+              </span>
+            </div>
+
+            <p className="text-[11px] leading-5 text-foreground">
+              {describeEthTx(tx)}
+            </p>
+
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <span className="tnum text-[10px] text-muted-foreground">
+                gas {formatEth(tx.gasFeeWei)} ETH · {ethFeeOwnerText(tx)}
+              </span>
+              <span className="text-right">
+                <span
+                  className={cn(
+                    'tnum block text-[14px] font-semibold',
+                    ethTxAmountClass(tx),
+                  )}
+                >
+                  {ethTxAmountText(tx)} ETH
+                </span>
+                <span className="text-[10px] text-muted-foreground">
+                  {ethTxAmountLabel(tx)}
+                </span>
+              </span>
+            </div>
+
+            <UniversalLink
+              to={`https://etherscan.io/tx/${tx.hash}`}
+              className="tnum inline-flex items-center gap-1 text-[11px] text-primary underline-offset-4 hover:underline"
+            >
+              {shortenMiddle(tx.hash, 10, 8)}
+              <ExternalLink className="size-3 shrink-0" />
+            </UniversalLink>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+};
+
+export default EthConfirmedTransactions;
