@@ -20,7 +20,7 @@ interface AdminRecentQueriesProps {
 }
 
 const AdminRecentQueries = ({ records }: AdminRecentQueriesProps) => (
-  <Card className="rounded-md border-card-border bg-card shadow-sm">
+  <Card className="rounded-lg border-border bg-card shadow-sm">
     <CardHeader className="flex flex-row items-center justify-between space-y-0 p-5 pb-0">
       <div className="space-y-1">
         <h2 className="font-display text-base font-semibold">

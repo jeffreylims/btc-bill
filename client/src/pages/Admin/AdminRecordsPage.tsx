@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { AlertTriangle, Download } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -42,7 +41,7 @@ const AdminRecordsPage = () => {
         toast.success(
           result.truncated
             ? '已导出最近 5000 条记录，超出部分未包含'
-            : 'CSV 已导出',
+            : '查询记录 CSV 已导出',
         );
       },
       onError: (error: unknown) => {
@@ -57,24 +56,24 @@ const AdminRecordsPage = () => {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <p className="text-[11px] uppercase tracking-[0.22em] text-primary">
-            Admin / Records
+          <p className="text-[11px] font-medium tracking-[0.14em] text-primary">
+            后台记录
           </p>
           <h1 className="font-display text-[32px] font-bold leading-tight tracking-tight">
             查询记录
           </h1>
           <p className="max-w-2xl text-[13px] leading-6 text-muted-foreground">
-            按查询时间和地址筛选，导出当前筛选范围的账单汇总
-            CSV。
+            按查询时间、地址和查询结果筛选，导出当前筛选范围的查询记录 CSV。
           </p>
         </div>
         <Button
           variant="outline"
+          className="h-10 rounded-md"
           onClick={handleExport}
           disabled={exportMutation.isPending}
         >
           <Download className="size-3.5" />
-          {exportMutation.isPending ? '导出中…' : '导出 CSV'}
+          {exportMutation.isPending ? '导出中…' : '导出记录 CSV'}
         </Button>
       </header>
 
@@ -85,20 +84,20 @@ const AdminRecordsPage = () => {
       />
 
       {recordsQuery.isError ? (
-        <div className="rounded-md border border-destructive/25 bg-card p-8 text-center">
+        <div className="rounded-lg border border-destructive/25 bg-card p-8 text-center shadow-sm">
           <AlertTriangle className="mx-auto size-5 text-status-expense" />
           <h2 className="mt-3 font-display text-base font-semibold">
             查询记录没有加载出来
           </h2>
           <p className="mt-1 text-[12px] leading-6 text-muted-foreground">
-            如果登录已过期，请重新登录后再试。
+            可能是网络或服务异常，重试一次。
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <Button onClick={() => void recordsQuery.refetch()}>
+            <Button
+              className="h-10 rounded-md"
+              onClick={() => void recordsQuery.refetch()}
+            >
               重试
-            </Button>
-            <Button variant="outline" asChild>
-              <Link to="/admin/login">重新登录</Link>
             </Button>
           </div>
         </div>

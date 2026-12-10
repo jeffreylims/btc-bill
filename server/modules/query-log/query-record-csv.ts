@@ -21,9 +21,13 @@ function toRow(record: AdminQueryRecord): string[] {
     formatShanghaiDateTime(record.queriedAt),
     record.address,
     record.success ? '成功' : '失败',
-    (record.fundedSat / 100_000_000).toFixed(8),
-    (record.spentSat / 100_000_000).toFixed(8),
-    String(record.txCount),
+    record.success
+      ? (record.fundedSat / 100_000_000).toFixed(8)
+      : '—',
+    record.success
+      ? (record.spentSat / 100_000_000).toFixed(8)
+      : '—',
+    record.success ? String(record.txCount) : '—',
   ];
 }
 

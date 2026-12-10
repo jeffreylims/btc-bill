@@ -21,7 +21,7 @@ const AdminTopAddresses = ({
   );
 
   return (
-    <Card className="rounded-md border-card-border bg-card shadow-sm">
+    <Card className="rounded-lg border-border bg-card shadow-sm">
       <CardHeader className="space-y-1 p-5 pb-0">
         <h2 className="font-display text-base font-semibold">
           热门地址 Top 8

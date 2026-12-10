@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
 import type { EChartsOption } from 'echarts';
+import type { TopLevelFormatterParams } from 'echarts/types/dist/shared';
 import { Activity } from 'lucide-react';
 
 import {
@@ -15,69 +16,141 @@ interface AdminTrendChartProps {
   rangeDays: number;
 }
 
+const CHART_COLORS = {
+  primary: '#c0540c',
+  foreground: '#251d18',
+  muted: '#766c60',
+  border: '#e3dcd3',
+  card: '#ffffff',
+} as const;
+
+const CHART_FONT =
+  'Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif';
+
 const AdminTrendChart = ({
   trend,
   rangeDays,
 }: AdminTrendChartProps) => {
-  const option = useMemo<EChartsOption>(() => {
-    const colors = readChartColors();
-    return {
-      color: [colors.primary],
-      tooltip: { trigger: 'axis' },
-      legend: {
-        bottom: 0,
-        data: ['查询次数'],
-        textStyle: { color: colors.muted, fontSize: 11 },
-        itemWidth: 12,
-        itemHeight: 8,
+  const option = useMemo<EChartsOption>(() => ({
+    color: [CHART_COLORS.primary],
+    textStyle: {
+      fontFamily: CHART_FONT,
+      color: CHART_COLORS.foreground,
+    },
+    tooltip: {
+      trigger: 'axis',
+      confine: true,
+      backgroundColor: CHART_COLORS.card,
+      borderColor: CHART_COLORS.border,
+      borderWidth: 1,
+      padding: [8, 10],
+      textStyle: {
+        color: CHART_COLORS.foreground,
+        fontSize: 11,
+        fontFamily: CHART_FONT,
       },
-      grid: {
-        left: 8,
-        right: 16,
-        top: 18,
-        bottom: 36,
-        containLabel: true,
-      },
-      xAxis: {
-        type: 'category',
-        boundaryGap: false,
-        data: trend.map((point) => point.date),
-        axisLine: { lineStyle: { color: colors.border } },
-        axisTick: { show: false },
-        axisLabel: {
-          color: colors.muted,
-          fontSize: 10,
-          hideOverlap: true,
+      axisPointer: {
+        type: 'line',
+        lineStyle: {
+          color: CHART_COLORS.border,
+          type: 'dashed',
         },
       },
-      yAxis: {
-        type: 'value',
-        minInterval: 1,
-        axisLine: { show: false },
-        axisTick: { show: false },
-        axisLabel: { color: colors.muted, fontSize: 10 },
-        splitLine: { lineStyle: { color: colors.border } },
+      extraCssText:
+        'border-radius:6px;box-shadow:0 8px 24px rgba(37,29,24,0.10);',
+      formatter: (params: TopLevelFormatterParams) => {
+        const list = Array.isArray(params) ? params : [params];
+        const point = list[0];
+        if (!point) {
+          return '';
+        }
+        return [
+          `<div style="font-size:11px;color:${CHART_COLORS.muted}">${point.name}</div>`,
+          `<div style="margin-top:3px;font-size:12px;font-weight:600;color:${CHART_COLORS.foreground}">查询 ${String(point.value ?? 0)} 次</div>`,
+        ].join('');
       },
-      series: [
-        {
-          name: '查询次数',
-          type: 'line',
-          smooth: true,
-          symbol: 'circle',
-          symbolSize: 5,
-          data: trend.map((point) => point.queryCount),
-          lineStyle: { width: 2 },
-          itemStyle: { borderWidth: 2 },
-          areaStyle: { opacity: 0.08 },
+    },
+    legend: {
+      bottom: 0,
+      icon: 'circle',
+      itemWidth: 8,
+      itemHeight: 8,
+      itemGap: 12,
+      data: ['查询次数'],
+      textStyle: {
+        color: CHART_COLORS.muted,
+        fontSize: 11,
+        fontFamily: CHART_FONT,
+      },
+    },
+    grid: {
+      left: 8,
+      right: 18,
+      top: 16,
+      bottom: 56,
+      containLabel: true,
+    },
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      data: trend.map((point) => point.date),
+      axisLine: { lineStyle: { color: CHART_COLORS.border } },
+      axisTick: { show: false },
+      axisLabel: {
+        color: CHART_COLORS.muted,
+        fontSize: 10,
+        fontFamily: CHART_FONT,
+        hideOverlap: true,
+        margin: 10,
+      },
+    },
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: CHART_COLORS.muted,
+        fontSize: 10,
+        fontFamily: CHART_FONT,
+      },
+      splitLine: {
+        lineStyle: { color: CHART_COLORS.border },
+      },
+    },
+    series: [
+      {
+        name: '查询次数',
+        type: 'line',
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 6,
+        showSymbol: true,
+        data: trend.map((point) => point.queryCount),
+        lineStyle: {
+          width: 2,
+          color: CHART_COLORS.primary,
         },
-      ],
-    };
-  }, [trend]);
+        itemStyle: {
+          color: CHART_COLORS.primary,
+          borderColor: CHART_COLORS.card,
+          borderWidth: 2,
+        },
+        areaStyle: {
+          color: CHART_COLORS.primary,
+          opacity: 0.08,
+        },
+        emphasis: {
+          focus: 'series',
+        },
+      },
+    ],
+  }), [trend]);
 
   const hasData = trend.some((point) => point.queryCount > 0);
 
   return (
-    <Card className="rounded-md border-card-border bg-card shadow-sm">
+    <Card className="rounded-lg border-border bg-card shadow-sm">
       <CardHeader className="space-y-1 p-5 pb-0">
         <h2 className="font-display text-base font-semibold">
           近 {rangeDays} 天查询趋势
@@ -111,21 +184,5 @@ const AdminTrendChart = ({
     </Card>
   );
 };
-
-function readChartColors(): {
-  primary: string;
-  muted: string;
-  border: string;
-} {
-  const styles = getComputedStyle(document.documentElement);
-  return {
-    primary:
-      styles.getPropertyValue('--chart-1').trim() || '#b45309',
-    muted:
-      styles.getPropertyValue('--muted-foreground').trim() ||
-      '#6b5e52',
-    border: styles.getPropertyValue('--border').trim() || '#e7ded0',
-  };
-}
 
 export default AdminTrendChart;

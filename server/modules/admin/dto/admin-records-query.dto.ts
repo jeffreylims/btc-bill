@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsInt,
   IsOptional,
   IsString,
@@ -52,4 +53,17 @@ export class AdminRecordsQueryDto {
   )
   @Matches(DATE_PATTERN, { message: '结束日期格式应为 YYYY-MM-DD' })
   to?: string;
+
+  @IsOptional()
+  @Transform(({ obj, key }) =>
+    obj[key] === ''
+      ? undefined
+      : obj[key] === 'true'
+        ? true
+        : obj[key] === 'false'
+          ? false
+          : obj[key],
+  )
+  @IsBoolean()
+  success?: boolean;
 }

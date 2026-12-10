@@ -40,6 +40,7 @@ export class AdminRecordsController {
         address: query.address,
         from: query.from,
         to: query.to,
+        success: query.success,
       },
       EXPORT_LIMIT,
     );
@@ -63,6 +64,7 @@ export class AdminRecordsController {
         address: query.address,
         from: query.from,
         to: query.to,
+        success: query.success,
       },
       query.page ?? 1,
       query.pageSize ?? 20,

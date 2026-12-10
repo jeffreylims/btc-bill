@@ -198,6 +198,9 @@ export class QueryLogService {
     if (range.toExclusive) {
       conditions.push(lt(btcQueryRecord.queriedAt, range.toExclusive));
     }
+    if (filter.success !== undefined) {
+      conditions.push(eq(btcQueryRecord.success, filter.success));
+    }
     return conditions.length > 0 ? and(...conditions) : undefined;
   }
 

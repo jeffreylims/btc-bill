@@ -13,6 +13,13 @@ import {
   FormMessage,
 } from '@client/src/components/ui/form';
 import { Input } from '@client/src/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@client/src/components/ui/select';
 import type { AdminQueryRecordFilter } from '@shared/api.interface';
 
 import AdminDatePicker from './AdminDatePicker';
@@ -24,6 +31,7 @@ const filterSchema = z
       .max(120, '地址最多 120 个字符'),
     from: z.string(),
     to: z.string(),
+    success: z.enum(['all', 'success', 'fail']),
   })
   .refine(
     (values) =>
@@ -53,6 +61,7 @@ const AdminRecordFilters = ({
       address: '',
       from: '',
       to: '',
+      success: 'all',
     },
   });
 
@@ -62,21 +71,28 @@ const AdminRecordFilters = ({
       address: address || undefined,
       from: values.from || undefined,
       to: values.to || undefined,
+      success:
+        values.success === 'all' ? undefined : values.success === 'success',
     });
   };
 
   const handleReset = () => {
-    form.reset({ address: '', from: '', to: '' });
+    form.reset({
+      address: '',
+      from: '',
+      to: '',
+      success: 'all',
+    });
     onReset();
   };
 
   return (
-    <div className="rounded-md border border-card-border bg-card p-5 shadow-sm md:p-6">
+    <div className="rounded-lg border border-border bg-card p-5 shadow-sm md:p-6">
       <Form {...form}>
         <form
           noValidate
           onSubmit={form.handleSubmit(onSubmit)}
-          className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_180px_180px_auto] xl:items-end"
+          className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.35fr)_160px_160px_150px_auto] xl:items-end"
         >
           <FormField
             control={form.control}
@@ -89,7 +105,7 @@ const AdminRecordFilters = ({
                 <FormControl>
                   <Input
                     placeholder="输入地址片段，支持模糊匹配"
-                    className="tnum text-[13px]"
+                    className="tnum h-10 rounded-md text-[13px]"
                     {...field}
                   />
                 </FormControl>
@@ -138,14 +154,52 @@ const AdminRecordFilters = ({
             )}
           />
 
+          <FormField
+            control={form.control}
+            name="success"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-[12px] text-muted-foreground">
+                  查询结果
+                </FormLabel>
+                <Select
+                  value={field.value}
+                  onValueChange={field.onChange}
+                >
+                  <FormControl>
+                    <SelectTrigger
+                      ref={field.ref}
+                      onBlur={field.onBlur}
+                      aria-label="按查询结果筛选"
+                      className="h-10 rounded-md bg-card text-[13px]"
+                    >
+                      <SelectValue placeholder="全部结果" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="all">全部结果</SelectItem>
+                    <SelectItem value="success">仅成功</SelectItem>
+                    <SelectItem value="fail">仅失败</SelectItem>
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
           <div className="flex gap-2 md:col-span-2 xl:col-span-1">
-            <Button type="submit" disabled={isBusy}>
+            <Button
+              type="submit"
+              className="h-10 rounded-md"
+              disabled={isBusy}
+            >
               <Search className="size-3.5" />
               查询
             </Button>
             <Button
               type="button"
               variant="outline"
+              className="h-10 rounded-md"
               onClick={handleReset}
               disabled={isBusy}
             >

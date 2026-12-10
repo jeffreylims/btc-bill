@@ -7,7 +7,7 @@
 - 只客观呈现链上已发生的事实，不做风险定性，不荐币。
 - 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC。
 - 地址账单本身不持久化：地址在路由里（`/bill/:address`），每次进入实时拉取，服务端带 60s 内存缓存。
-- 另有一套管理员后台：每次地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址筛选记录、导出汇总 CSV。前台无需登录，后台需账号口令。
+- 另有一套管理员后台：每次地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV。前台无需登录，后台需账号口令。
 
 ## 技术架构
 
@@ -29,8 +29,9 @@ server/modules/query-log/               查询记录写入、筛选分页、统�
 server/modules/admin/                   管理员登录、会话守卫、统计/记录/导出接口
 shared/api.interface.ts                 前后端共享类型与固定取值
 client/src/pages/Admin/                 后台登录、统计概览、查询记录
+client/src/pages/NotFound/NotFound.tsx  应用自有 404 页
 client/src/components/admin/            后台布局、会话守卫、图表、筛选与记录表格
-client/src/api/admin/                   后台请求出口
+client/src/api/admin/                   后台请求出口（401/403 触发会话过期事件）
 client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录与导出 hooks
 ```
 
@@ -56,9 +57,9 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 - `POST /api/admin/auth/login`：账号口令登录，设置 HttpOnly 会话 Cookie；`GET /api/admin/auth/session` 回读登录态；`POST /api/admin/auth/logout` 退出。
 - `GET /api/admin/stats` → `AdminStats`：总查询次数、不重复地址数、热门地址 Top 8、最近 8 条记录、近 30 天查询趋势。
-- `GET /api/admin/records` → `AdminQueryRecordPage`：`page` / `pageSize`（≤100）/ `address`（模糊）/ `from` / `to`（北京时间自然日）。
-- `GET /api/admin/records/export`：按同一筛选条件导出 CSV，最多 5000 行，响应头 `X-Export-Truncated` 标明是否截断。
-- 四个后台接口统一走 `AdminSessionGuard`，无有效会话返回 401；无效登录同样返回 401。
+- `GET /api/admin/records` → `AdminQueryRecordPage`：`page` / `pageSize`（≤100）/ `address`（模糊）/ `from` / `to`（北京时间自然日）/ `success`（`true` 成功、`false` 失败，省略为全部）。
+- `GET /api/admin/records/export`：按同一筛选条件导出查询记录 CSV，最多 5000 行，响应头 `X-Export-Truncated` 标明是否截断。
+- 四个后台接口统一走 `AdminSessionGuard`，无有效会话返回 401；无效登录同样返回 401。后台请求遇到 401/403 时前端派发会话过期事件，自动回到登录页。
 
 ### 业务规则
 
@@ -86,7 +87,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 视觉主角：月度汇总与账单文档。
 - 信息密度：高，表格密而有序，金额一律等宽数字。
 - 页面结构：C 端无全局导航，轻量顶栏；后台使用独立顶栏与两项导航（统计概览 / 查询记录）。后台入口不在 C 端页面露出。
-- 后台页面与 C 端共享同一套色彩、字体、圆角；不做暗色后台。后台统计卡、筛选卡、表格卡统一 `rounded-md`、`p-5`（md `p-6`），记录表格横向滚动承载长地址。
+- 后台页面与 C 端共享同一套色彩、字体、圆角；不做暗色后台。后台统计卡、筛选卡、表格卡统一 `rounded-lg`、`p-5`（md `p-6`），记录表格横向滚动承载长地址。
+- 404 页不直接用平台默认组件，复用前台品牌头部、纸张纹理与票据卡片，提供返回首页入口。
 - 工作面板：无。
 - 用户风格原话：无。
 - 应用身份：不展示；单页工具只保留任务标题，界面任何位置不出现平台名称或署名。
@@ -132,7 +134,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 后台数据与鉴权
 
-- 查询记录写入 `btc_query_record`，字段为地址、是否成功、累计收到/发出（聪）、交易笔数、查询时间；写入失败只记日志，不影响前台账单响应。
+- 查询记录写入 `btc_query_record`，字段为地址、是否成功、累计收到/发出（聪）、交易笔数、查询时间；写入失败只记日志，不影响前台账单响应。失败记录在表格与导出 CSV 中的累计收付、交易笔数显示为「—」，不写成 0。
 - 管理员账号存 `btc_admin_account`（scrypt 哈希），会话存 `btc_admin_session`（只存 token SHA-256 哈希，12 小时过期）。账号口令不在代码与文档中保存，初始账号由 DDL 初始化。
 - 后台不做注册、找回口令、多角色权限；管理员入口只有 `/admin/login`，登录后进入 `/admin` 与 `/admin/records`。
 - 应用是公开访问，后台登录不依赖平台登录；`anon` 角色保留账号、会话与查询记录的读取策略，仅供服务端后台接口使用，HTTP 层仍由 `AdminSessionGuard` 拦截。不要改成只允许 `authenticated`，否则匿名管理员无法用口令登录。

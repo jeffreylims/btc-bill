@@ -39,7 +39,7 @@ const AdminDatePicker = forwardRef<
           type="button"
           variant="outline"
           className={cn(
-            'w-full justify-start px-3 text-left font-normal',
+            'h-10 w-full justify-start rounded-md px-3 text-left font-normal',
             !value && 'text-muted-foreground',
           )}
         >

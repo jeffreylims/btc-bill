@@ -28,6 +28,45 @@ export interface AdminExportResult {
   truncated: boolean;
 }
 
+export const ADMIN_SESSION_EXPIRED_EVENT =
+  'admin:session-expired';
+
+function isProtectedAdminRequest(url?: string): boolean {
+  return (
+    typeof url === 'string' &&
+    (/\/api\/admin\/stats/.test(url) ||
+      /\/api\/admin\/records/.test(url))
+  );
+}
+
+function notifyAdminSessionExpired(): void {
+  window.dispatchEvent(new Event(ADMIN_SESSION_EXPIRED_EVENT));
+}
+
+axiosForBackend.interceptors.response.use(
+  (response) => {
+    if (
+      (response.status === 401 || response.status === 403) &&
+      isProtectedAdminRequest(response.config.url)
+    ) {
+      notifyAdminSessionExpired();
+    }
+    return response;
+  },
+  (error: unknown) => {
+    if (
+      axios.isAxiosError(error) &&
+      error.response &&
+      (error.response.status === 401 ||
+        error.response.status === 403) &&
+      isProtectedAdminRequest(error.config?.url)
+    ) {
+      notifyAdminSessionExpired();
+    }
+    return Promise.reject(error);
+  },
+);
+
 export async function loginAdmin(
   body: AdminLoginRequest,
 ): Promise<AdminSessionInfo> {
@@ -148,6 +187,9 @@ function toQueryParams(
   }
   if (filter.to) {
     params.to = filter.to;
+  }
+  if (filter.success !== undefined) {
+    params.success = String(filter.success);
   }
   if (filter.page) {
     params.page = filter.page;

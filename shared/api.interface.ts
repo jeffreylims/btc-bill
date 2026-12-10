@@ -184,4 +184,6 @@ export interface AdminQueryRecordFilter {
   from?: string;
   /** YYYY-MM-DD，按 Asia/Shanghai 的结束日，含当天 */
   to?: string;
+  /** 仅看成功或失败记录，不传表示全部 */
+  success?: boolean;
 }
