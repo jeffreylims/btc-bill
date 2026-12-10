@@ -1,9 +1,14 @@
+import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { UniversalLink } from '@lark-apaas/client-toolkit/components/UniversalLink';
 
 import { Badge } from '@client/src/components/ui/badge';
 import type { BtcTxItem } from '@shared/api.interface';
-import { formatBtc, shortenMiddle } from '@client/src/utils/btc';
+import {
+  formatBtc,
+  formatMempoolAge,
+  shortenMiddle,
+} from '@client/src/utils/btc';
 import {
   describeTx,
   feeOwnerText,
@@ -22,6 +27,23 @@ interface PendingTransactionsProps {
 }
 
 const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const hasSeenAt = txs.some(
+    (tx: BtcTxItem) => tx.mempoolSeenAt !== null,
+  );
+
+  useEffect(() => {
+    if (!hasSeenAt) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [hasSeenAt]);
+
   if (txs.length === 0) {
     return null;
   }
@@ -40,7 +62,7 @@ const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
           </Badge>
         </div>
         <span className="text-[11px] leading-5 text-muted-foreground">
-          先别当成已到账或已扣款，没算进账单
+          先别当成已到账或已扣款，没算进账单 · 每 45 秒自动检查
         </span>
       </header>
 
@@ -57,6 +79,9 @@ const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
                 <DirectionBadge direction={tx.direction} />
                 <p className="text-[10px] text-muted-foreground">
                   还没上链，等矿工打包
+                  {tx.mempoolSeenAt !== null
+                    ? ` · 已在待打包池 ${formatMempoolAge(tx.mempoolSeenAt, nowMs)}`
+                    : ''}
                 </p>
               </div>
               <div className="shrink-0 text-right">

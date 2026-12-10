@@ -26,7 +26,7 @@ import {
 } from './tx-summary';
 
 export const BILL_SCOPE_NOTE =
-  '公开接口只返回最近一批记录（约 25–50 笔已确认、最多 50 笔待打包），不是完整历史；只统计 BTC 主链转账，不含铭文、BRC-20、Runes 等代币，不做风险定性。';
+  '公开接口只返回最近一批记录（通常最多 50 笔已确认、50 笔待打包），不是完整历史；只统计 BTC 主链转账，不含铭文、BRC-20、Runes 等代币，不做风险定性。';
 
 export interface ConfirmedTotals {
   count: number;

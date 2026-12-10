@@ -39,14 +39,17 @@ export const BTC_FEE_BEARER_LABELS: Record<BtcFeeBearer, string> = {
   counterparty: '付款方支付',
 };
 
-/** 一笔交易的输入地址（即币的来源） */
-export interface BtcTxInputAddress {
+/** 一笔交易的输入或输出地址 */
+export interface BtcTxAddress {
   address: string;
   type: BtcAddressType;
   valueSat: number;
   /** 是否就是本次查询的地址 */
   isSelf: boolean;
 }
+
+export type BtcTxInputAddress = BtcTxAddress;
+export type BtcTxOutputAddress = BtcTxAddress;
 
 /** 单笔交易对该地址的现金流，全部为聪（sat） */
 export interface BtcTxItem {
@@ -69,9 +72,13 @@ export interface BtcTxItem {
   confirmations: number;
   /** 输入地址及类型，按本地址优先、金额降序 */
   inputAddresses: BtcTxInputAddress[];
+  /** 输出地址及类型，按本地址优先、金额降序 */
+  outputAddresses: BtcTxOutputAddress[];
   /** 区块时间，Unix 秒；待打包为 null */
   blockTime: number | null;
   blockHeight: number | null;
+  /** 上游能提供时，交易首次进入待打包池的 Unix 秒；无法提供为 null */
+  mempoolSeenAt: number | null;
 }
 
 export interface BtcAddressStats {
@@ -105,8 +112,20 @@ export interface BtcAddressBill {
   /** ISO 时间 */
   generatedAt: string;
   source: BtcDataSource;
-  /** 上游接口是否可能只返回最近一批交易 */
+  /** 上游统计总数超过本批返回条数，说明还有更多记录未展示 */
   truncated: boolean;
+}
+
+/** 只包含待打包信息的轻量快照，用于账单页轮询 */
+export interface BtcMempoolSnapshot {
+  address: string;
+  /** 当前待打包池里的交易哈希 */
+  pendingTxids: string[];
+  /** 地址的待打包交易总数 */
+  mempoolTxCount: number;
+  /** ISO 时间 */
+  generatedAt: string;
+  source: BtcDataSource;
 }
 
 export interface AdminLoginRequest {

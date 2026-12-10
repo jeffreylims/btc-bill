@@ -8,8 +8,7 @@ import CopyButton from '@client/src/components/btc/CopyButton';
 import BillActions from '@client/src/components/btc/BillActions';
 import BillConclusion from '@client/src/components/btc/BillConclusion';
 import MonthlySummary from '@client/src/components/btc/MonthlySummary';
-import TransactionTable from '@client/src/components/btc/TransactionTable';
-import TransactionList from '@client/src/components/btc/TransactionList';
+import ConfirmedTransactions from '@client/src/components/btc/ConfirmedTransactions';
 import PendingTransactions from '@client/src/components/btc/PendingTransactions';
 import LimitsNotice from '@client/src/components/btc/LimitsNotice';
 import AddressTypeTag from '@client/src/components/btc/AddressTypeTag';
@@ -218,34 +217,7 @@ const BillView = ({ address, addressType }: BillViewProps) => {
             <>
               <PendingTransactions txs={bill.pendingTxs} />
 
-              <section className="rounded-lg border border-border bg-card">
-                <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-4 py-3 md:px-5">
-                  <div>
-                    <h2 className="text-sm font-semibold">逐笔明细</h2>
-                    <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
-                      已确认交易，按时间倒序 · 共 {bill.confirmedTxs.length}{' '}
-                      笔；金额写实际到账或扣款，手续费单独标
-                    </p>
-                  </div>
-                  <span className="text-[11px] text-muted-foreground">
-                    点带虚线的名词可看解释
-                  </span>
-                </header>
-                {bill.confirmedTxs.length === 0 ? (
-                  <p className="px-5 py-10 text-center text-sm text-muted-foreground">
-                    还没有已确认交易，待打包交易确认后会出现在这里。
-                  </p>
-                ) : (
-                  <>
-                    <div className="hidden lg:block">
-                      <TransactionTable txs={bill.confirmedTxs} />
-                    </div>
-                    <div className="lg:hidden">
-                      <TransactionList txs={bill.confirmedTxs} />
-                    </div>
-                  </>
-                )}
-              </section>
+              <ConfirmedTransactions txs={bill.confirmedTxs} />
 
               <MonthlySummary
                 summaries={bill.monthlySummaries}
@@ -257,6 +229,8 @@ const BillView = ({ address, addressType }: BillViewProps) => {
           <LimitsNotice
             confirmedCount={bill.confirmedTxs.length}
             pendingCount={bill.pendingTxs.length}
+            confirmedTotal={bill.chainStats.txCount}
+            pendingTotal={bill.mempoolStats.txCount}
             truncated={bill.truncated}
           />
         </div>

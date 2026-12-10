@@ -2,7 +2,10 @@ import { isAxiosError } from 'axios';
 import { axiosForBackend } from '@lark-apaas/client-toolkit/utils/getAxiosForBackend';
 import { logger } from '@lark-apaas/client-toolkit/logger';
 
-import type { BtcAddressBill } from '@shared/api.interface';
+import type {
+  BtcAddressBill,
+  BtcMempoolSnapshot,
+} from '@shared/api.interface';
 
 interface BackendErrorBody {
   error?: {
@@ -11,14 +14,31 @@ interface BackendErrorBody {
   };
 }
 
-export async function fetchBtcBill(address: string): Promise<BtcAddressBill> {
+export async function fetchBtcBill(
+  address: string,
+  forceRefresh = false,
+): Promise<BtcAddressBill> {
   try {
     const response = await axiosForBackend.get<BtcAddressBill>(
-      `/api/btc/address/${encodeURIComponent(address)}`,
+      `/api/btc/address/${encodeURIComponent(address)}${forceRefresh ? '?refresh=1' : ''}`,
     );
     return response.data;
   } catch (error: unknown) {
     logger.error('获取 BTC 账单失败', error);
+    throw error;
+  }
+}
+
+export async function fetchBtcMempool(
+  address: string,
+): Promise<BtcMempoolSnapshot> {
+  try {
+    const response = await axiosForBackend.get<BtcMempoolSnapshot>(
+      `/api/btc/address/${encodeURIComponent(address)}/mempool`,
+    );
+    return response.data;
+  } catch (error: unknown) {
+    logger.error('获取 BTC 待打包交易失败', error);
     throw error;
   }
 }

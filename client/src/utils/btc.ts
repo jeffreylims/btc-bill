@@ -87,3 +87,36 @@ export function formatMonthLabel(month: string): string {
   return `${year} 年 ${Number(monthPart)} 月`;
 }
 
+export function formatMonthKey(unixSeconds: number | null): string | null {
+  if (unixSeconds === null) {
+    return null;
+  }
+  return new Date((unixSeconds + 8 * 60 * 60) * 1000)
+    .toISOString()
+    .slice(0, 7);
+}
+
+export function formatMempoolAge(
+  mempoolSeenAt: number,
+  nowMs: number,
+): string {
+  const seconds = Math.max(0, Math.floor(nowMs / 1000 - mempoolSeenAt));
+  if (seconds < 60) {
+    return '不到 1 分钟';
+  }
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    return `${minutes} 分钟`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const restMinutes = minutes % 60;
+  if (hours < 24) {
+    return restMinutes > 0
+      ? `${hours} 小时 ${restMinutes} 分钟`
+      : `${hours} 小时`;
+  }
+  const days = Math.floor(hours / 24);
+  const restHours = hours % 24;
+  return restHours > 0 ? `${days} 天 ${restHours} 小时` : `${days} 天`;
+}
+

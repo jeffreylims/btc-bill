@@ -13,8 +13,9 @@ import type {
   BtcAddressStats,
   BtcAddressType,
   BtcDirection,
+  BtcMempoolSnapshot,
   BtcMonthlySummary,
-  BtcTxInputAddress,
+  BtcTxAddress,
   BtcTxItem,
 } from '@shared/api.interface';
 import { checkBtcAddress } from '@shared/btc-address';
@@ -29,8 +30,6 @@ import {
 
 const CACHE_TTL_MS = 60_000;
 const CACHE_LIMIT = 50;
-const CONFIRMED_BATCH_LIMIT = 25;
-const PENDING_BATCH_LIMIT = 50;
 const SHANGHAI_OFFSET_SECONDS = 8 * 60 * 60;
 
 interface CachedBill {
@@ -43,6 +42,7 @@ interface ChainSnapshot {
   address: EsploraAddressInfo;
   txs: EsploraTx[];
   tipHeight: number;
+  mempoolTimes: Record<string, number>;
 }
 
 @Injectable()
@@ -52,22 +52,84 @@ export class BtcService {
 
   constructor(private readonly httpService: HttpService) {}
 
-  async getAddressBill(rawAddress: string): Promise<BtcAddressBill> {
+  async getAddressBill(
+    rawAddress: string,
+    bypassCache = false,
+  ): Promise<BtcAddressBill> {
     const check = checkBtcAddress(rawAddress);
     if (check.ok === false) {
       throw new BadRequestException(check.message);
     }
 
     const { normalized, type } = check.parsed;
-    const cached = this.cache.get(normalized);
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.bill;
+    if (!bypassCache) {
+      const cached = this.cache.get(normalized);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.bill;
+      }
     }
 
     const snapshot = await this.fetchSnapshot(normalized);
     const bill = this.buildBill(normalized, type, snapshot);
     this.remember(normalized, bill);
     return bill;
+  }
+
+  async getMempoolSnapshot(rawAddress: string): Promise<BtcMempoolSnapshot> {
+    const check = checkBtcAddress(rawAddress);
+    if (check.ok === false) {
+      throw new BadRequestException(check.message);
+    }
+
+    const { normalized } = check.parsed;
+    let lastError: unknown = null;
+
+    for (const source of ESPLORA_SOURCES) {
+      try {
+        const [addressResponse, txResponse] = await Promise.all([
+          firstValueFrom(
+            this.httpService.get<EsploraAddressInfo>(
+              `${source.baseUrl}/address/${normalized}`,
+            ),
+          ),
+          firstValueFrom(
+            this.httpService.get<EsploraTx[]>(
+              `${source.baseUrl}/address/${normalized}/txs/mempool`,
+            ),
+          ),
+        ]);
+
+        const txs = Array.isArray(txResponse.data) ? txResponse.data : [];
+        const pendingTxids = txs
+          .filter((tx: EsploraTx) => tx.status?.confirmed !== true)
+          .map((tx: EsploraTx) => tx.txid);
+
+        return {
+          address: normalized,
+          pendingTxids,
+          mempoolTxCount:
+            addressResponse.data.mempool_stats?.tx_count ??
+            pendingTxids.length,
+          generatedAt: new Date().toISOString(),
+          source: source.name,
+        };
+      } catch (error: unknown) {
+        if (isAxiosError(error) && error.response?.status === 400) {
+          throw new BadRequestException(
+            '链上浏览器无法识别这个地址，请检查后重试',
+          );
+        }
+        lastError = error;
+        this.logger.warn(
+          `${source.name} 拉取 ${normalized} 待打包交易失败：${this.describeError(error)}`,
+        );
+      }
+    }
+
+    this.logger.error(
+      `所有公开节点均不可用，最后错误：${this.describeError(lastError)}`,
+    );
+    throw new ServiceUnavailableException('链上数据服务暂时不可用，请稍后重试');
   }
 
   private async fetchSnapshot(address: string): Promise<ChainSnapshot> {
@@ -95,11 +157,19 @@ export class BtcService {
         ]);
 
         const txs = Array.isArray(txResponse.data) ? txResponse.data : [];
+        const pendingTxids = txs
+          .filter((tx: EsploraTx) => tx.status?.confirmed !== true)
+          .map((tx: EsploraTx) => tx.txid);
+        const mempoolTimes = await this.fetchMempoolTimes(
+          source,
+          pendingTxids,
+        );
         return {
           source: source.name,
           address: addressResponse.data,
           txs,
           tipHeight: this.resolveTipHeight(tipResponse?.data, txs),
+          mempoolTimes,
         };
       } catch (error: unknown) {
         if (isAxiosError(error) && error.response?.status === 400) {
@@ -131,7 +201,12 @@ export class BtcService {
     const pendingTxs: BtcTxItem[] = [];
 
     for (const tx of snapshot.txs) {
-      const item = this.normalizeTx(tx, address, snapshot.tipHeight);
+      const item = this.normalizeTx(
+        tx,
+        address,
+        snapshot.tipHeight,
+        snapshot.mempoolTimes[tx.txid] ?? null,
+      );
       if (item === null) {
         continue;
       }
@@ -145,6 +220,18 @@ export class BtcService {
     confirmedTxs.sort(
       (a: BtcTxItem, b: BtcTxItem) => (b.blockTime ?? 0) - (a.blockTime ?? 0),
     );
+    pendingTxs.sort((a: BtcTxItem, b: BtcTxItem) => {
+      if (a.mempoolSeenAt !== null && b.mempoolSeenAt !== null) {
+        return b.mempoolSeenAt - a.mempoolSeenAt;
+      }
+      if (a.mempoolSeenAt !== null) {
+        return -1;
+      }
+      if (b.mempoolSeenAt !== null) {
+        return 1;
+      }
+      return 0;
+    });
 
     return {
       address,
@@ -159,8 +246,8 @@ export class BtcService {
       generatedAt: new Date().toISOString(),
       source: snapshot.source,
       truncated:
-        confirmedTxs.length >= CONFIRMED_BATCH_LIMIT ||
-        pendingTxs.length >= PENDING_BATCH_LIMIT,
+        chainStats.txCount > confirmedTxs.length ||
+        mempoolStats.txCount > pendingTxs.length,
     };
   }
 
@@ -168,6 +255,7 @@ export class BtcService {
     tx: EsploraTx,
     address: string,
     tipHeight: number,
+    mempoolSeenAt: number | null,
   ): BtcTxItem | null {
     const inflowSat = (tx.vout ?? []).reduce(
       (total: number, output) =>
@@ -215,8 +303,10 @@ export class BtcService {
           ? Math.max(1, tipHeight - blockHeight + 1)
           : 0,
       inputAddresses: this.collectInputAddresses(tx, address),
+      outputAddresses: this.collectOutputAddresses(tx, address),
       blockTime: confirmed ? (tx.status.block_time ?? null) : null,
       blockHeight,
+      mempoolSeenAt: confirmed ? null : mempoolSeenAt,
     };
   }
 
@@ -235,8 +325,8 @@ export class BtcService {
   private collectInputAddresses(
     tx: EsploraTx,
     address: string,
-  ): BtcTxInputAddress[] {
-    const grouped = new Map<string, BtcTxInputAddress>();
+  ): BtcTxAddress[] {
+    const grouped = new Map<string, BtcTxAddress>();
 
     for (const input of tx.vin ?? []) {
       const raw = input.prevout?.scriptpubkey_address;
@@ -263,13 +353,92 @@ export class BtcService {
     }
 
     return Array.from(grouped.values()).sort(
-      (a: BtcTxInputAddress, b: BtcTxInputAddress) => {
+      (a: BtcTxAddress, b: BtcTxAddress) => {
         if (a.isSelf !== b.isSelf) {
           return a.isSelf ? -1 : 1;
         }
         return b.valueSat - a.valueSat;
       },
     );
+  }
+
+  private collectOutputAddresses(
+    tx: EsploraTx,
+    address: string,
+  ): BtcTxAddress[] {
+    const grouped = new Map<string, BtcTxAddress>();
+
+    for (const output of tx.vout ?? []) {
+      const raw = output.scriptpubkey_address;
+      if (!raw) {
+        continue;
+      }
+      const check = checkBtcAddress(raw);
+      if (check.ok === false) {
+        continue;
+      }
+      const key = check.parsed.normalized;
+      const valueSat = output.value ?? 0;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.valueSat += valueSat;
+      } else {
+        grouped.set(key, {
+          address: key,
+          type: check.parsed.type,
+          valueSat,
+          isSelf: this.matchesAddress(key, address),
+        });
+      }
+    }
+
+    return Array.from(grouped.values()).sort(
+      (a: BtcTxAddress, b: BtcTxAddress) => {
+        if (a.isSelf !== b.isSelf) {
+          return a.isSelf ? -1 : 1;
+        }
+        return b.valueSat - a.valueSat;
+      },
+    );
+  }
+
+  private async fetchMempoolTimes(
+    source: EsploraSource,
+    txids: string[],
+  ): Promise<Record<string, number>> {
+    if (source.name !== 'mempool.space' || txids.length === 0) {
+      return {};
+    }
+
+    try {
+      const params = new URLSearchParams();
+      for (const txid of txids) {
+        params.append('txId[]', txid);
+      }
+      const response = await firstValueFrom(
+        this.httpService.get<number[]>(
+          `${source.baseUrl}/v1/transaction-times?${params.toString()}`,
+          { timeout: 5_000 },
+        ),
+      );
+      const times = Array.isArray(response.data) ? response.data : [];
+      if (times.length !== txids.length) {
+        return {};
+      }
+      const result: Record<string, number> = {};
+      txids.forEach((txid: string, index: number) => {
+        const value = times[index];
+        if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+          result[txid] = value;
+        }
+      });
+      return result;
+    } catch (error: unknown) {
+      this.logger.debug(
+        `${source.name} 拉取待打包时间失败：${this.describeError(error)}`,
+      );
+      return {};
+    }
   }
 
   private resolveTipHeight(rawTip: unknown, txs: EsploraTx[]): number {

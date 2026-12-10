@@ -2,7 +2,7 @@
 
 ## 应用概览
 
-输入 BTC 主网地址，服务端通过公开 Esplora 接口拉取链上记录，前端把流水翻译成小白能看懂的账单：月度汇总（笔数 / 收入 / 支出 / 净额）、逐笔明细（方向 / 金额 / 手续费 / 确认状态 / 交易哈希）、待打包交易单列，并生成可复制、可导出 CSV 的账单文档。
+输入 BTC 主网地址，服务端通过公开 Esplora 接口拉取链上记录，前端把流水翻译成小白能看懂的账单：月度汇总（笔数 / 收入 / 支出 / 净额）、逐笔明细（方向 / 金额 / 手续费 / 确认状态 / 交易哈希，可按方向与月份筛选、排序并展开看输入输出地址）、待打包交易单列，并生成可复制、可导出 CSV 的账单文档。
 
 - 只客观呈现链上已发生的事实，不做风险定性，不荐币。
 - 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC。
@@ -15,7 +15,10 @@
 client/src/pages/Home/HomePage.tsx      地址输入与说明
 client/src/pages/Bill/BillPage.tsx      账单页（结论 → 待打包 → 逐笔明细 → 每月收付 → 限制）
 client/src/components/btc/*             结论卡、逐笔列表/表格、待打包、账单文档、名词注解、地址类型等展示组件
-client/src/hooks/useBtcBill.ts          react-query 拉取账单
+client/src/components/btc/ConfirmedTransactions.tsx 已确认明细容器（方向/月份筛选、排序、桌面/移动端切换）
+client/src/components/btc/TransactionFilters.tsx     明细筛选与排序控件
+client/src/components/btc/TransactionDetail.tsx      单笔详情（输入输出地址、手续费、确认数、地址类型）
+client/src/hooks/useBtcBill.ts          react-query 拉取账单，并轮询待打包轻量快照
 client/src/api/btc/index.ts             前端请求出口
 client/src/utils/btc.ts                 聪→BTC、日期格式化
 client/src/utils/glossary.ts            名词注解词条（聪 / BTC / 手续费 / 确认数 / mempool 等）
@@ -32,19 +35,21 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 ```
 
 - 数据源：`https://mempool.space/api` 优先，失败自动切换 `https://blockstream.info/api`，每个请求 10s 超时；链顶高度取 `/blocks/tip/height`，失败时用本批交易最高块高兜底。
-- 账单本身不持久化；每次地址查询在应用 PG 的 `btc_query_record` 落一条匿名记录（地址、成功与否、累计收付、笔数、时间）；不使用插件。
+- 账单本身不持久化；每次地址查询在应用 PG 的 `btc_query_record` 落一条匿名记录（地址、成功与否、累计收付、笔数、时间）；`refresh=1` 的后台刷新不重复记一条；不使用插件。
 - 前端请求统一 `axiosForBackend`；错误文案读 `error.response?.data?.error?.message`（见 `client/src/api/btc/index.ts` 的 `getBtcErrorMessage`）。
 
 ### 接口契约
 
-`GET /api/btc/address/:address` → `BtcAddressBill`（定义在 `shared/api.interface.ts`）
+`GET /api/btc/address/:address` → `BtcAddressBill`（定义在 `shared/api.interface.ts`）；带 `?refresh=1` 时绕过服务端 60s 缓存，供待打包状态变化后的强制刷新使用。
+
+`GET /api/btc/address/:address/mempool` → `BtcMempoolSnapshot`：只返回当前待打包交易哈希与数量，供账单页轮询，不写查询记录。
 
 - 400：地址格式不合法 / 上游无法识别
 - 503：两个公开节点都不可用
 - 返回字段：`addressType`、`chainStats`（含 `utxoCount`）、`mempoolStats`、`balanceSat`、`confirmedTxs`、`pendingTxs`、`monthlySummaries`、`tipHeight`、`generatedAt`、`source`、`truncated`
-- 单笔交易字段：`direction`、`inflowSat`、`outflowSat`、`changeSat`、`netSat`、`feeSat`、`feeBearer`、`confirmed`、`confirmations`、`inputAddresses`（地址 + 类型 + 是否本地址）、`blockTime`、`blockHeight`
+- 单笔交易字段：`direction`、`inflowSat`、`outflowSat`、`changeSat`、`netSat`、`feeSat`、`feeBearer`、`confirmed`、`confirmations`、`inputAddresses` / `outputAddresses`（地址 + 类型 + 是否本地址）、`blockTime`、`blockHeight`、`mempoolSeenAt`
 - 方向：`in` 收入 / `out` 支出 / `self` 自转（找零单独标注）
-- `truncated` 按公开接口单次上限判断：已确认达到 25 笔或待打包达到 50 笔即为 true
+- `truncated` 按上游统计总数是否超过本批返回条数判断：`chainStats.txCount > confirmedTxs.length` 或 `mempoolStats.txCount > pendingTxs.length` 才为 true；刚好等于返回上限但总数一致时不误报
 - `monthlySummaries` 只统计已确认交易，按 `Asia/Shanghai` 归月
 
 ### 后台接口
@@ -61,7 +66,9 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 收入 = 该地址出现在 `vout.scriptpubkey_address` 的金额之和；支出 = 出现在 `vin.prevout.scriptpubkey_address` 的金额之和（含手续费）。
 - 同一笔交易里既有输入又有输出 → `self` 自转，返回转入部分作为找零金额。
 - `feeSat` 取交易的 `fee`；`feeBearer` 标出手续费由谁承担：纯收入为 `counterparty`（付款方），转出 / 自转为 `self`（本地址）。
-- `confirmations = tipHeight − block_height + 1`，待打包为 0；`inputAddresses` 按 `vin.prevout` 地址聚合，标出 Legacy / P2SH / Native SegWit / Taproot 以及是否本地址。
+- `confirmations = tipHeight − block_height + 1`，待打包为 0；`inputAddresses` 按 `vin.prevout` 聚合，`outputAddresses` 按 `vout.scriptpubkey_address` 聚合，均标出 Legacy / P2SH / Native SegWit / Taproot 以及是否本地址。
+- 待打包交易优先按 `mempoolSeenAt` 从新到旧排序；该时间只在 mempool.space 的 `/v1/transaction-times` 可用时写入，无法取得时保持上游顺序并在界面不显示时长。
+- 账单页每 45 秒轮询一次轻量待打包快照，切回前台时也会检查；只有待打包哈希集合变化才强制重拉账单，避免反复重拉已确认历史。
 - 每笔交易生成一句白话（方向、金额、手续费、确认状态），账单文本与 CSV 同步输出该句、确认数、手续费承担方和输入地址类型。
 - 名词注解覆盖：聪、BTC、手续费、确认数、mempool（待打包池）、找零、UTXO、SegWit、Taproot（另含 Legacy / P2SH），点击弹出解释。
 - `status.confirmed === false` 只进 `pendingTxs`，标「待打包」，不计入月度汇总与合计。
@@ -120,7 +127,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 悬停：卡片 / 按钮至少变化两样（底色、边框、轻微上浮），表格行只加深底色；选中态比悬停更明确。
 - 名词注解：虚线下划线 + `cursor-help`，点击用 Popover 说明，不跳出当前页；只放在账单页字段旁，不堆独立术语页。
 - 所有异步区块 loading 用同构 Skeleton，禁止「加载中…」纯文本；错误态给可重试入口。
-- 公开接口限制（仅最近约 25–50 笔已确认 + 最多 50 笔待确认、不含铭文/BRC-20/Runes 代币余额）必须在首页与账单页如实标注。
+- 公开接口限制（通常最多 50 笔已确认 + 最多 50 笔待打包、不含铭文/BRC-20/Runes 代币余额）必须在首页与账单页如实标注；只有上游统计总数超过本次返回条数时才提示还有更早记录。
 - 文案只描述事实：不写「被盗 / 跑路 / 洗钱」等定性，不荐币、不带单。
 
 ### 后台数据与鉴权
