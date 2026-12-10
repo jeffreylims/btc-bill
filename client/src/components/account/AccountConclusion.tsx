@@ -45,14 +45,14 @@ const StatCard = ({
   amountClassName,
   children,
 }: StatCardProps) => (
-  <div className="rounded-lg border border-border bg-card p-5 md:p-6">
+  <div className="surface-soft min-w-0 p-4">
     <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
       <Icon className="size-3.5 text-primary" strokeWidth={1.75} />
       <span>{label}</span>
     </div>
     <p
       className={cn(
-        'tnum mt-2 text-[18px] font-semibold leading-tight',
+        'tnum mt-2 break-all text-[18px] font-semibold leading-tight',
         amountClassName,
       )}
     >
@@ -70,9 +70,10 @@ const AccountConclusion = ({ bill }: AccountConclusionProps) => {
   const latest = bill.confirmedTxs[0];
   return (
     <section
-      className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      className="surface-card p-5 md:p-6"
       data-ai-section-type="card-stat"
     >
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
         icon={Wallet}
         label="当前余额"
@@ -138,6 +139,7 @@ const AccountConclusion = ({ bill }: AccountConclusionProps) => {
           </div>
         ) : null}
       </StatCard>
+      </div>
     </section>
   );
 };

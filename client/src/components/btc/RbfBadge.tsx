@@ -14,7 +14,7 @@ const RbfBadge = ({ rbfSignaled, className }: RbfBadgeProps) => {
     <Badge
       variant="outline"
       className={cn(
-        'rounded border-status-pending/30 bg-status-pending-soft px-1.5 py-0 text-[11px] font-medium text-status-pending',
+        'rounded-full border-transparent bg-status-pending-soft px-2 py-0.5 text-[11px] font-medium text-status-pending',
         className,
       )}
     >

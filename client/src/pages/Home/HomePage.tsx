@@ -11,15 +11,17 @@ interface HomeConfigErrorProps {
 }
 
 const HomeConfigError = ({ onRetry }: HomeConfigErrorProps) => (
-  <div className="mx-auto max-w-lg rounded-lg border border-border bg-card p-6 text-center">
-    <AlertTriangle className="mx-auto size-8 text-destructive" />
-    <h1 className="mt-3 text-base font-semibold">
+  <div className="mx-auto flex min-h-[52vh] max-w-md flex-col items-center justify-center text-center">
+    <div className="flex size-14 items-center justify-center rounded-[18px] bg-destructive/8 text-destructive">
+      <AlertTriangle className="size-6" />
+    </div>
+    <h1 className="mt-5 text-[20px] font-semibold">
       链配置暂时没有加载下来
     </h1>
-    <p className="mt-2 text-sm leading-6 text-muted-foreground">
+    <p className="mt-2.5 text-sm leading-6 text-muted-foreground">
       请稍后重试，页面会自动重新读取链配置。
     </p>
-    <Button type="button" className="mt-5" onClick={onRetry}>
+    <Button type="button" className="mt-6" onClick={onRetry}>
       <RotateCw className="size-4" />
       重试
     </Button>

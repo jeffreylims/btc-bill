@@ -36,10 +36,10 @@ const EthMonthlySummary = ({
   const totals = getEthTotals(confirmedTxs);
 
   return (
-    <section className="rounded-lg border border-border bg-card">
-      <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-4 py-3 md:px-5">
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">每月收付</h2>
+          <h2 className="text-[14px] font-semibold">每月收付</h2>
           <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
             按北京时间归月，只算下面明细里已确认的普通交易；自转本金单列
           </p>
@@ -50,17 +50,17 @@ const EthMonthlySummary = ({
             ? ` · 另有失败 ${totals.failedCount} 笔`
             : ''}
         </span>
-      </header>
+      </div>
 
       {summaries.length === 0 ? (
-        <p className="px-5 py-10 text-center text-sm text-muted-foreground">
+        <p className="surface-card px-5 py-10 text-center text-sm text-muted-foreground">
           还没有交易，暂时算不出每月收付。
         </p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="hidden w-full min-w-[1020px] text-[13px] md:table">
+        <div className="surface-card hidden overflow-x-auto md:block">
+          <table className="w-full min-w-[1020px] text-[13px]">
             <thead>
-              <tr className="border-b border-border bg-muted/70 text-[11px] text-muted-foreground">
+              <tr className="border-b border-border/60 bg-secondary/55 text-[11px] text-muted-foreground">
                 <th className="px-4 py-2.5 text-left font-medium md:px-5">
                   月份
                 </th>
@@ -89,7 +89,7 @@ const EthMonthlySummary = ({
               {summaries.map((month: EthMonthlySummaryData) => (
                 <tr
                   key={month.month}
-                  className="border-b border-border/70 transition-colors last:border-0 hover:bg-accent/60"
+                  className="border-b border-border/60 transition-colors last:border-0 hover:bg-secondary/40"
                 >
                   <td className="px-4 py-3 font-medium md:px-5">
                     {formatMonthLabel(month.month)}
@@ -148,7 +148,7 @@ const EthMonthlySummary = ({
                   </td>
                 </tr>
               ))}
-              <tr className="border-t border-border bg-muted/50 text-[12px] font-medium">
+              <tr className="border-t border-border/60 bg-secondary/45 text-[12px] font-medium">
                 <td className="px-4 py-3 md:px-5">合计</td>
                 <td className="tnum px-3 py-3 text-right">
                   {totals.successCount}
@@ -209,9 +209,9 @@ const EthMonthlySummary = ({
       )}
 
       {summaries.length === 0 ? null : (
-        <div className="divide-y divide-border md:hidden">
+        <div className="space-y-3 md:hidden">
           {summaries.map((month: EthMonthlySummaryData) => (
-            <div key={month.month} className="px-4 py-3">
+            <div key={month.month} className="surface-card px-4 py-4">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-[13px] font-medium">
                   {formatMonthLabel(month.month)}
@@ -267,7 +267,7 @@ const EthMonthlySummary = ({
               </div>
             </div>
           ))}
-          <div className="bg-muted/50 px-4 py-3">
+          <div className="surface-card px-4 py-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-[12px] font-medium">
                 合计 · {totals.successCount} 笔成功
@@ -326,7 +326,7 @@ const EthMonthlySummary = ({
         </div>
       )}
 
-      <p className="border-t border-dashed border-border px-4 py-3 text-[11px] leading-5 text-muted-foreground md:px-5">
+      <p className="text-[11px] leading-5 text-muted-foreground">
         金额先按 <GlossaryTerm term="wei">wei</GlossaryTerm> 汇总，再换算成{' '}
         <GlossaryTerm term="eth">ETH</GlossaryTerm>。收入只算他人普通转入；
         支出是本地址转给他人的实际扣款，已含本地址付的{' '}

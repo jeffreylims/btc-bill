@@ -51,9 +51,9 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
   };
 
   return (
-    <div className="receipt-edge flex max-h-[70vh] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-md">
-      <div className="border-b border-dashed border-border px-5 pb-4 pt-5">
-        <p className="text-[10px] font-semibold tracking-[0.18em] text-primary">
+    <div className="surface-float flex max-h-[70vh] flex-col overflow-hidden">
+      <div className="border-b border-dashed border-border/60 px-5 pb-4 pt-5">
+        <p className="text-[11px] font-semibold tracking-[0.16em] text-primary">
           BTC 链上账单
         </p>
         <p className="tnum mt-1.5 break-all text-[12px] font-medium leading-5 text-foreground">
@@ -69,7 +69,7 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-        <p className="text-[11px] font-semibold text-foreground">
+        <p className="text-[12px] font-semibold tracking-[-0.01em] text-foreground">
           一、每月收付（只算已确认）
         </p>
         {bill.monthlySummaries.length === 0 ? (
@@ -78,7 +78,7 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
           </p>
         ) : (
           <>
-            <div className="mt-1 divide-y divide-dashed divide-border/70">
+            <div className="mt-1 divide-y divide-dashed divide-border/60">
               {bill.monthlySummaries.map((month) => (
                 <div key={month.month} className="py-1.5">
                   <div className="flex items-baseline justify-between gap-2">
@@ -112,7 +112,7 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
                 </div>
               ))}
             </div>
-            <div className="mt-1 border-t border-dashed border-border pt-1.5">
+            <div className="mt-1 border-t border-dashed border-border/60 pt-1.5">
               <div className="flex items-baseline justify-between gap-2 text-[11px] font-medium">
                 <span>合计 · {totals.count} 笔</span>
                 <span className={cn('tnum', netClass(totals.netSat))}>
@@ -134,7 +134,7 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
           </>
         )}
 
-        <p className="mt-4 text-[11px] font-semibold text-foreground">
+        <p className="mt-4 text-[12px] font-semibold tracking-[-0.01em] text-foreground">
           二、逐笔明细（已确认）
         </p>
         {bill.confirmedTxs.length === 0 ? (
@@ -146,7 +146,7 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
             {bill.confirmedTxs.map((tx: BtcTxItem) => (
               <div
                 key={tx.txid}
-                className="border-b border-dashed border-border/70 py-2 last:border-0"
+                className="border-b border-dashed border-border/60 py-2 last:border-0"
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-[10px] text-muted-foreground">
@@ -183,14 +183,14 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
 
         {bill.pendingTxs.length > 0 ? (
           <>
-            <p className="mt-4 text-[11px] font-semibold text-foreground">
+            <p className="mt-4 text-[12px] font-semibold tracking-[-0.01em] text-foreground">
               三、还没确认的交易（没算进账单）
             </p>
             <div className="mt-1">
               {bill.pendingTxs.map((tx: BtcTxItem) => (
                 <div
                   key={tx.txid}
-                  className="border-b border-dashed border-border/70 py-2 last:border-0"
+                  className="border-b border-dashed border-border/60 py-2 last:border-0"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-[10px] text-muted-foreground">
@@ -226,12 +226,12 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
           </>
         ) : null}
 
-        <p className="mt-4 border-t border-dashed border-border pt-3 text-[10px] leading-5 text-muted-foreground">
+        <p className="mt-4 border-t border-dashed border-border/60 pt-3 text-[10px] leading-5 text-muted-foreground">
           以上是公开接口返回的最近一批链上记录，不是完整历史；只客观整理已经发生的事实，不构成风险判断或投资建议。
         </p>
       </div>
 
-      <div className="flex gap-2 border-t border-border px-4 py-3">
+      <div className="flex gap-2 border-t border-border/60 px-4 py-3">
         <CopyButton
           value={billText}
           label="复制账单文本"
@@ -242,7 +242,7 @@ const BillDocumentPanel = ({ bill }: BillDocumentPanelProps) => {
           type="button"
           variant="secondary"
           onClick={handleExport}
-          className="flex-1"
+          className="flex-1 rounded-full"
         >
           <Download className="size-4" />
           导出 CSV

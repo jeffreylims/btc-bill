@@ -45,7 +45,7 @@ const AccountTransactionDetail = ({
   const feeDetail = accountFeeDetailText(tx, bill);
 
   return (
-    <div className="rounded-md border border-border bg-muted/30 p-3.5 text-[11px] md:p-4">
+    <div className="surface-inset p-3.5 text-[11px] md:p-4">
       <div className="flex flex-wrap items-center gap-1.5">
         <AccountStatusBadge tx={tx} />
         <span className="text-muted-foreground">{tx.statusText}</span>
@@ -78,12 +78,12 @@ const AccountTransactionDetail = ({
         ) : null}
       </div>
 
-      <div className="mt-3 rounded-md border border-dashed border-border bg-card px-3 py-2.5 text-[11px] leading-5 text-foreground">
+      <div className="mt-3 rounded-[14px] border border-dashed border-border/60 bg-card px-3 py-2.5 text-[11px] leading-5 text-foreground">
         <span className="text-muted-foreground">白话：</span>
         {describeAccountTx(tx, bill)}
       </div>
 
-      <div className="mt-3 border-t border-dashed border-border pt-3">
+      <div className="mt-3 border-t border-dashed border-border/60 pt-3">
         <p className="text-[10px] text-muted-foreground">交易哈希</p>
         {explorerUrl ? (
           <UniversalLink

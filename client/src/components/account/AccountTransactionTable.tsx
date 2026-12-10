@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronUp, Inbox } from 'lucide-react';
 
 import type { AccountAddressBill, AccountTxItem } from '@shared/api.interface';
@@ -23,12 +24,22 @@ interface AccountTransactionTableProps {
 }
 
 const EmptyState = ({ symbol }: { symbol: string }) => (
-  <div className="rounded-lg border border-dashed border-border bg-card px-5 py-10 text-center">
-    <Inbox className="mx-auto size-6 text-muted-foreground" />
-    <p className="mt-3 text-sm text-foreground">这个地址还没有本批交易</p>
-    <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+  <div className="surface-card flex flex-col items-center px-5 py-12 text-center">
+    <span className="flex size-12 items-center justify-center rounded-[16px] bg-secondary text-primary">
+      <Inbox className="size-5" aria-hidden="true" />
+    </span>
+    <p className="mt-4 text-[14px] font-semibold text-foreground">
+      这个地址还没有本批交易
+    </p>
+    <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
       公开接口只返回最近一批 {symbol} 主币交易，冷钱包或新地址常见为空。
     </p>
+    <Link
+      to="/"
+      className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-secondary/70 px-3 py-1.5 text-[11px] font-medium text-primary transition-colors hover:bg-secondary"
+    >
+      换一个地址
+    </Link>
   </div>
 );
 
@@ -42,9 +53,7 @@ const AccountTransactionTable = ({ bill }: AccountTransactionTableProps) => {
     <section className="space-y-3">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h2 className="font-display text-[18px] leading-7 text-foreground">
-            逐笔明细
-          </h2>
+          <h2 className="text-[14px] font-semibold text-foreground">逐笔明细</h2>
           <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
             本次返回 {bill.confirmedTxs.length} 笔，失败{' '}
             {bill.failedCount} 笔，合约/代币转账{' '}
@@ -57,10 +66,10 @@ const AccountTransactionTable = ({ bill }: AccountTransactionTableProps) => {
         <EmptyState symbol={bill.symbol} />
       ) : (
         <>
-          <div className="hidden overflow-hidden rounded-lg border border-border bg-card lg:block">
+          <div className="surface-card hidden overflow-hidden lg:block">
             <table className="w-full border-collapse text-[12px]">
               <thead>
-                <tr className="border-b border-border bg-muted/50 text-left text-[11px] text-muted-foreground">
+                <tr className="border-b border-border/60 bg-secondary/55 text-left text-[11px] text-muted-foreground">
                   <th className="w-[140px] px-4 py-3 font-medium">日期</th>
                   <th className="w-[76px] px-4 py-3 font-medium">方向</th>
                   <th className="w-[150px] px-4 py-3 text-right font-medium">
@@ -86,8 +95,8 @@ const AccountTransactionTable = ({ bill }: AccountTransactionTableProps) => {
                     <Fragment key={tx.hash}>
                       <tr
                         className={cn(
-                          'border-b border-border/70 transition-colors last:border-0',
-                          expanded ? 'bg-muted/40' : 'hover:bg-muted/30',
+                          'border-b border-border/60 transition-colors last:border-0',
+                          expanded ? 'bg-secondary/45' : 'hover:bg-secondary/40',
                         )}
                       >
                         <td className="tnum px-4 py-3 text-muted-foreground">
@@ -125,7 +134,7 @@ const AccountTransactionTable = ({ bill }: AccountTransactionTableProps) => {
                             aria-expanded={expanded}
                             aria-label={`查看交易 ${tx.hash} 详情`}
                             onClick={() => toggle(tx.hash)}
-                            className="inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-1 text-[11px] text-primary transition-colors hover:bg-primary/5"
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] text-primary transition-colors hover:bg-primary/5"
                           >
                             {expanded ? '收起' : '详情'}
                             {expanded ? (
@@ -137,7 +146,7 @@ const AccountTransactionTable = ({ bill }: AccountTransactionTableProps) => {
                         </td>
                       </tr>
                       {expanded ? (
-                        <tr className="border-b border-border/70 last:border-0">
+                        <tr className="border-b border-border/60 last:border-0 bg-secondary/45">
                           <td colSpan={8} className="px-4 py-3">
                             <AccountTransactionDetail tx={tx} bill={bill} />
                           </td>
@@ -156,7 +165,7 @@ const AccountTransactionTable = ({ bill }: AccountTransactionTableProps) => {
               return (
                 <div
                   key={tx.hash}
-                  className="overflow-hidden rounded-lg border border-border bg-card"
+                  className="surface-card overflow-hidden"
                 >
                   <div className="p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -190,7 +199,7 @@ const AccountTransactionTable = ({ bill }: AccountTransactionTableProps) => {
                       aria-expanded={expanded}
                       aria-label={`查看交易 ${tx.hash} 详情`}
                       onClick={() => toggle(tx.hash)}
-                      className="mt-3 flex w-full items-center justify-between rounded-md border border-border px-3 py-2 text-[11px] text-primary transition-colors hover:border-primary/40 hover:bg-primary/5"
+                      className="mt-3 flex w-full items-center justify-between rounded-full border border-border/60 px-3.5 py-2 text-[11px] text-primary transition-colors hover:border-primary/40 hover:bg-primary/5"
                     >
                       <span className="tnum truncate">
                         {shortenMiddle(tx.hash, 14, 8)}
@@ -206,7 +215,7 @@ const AccountTransactionTable = ({ bill }: AccountTransactionTableProps) => {
                     </button>
                   </div>
                   {expanded ? (
-                    <div className="border-t border-border p-3.5 pt-3">
+                    <div className="border-t border-border/60 p-3.5 pt-3">
                       <AccountTransactionDetail tx={tx} bill={bill} />
                     </div>
                   ) : null}

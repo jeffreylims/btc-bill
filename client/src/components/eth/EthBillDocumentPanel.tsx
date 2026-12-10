@@ -51,8 +51,8 @@ const EthBillDocumentPanel = ({ bill }: EthBillDocumentPanelProps) => {
   };
 
   return (
-    <div className="receipt-edge flex max-h-[70vh] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-md">
-      <div className="border-b border-dashed border-border px-5 pb-4 pt-5">
+    <div className="surface-card flex max-h-[70vh] flex-col overflow-hidden">
+      <div className="border-b border-dashed border-border/60 px-5 pb-4 pt-5">
         <p className="text-[10px] font-semibold tracking-[0.18em] text-primary">
           ETH 链上账单
         </p>
@@ -75,7 +75,7 @@ const EthBillDocumentPanel = ({ bill }: EthBillDocumentPanelProps) => {
           <p className="mt-2 text-[10px] text-muted-foreground">暂无交易。</p>
         ) : (
           <>
-            <div className="mt-1 divide-y divide-dashed divide-border/70">
+            <div className="mt-1 divide-y divide-dashed divide-border/60">
               {bill.monthlySummaries.map((month) => (
                 <div key={month.month} className="py-1.5">
                   <div className="flex items-baseline justify-between gap-2">
@@ -118,7 +118,7 @@ const EthBillDocumentPanel = ({ bill }: EthBillDocumentPanelProps) => {
                 </div>
               ))}
             </div>
-            <div className="mt-1 border-t border-dashed border-border pt-1.5">
+            <div className="mt-1 border-t border-dashed border-border/60 pt-1.5">
               <div className="flex items-baseline justify-between gap-2 text-[11px] font-medium">
                 <span>
                   合计 · {totals.successCount} 笔
@@ -166,7 +166,7 @@ const EthBillDocumentPanel = ({ bill }: EthBillDocumentPanelProps) => {
             {bill.confirmedTxs.map((tx: EthTxItem) => (
               <div
                 key={tx.hash}
-                className="border-b border-dashed border-border/70 py-2 last:border-0"
+                className="border-b border-dashed border-border/60 py-2 last:border-0"
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -194,13 +194,13 @@ const EthBillDocumentPanel = ({ bill }: EthBillDocumentPanelProps) => {
           </div>
         )}
 
-        <p className="mt-4 border-t border-dashed border-border pt-3 text-[10px] leading-5 text-muted-foreground">
+        <p className="mt-4 border-t border-dashed border-border/60 pt-3 text-[10px] leading-5 text-muted-foreground">
           以上是公开接口返回的最近一批普通交易，不是完整历史；不含 ERC-20
           代币与合约内部转账。只客观整理已经发生的事实，不构成风险判断或投资建议。
         </p>
       </div>
 
-      <div className="flex gap-2 border-t border-border px-4 py-3">
+      <div className="flex gap-2 border-t border-border/60 px-4 py-3">
         <CopyButton
           value={billText}
           label="复制账单文本"

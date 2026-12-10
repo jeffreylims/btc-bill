@@ -161,7 +161,7 @@ const ChainSelector = ({
   <div
     role="radiogroup"
     aria-label="选择区块链"
-    className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5"
+    className="flex flex-wrap gap-2"
   >
     {chains.map((option: ChainConfig) => {
       const chainId = option.key;
@@ -174,35 +174,36 @@ const ChainSelector = ({
           aria-checked={selected}
           aria-label={`${option.name}（${option.fullName}，${option.symbol}）`}
           onClick={() => onChange(chainId)}
+          title={`${option.name}（${option.fullName}，${option.symbol}）`}
           className={cn(
-            'relative flex min-h-[54px] items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+            'flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-left transition-all duration-200',
+            'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/15',
             selected
-              ? 'border-primary bg-primary/10 text-foreground shadow-sm'
-              : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-foreground',
+              ? 'border-primary bg-primary text-primary-foreground shadow-[0_2px_8px_hsl(170_46%_20%_/_0.18)]'
+              : 'border-transparent bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground',
           )}
         >
-          {selected ? (
-            <Check
-              className="absolute right-2 top-2 size-3.5 text-primary"
-              aria-hidden="true"
-            />
-          ) : null}
           <ChainIcon
             chain={chainId}
             className={cn(
-              'size-6 shrink-0',
-              selected ? 'text-primary' : 'text-muted-foreground',
+              'size-[18px] shrink-0',
+              selected ? 'text-primary-foreground' : 'text-muted-foreground',
             )}
           />
-          <span className="min-w-0 leading-tight">
-            <span className="block truncate text-[12px] font-medium">
-              {option.name}
-            </span>
-            <span className="tnum mt-0.5 block text-[10px]">
-              {option.symbol}
-            </span>
+          <span className="text-[12px] font-semibold leading-none">
+            {option.name}
           </span>
+          <span
+            className={cn(
+              'tnum text-[10px] leading-none',
+              selected ? 'text-primary-foreground/65' : 'text-muted-foreground/70',
+            )}
+          >
+            {option.symbol}
+          </span>
+          {selected ? (
+            <Check className="size-3.5 text-primary-foreground/80" aria-hidden="true" />
+          ) : null}
         </button>
       );
     })}

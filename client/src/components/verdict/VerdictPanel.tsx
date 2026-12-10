@@ -10,20 +10,19 @@ interface VerdictPanelProps {
 }
 
 const VerdictSkeleton = () => (
-  <section className="rounded-lg border border-border bg-card p-5 md:p-6">
-    <div className="flex items-start gap-3">
-      <Skeleton className="size-9 shrink-0 rounded-full" />
-      <div className="w-full space-y-2">
-        <Skeleton className="h-3 w-24" />
-        <Skeleton className="h-7 w-3/4" />
-      </div>
+  <section className="surface-card px-6 py-7 md:px-10 md:py-9">
+    <Skeleton className="h-3 w-20" />
+    <div className="mt-4 flex items-center gap-3">
+      <Skeleton className="h-6 w-20 rounded-full" />
+      <Skeleton className="h-3 w-28" />
     </div>
-    <div className="mt-4 flex gap-2">
-      <Skeleton className="h-6 w-20" />
-      <Skeleton className="h-6 w-28" />
+    <Skeleton className="mt-6 h-10 w-[82%] max-w-[520px]" />
+    <Skeleton className="mt-2.5 h-10 w-[56%] max-w-[340px]" />
+    <Skeleton className="mt-6 h-3 w-28" />
+    <div className="mt-7 border-t border-border/60 pt-4">
+      <Skeleton className="h-3 w-full max-w-[560px]" />
+      <Skeleton className="mt-2 h-3 w-2/3 max-w-[380px]" />
     </div>
-    <Skeleton className="mt-4 h-3 w-32" />
-    <Skeleton className="mt-4 h-3 w-full" />
   </section>
 );
 

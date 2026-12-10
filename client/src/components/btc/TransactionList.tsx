@@ -37,7 +37,7 @@ const TransactionCard = ({ tx }: TransactionCardProps) => {
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <li className="px-4 py-4">
+    <li className="px-5 py-4 transition-colors hover:bg-secondary/40">
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -98,7 +98,7 @@ const TransactionCard = ({ tx }: TransactionCardProps) => {
           size="sm"
           aria-expanded={expanded}
           aria-label={`${expanded ? '收起' : '展开'}交易 ${shortenMiddle(tx.txid, 6, 4)} 明细`}
-          className="h-7 gap-1 px-2 text-[11px] text-primary"
+          className="h-7 gap-1 rounded-full px-2.5 text-[11px] text-primary"
           onClick={() => setExpanded((previous: boolean) => !previous)}
         >
           {expanded ? '收起明细' : '展开明细'}
@@ -121,7 +121,7 @@ const TransactionCard = ({ tx }: TransactionCardProps) => {
 };
 
 const TransactionList = ({ txs }: TransactionListProps) => (
-  <ul className="divide-y divide-border">
+  <ul className="divide-y divide-border/60">
     {txs.map((tx: BtcTxItem) => (
       <TransactionCard key={tx.txid} tx={tx} />
     ))}

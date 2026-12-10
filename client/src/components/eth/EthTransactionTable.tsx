@@ -144,7 +144,7 @@ const EthTransactionTable = ({ txs }: EthTransactionTableProps) => {
               size="sm"
               aria-expanded={isExpanded}
               aria-label={`${isExpanded ? '收起' : '查看'}交易 ${shortenMiddle(record.hash, 6, 4)} 详情`}
-              className="h-7 gap-1 px-2 text-[11px] text-primary"
+              className="h-7 gap-1 rounded-full px-2.5 text-[11px] text-primary"
               onClick={() => {
                 setExpandedKeys((previous: string[]) =>
                   isExpanded
@@ -175,6 +175,9 @@ const EthTransactionTable = ({ txs }: EthTransactionTableProps) => {
       rowKey="hash"
       pagination={false}
       size="middle"
+      rowClassName={(record: EthTxItem) =>
+        expandedKeys.includes(record.hash) ? 'bg-secondary/45' : ''
+      }
       expandable={{
         expandedRowKeys: expandedKeys,
         expandedRowRender: (record: EthTxItem) => (

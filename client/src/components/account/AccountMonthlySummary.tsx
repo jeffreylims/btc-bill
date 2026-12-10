@@ -20,9 +20,7 @@ interface AccountMonthlySummaryProps {
 const SectionHeading = () => (
   <div className="flex items-end justify-between gap-3">
     <div>
-      <h2 className="font-display text-[18px] leading-7 text-foreground">
-        每月收付
-      </h2>
+      <h2 className="text-[14px] font-semibold text-foreground">每月收付</h2>
       <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
         按北京时间归月，只统计已确认交易；自转单列，不重复计入收入或支出。
       </p>
@@ -35,10 +33,14 @@ const AccountMonthlySummary = ({ bill }: AccountMonthlySummaryProps) => {
     return (
       <section className="space-y-3">
         <SectionHeading />
-        <div className="rounded-lg border border-dashed border-border bg-card px-5 py-10 text-center">
-          <CalendarDays className="mx-auto size-6 text-muted-foreground" />
-          <p className="mt-3 text-sm text-foreground">还没有可汇总的月份</p>
-          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+        <div className="surface-card flex flex-col items-center px-5 py-12 text-center">
+          <span className="flex size-12 items-center justify-center rounded-[16px] bg-secondary text-primary">
+            <CalendarDays className="size-5" aria-hidden="true" />
+          </span>
+          <p className="mt-4 text-[14px] font-semibold text-foreground">
+            还没有可汇总的月份
+          </p>
+          <p className="mt-1.5 text-[11px] leading-5 text-muted-foreground">
             有已确认交易后，这里会按月份列出笔数和收付合计。
           </p>
         </div>
@@ -49,10 +51,10 @@ const AccountMonthlySummary = ({ bill }: AccountMonthlySummaryProps) => {
   return (
     <section className="space-y-3">
       <SectionHeading />
-      <div className="hidden overflow-hidden rounded-lg border border-border bg-card lg:block">
+      <div className="surface-card hidden overflow-hidden lg:block">
         <table className="w-full border-collapse text-[12px]">
           <thead>
-            <tr className="border-b border-border bg-muted/50 text-left text-[11px] text-muted-foreground">
+            <tr className="border-b border-border/60 bg-secondary/55 text-left text-[11px] text-muted-foreground">
               <th className="px-4 py-3 font-medium">月份</th>
               <th className="px-4 py-3 font-medium">笔数</th>
               <th className="px-4 py-3 text-right font-medium">收入</th>
@@ -68,7 +70,7 @@ const AccountMonthlySummary = ({ bill }: AccountMonthlySummaryProps) => {
             {bill.monthlySummaries.map((month: AccountMonth) => (
               <tr
                 key={month.month}
-                className="border-b border-border/70 last:border-0"
+                className="border-b border-border/60 transition-colors last:border-0 hover:bg-secondary/40"
               >
                 <td className="tnum px-4 py-3 font-medium text-foreground">
                   {formatMonthLabel(month.month)}
@@ -122,7 +124,7 @@ const AccountMonthlySummary = ({ bill }: AccountMonthlySummaryProps) => {
         {bill.monthlySummaries.map((month: AccountMonth) => (
           <div
             key={month.month}
-            className="rounded-lg border border-border bg-card p-4"
+            className="surface-card p-4"
           >
             <div className="flex items-center justify-between gap-3">
               <p className="tnum text-sm font-semibold text-foreground">
@@ -168,7 +170,7 @@ const AccountMonthlySummary = ({ bill }: AccountMonthlySummaryProps) => {
                 </dd>
               </div>
             </dl>
-            <div className="mt-3 flex items-center justify-between border-t border-dashed border-border pt-3 text-[11px]">
+            <div className="mt-3 flex items-center justify-between border-t border-dashed border-border/60 pt-3 text-[11px]">
               <span className="text-muted-foreground">净额</span>
               <span
                 className={cn(

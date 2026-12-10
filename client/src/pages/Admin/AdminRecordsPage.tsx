@@ -56,10 +56,8 @@ const AdminRecordsPage = () => {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <p className="text-[11px] font-medium tracking-[0.14em] text-primary">
-            后台记录
-          </p>
-          <h1 className="font-display text-[32px] font-bold leading-tight tracking-tight">
+          <p className="eyebrow">后台记录</p>
+          <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight md:text-[32px]">
             查询记录
           </h1>
           <p className="max-w-2xl text-[13px] leading-6 text-muted-foreground">
@@ -67,8 +65,7 @@ const AdminRecordsPage = () => {
           </p>
         </div>
         <Button
-          variant="outline"
-          className="h-10 rounded-md"
+          className="h-10 rounded-[12px] text-[13px] font-medium"
           onClick={handleExport}
           disabled={exportMutation.isPending}
         >
@@ -84,9 +81,9 @@ const AdminRecordsPage = () => {
       />
 
       {recordsQuery.isError ? (
-        <div className="rounded-lg border border-destructive/25 bg-card p-8 text-center shadow-sm">
+        <div className="surface-card p-8 text-center">
           <AlertTriangle className="mx-auto size-5 text-status-expense" />
-          <h2 className="mt-3 font-display text-base font-semibold">
+          <h2 className="font-display mt-3 text-base font-semibold">
             查询记录没有加载出来
           </h2>
           <p className="mt-1 text-[12px] leading-6 text-muted-foreground">
@@ -94,7 +91,7 @@ const AdminRecordsPage = () => {
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <Button
-              className="h-10 rounded-md"
+              className="h-10 rounded-[12px] text-[13px]"
               onClick={() => void recordsQuery.refetch()}
             >
               重试

@@ -275,192 +275,174 @@ const HomeContent = ({ chains }: HomeContentProps) => {
   };
 
   return (
-    <div className="rise space-y-8">
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-12">
-        <section>
-          <div className="flex items-center gap-2.5 text-[11px] font-medium tracking-wide text-primary">
-            <span className="h-px w-7 bg-primary/50" />
+    <div className="rise mx-auto w-full max-w-[980px] pb-4">
+      <section>
+        <div className="flex items-center gap-2.5">
+          <span className="size-1.5 rounded-full bg-primary" />
+          <p className="text-[11px] font-semibold tracking-[0.14em] text-primary">
             {activeChain.eyebrow}
-          </div>
-
-          <h1 className="font-display mt-4 text-[28px] font-black leading-[1.25] md:text-[36px]">
-            这笔钱到底
-            <br className="hidden sm:block" />
-            到账了没有？
-          </h1>
-          <p className="mt-3 max-w-xl text-sm leading-7 text-muted-foreground">
-            {activeChain.intro}
           </p>
+        </div>
 
-          <div className="mt-7 rounded-lg border border-border bg-card p-4 shadow-sm md:p-5">
-            <div className="mb-4 border-b border-border pb-4">
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
-                  选择链
-                </p>
-                <p className="text-[10px] text-muted-foreground">
-                  {availableSymbols
-                    ? `当前仅 ${availableSymbols} 可查询`
-                    : '暂无可查询链'}
-                </p>
+        <h1 className="font-display mt-5 max-w-[760px] text-[39px] font-semibold leading-[1.08] md:text-[56px]">
+          打钱之前，
+          <br />
+          <span className="text-primary">先把地址看懂。</span>
+        </h1>
+        <p className="mt-5 max-w-[620px] text-[15px] leading-7 text-muted-foreground md:text-base">
+          {activeChain.intro}
+        </p>
+
+        <div className="surface-float mt-9 p-4 md:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <p className="eyebrow">选择网络</p>
+            <p className="text-[11px] text-muted-foreground">
+              {availableSymbols
+                ? `当前可查询 ${availableSymbols}`
+                : '暂无可查询链'}
+            </p>
+          </div>
+
+          <div className="mt-3.5">
+            <ChainSelector
+              chains={chains}
+              value={activeChain.key}
+              onChange={handleChainChange}
+            />
+          </div>
+
+          <form className="mt-5" onSubmit={handleSubmit} noValidate>
+            <label
+              htmlFor="chain-address"
+              className="mb-2 block px-1 text-xs font-medium text-foreground"
+            >
+              {activeChain.addressLabel}
+            </label>
+            <div className="flex flex-col gap-2 rounded-[20px] bg-secondary/80 p-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Wallet className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id="chain-address"
+                  ref={inputRef}
+                  value={address}
+                  onChange={handleAddressChange}
+                  onPaste={handleAddressPaste}
+                  placeholder={activeChain.placeholder}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={activeChain.available && error !== ''}
+                  aria-describedby={
+                    error
+                      ? 'chain-address-error'
+                      : !activeChain.available
+                        ? 'chain-address-format'
+                        : undefined
+                  }
+                  className={cn(
+                    'tnum h-12 rounded-[15px] bg-transparent pl-11 pr-4 text-[13px] shadow-none hover:bg-transparent focus-visible:bg-card',
+                    !activeChain.available &&
+                      'text-muted-foreground',
+                  )}
+                />
               </div>
-              <ChainSelector
-                chains={chains}
-                value={activeChain.key}
-                onChange={handleChainChange}
-              />
-            </div>
-            <form onSubmit={handleSubmit} noValidate>
-              <label
-                htmlFor="chain-address"
-                className="mb-2 block text-xs font-medium text-foreground"
+              <Button
+                type="submit"
+                size="lg"
+                className="h-12 shrink-0 rounded-[15px] px-6"
+                disabled={isSubmitting}
+                variant={activeChain.available ? 'default' : 'secondary'}
               >
-                {activeChain.addressLabel}
-              </label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <div className="relative min-w-0 flex-1">
-                  <Wallet className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="chain-address"
-                    ref={inputRef}
-                    value={address}
-                    onChange={handleAddressChange}
-                    onPaste={handleAddressPaste}
-                    placeholder={activeChain.placeholder}
-                    autoComplete="off"
-                    spellCheck={false}
-                    aria-invalid={activeChain.available && error !== ''}
-                    aria-describedby={
-                      error
-                        ? 'chain-address-error'
-                        : !activeChain.available
-                          ? 'chain-address-format'
-                          : undefined
-                    }
-                    className={cn(
-                      'tnum h-10 pl-9 text-[13px]',
-                      !activeChain.available &&
-                        'bg-muted/40 text-muted-foreground',
-                    )}
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  size="lg"
-                  className="shrink-0"
-                  disabled={isSubmitting}
-                  variant={activeChain.available ? 'default' : 'secondary'}
-                >
-                  {activeChain.submitLabel}
-                  <ArrowRight />
-                </Button>
-              </div>
+                {activeChain.submitLabel}
+                <ArrowRight />
+              </Button>
+            </div>
 
-              {error ? (
-                <p
-                  id="chain-address-error"
-                  className="mt-2 text-xs leading-5 text-destructive"
-                >
-                  {error}
-                </p>
-              ) : null}
-            </form>
-
-            {activeChain.available ? (
-              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-                {activeChain.addressHints.map((hint) => (
-                  <span
-                    key={hint.prefix}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-[11px] text-muted-foreground"
-                  >
-                    <b className="tnum font-medium text-foreground">
-                      {hint.prefix}
-                    </b>
-                    {hint.label}
-                  </span>
-                ))}
-                {activeChain.exampleAddress ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void queryChainBill(activeChain.exampleAddress ?? '')
-                    }
-                    className="ml-auto text-[11px] font-medium text-primary underline-offset-4 hover:underline"
-                  >
-                    试用示例地址
-                  </button>
-                ) : null}
-              </div>
-            ) : (
+            {error ? (
               <p
-                id="chain-address-format"
-                className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-muted-foreground"
+                id="chain-address-error"
+                className="mt-2.5 px-2 text-xs leading-5 text-destructive"
               >
-                <Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                <span>
-                  {activeChain.addressFormat}
-                  {activeChain.unavailableMessage
-                    ? ` ${activeChain.unavailableMessage}`
-                    : ''}
-                </span>
+                {error}
               </p>
-            )}
-          </div>
+            ) : null}
+          </form>
 
-          <div className="mt-4 flex items-start gap-3 rounded-lg border border-border bg-card p-4">
-            <Info className="mt-0.5 size-4 shrink-0 text-primary" />
-            <div className="space-y-1.5 text-xs leading-6 text-muted-foreground">
-              <p className="font-medium text-foreground">
-                先说清楚能看到什么
-              </p>
-              {activeChain.scopeNotes.map((note: string, index: number) => (
-                <p key={`${activeChain.key}-scope-${index}`}>{note}</p>
+          {activeChain.available ? (
+            <div className="mt-4 flex flex-wrap items-center gap-2 px-1">
+              {activeChain.addressHints.map((hint) => (
+                <span
+                  key={hint.prefix}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-[11px] text-muted-foreground"
+                >
+                  <b className="tnum font-semibold text-foreground">
+                    {hint.prefix}
+                  </b>
+                  {hint.label}
+                </span>
               ))}
+              {activeChain.exampleAddress ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void queryChainBill(activeChain.exampleAddress ?? '')
+                  }
+                  className="ml-auto text-[11px] font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  试用示例地址
+                </button>
+              ) : null}
             </div>
-          </div>
-        </section>
+          ) : (
+            <p
+              id="chain-address-format"
+              className="mt-4 flex items-start gap-2 px-1 text-[11px] leading-5 text-muted-foreground"
+            >
+              <Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <span>
+                {activeChain.addressFormat}
+                {activeChain.unavailableMessage
+                  ? ` ${activeChain.unavailableMessage}`
+                  : ''}
+              </span>
+            </p>
+          )}
+        </div>
 
-        <aside className="rounded-lg border border-border bg-card p-5 shadow-sm">
-          <div className="flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center rounded-md border border-border bg-background text-primary">
-              <ListOrdered className="size-4" />
-            </span>
-            <h2 className="text-sm font-semibold">打开账单，先看三件事</h2>
-          </div>
+        <div className="mt-10 grid gap-7 border-t border-border/70 pt-8 sm:grid-cols-3 sm:gap-6">
+          {CHECK_PARTS.map((part, index) => (
+            <div key={part.title} className="flex gap-3.5 sm:block">
+              <span className="tnum flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-secondary text-[11px] font-semibold text-primary sm:mb-4">
+                0{index + 1}
+              </span>
+              <div>
+                <p className="flex items-center gap-1.5 text-[13px] font-semibold">
+                  <part.icon className="size-3.5 text-primary" />
+                  {part.title}
+                </p>
+                <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                  {part.description}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
 
-          <ol className="mt-5 space-y-5">
-            {CHECK_PARTS.map((part, index) => (
-              <li key={part.title} className="flex gap-3">
-                <span className="tnum mt-0.5 text-[11px] font-medium text-primary">
-                  {String(index + 1).padStart(2, '0')}
-                </span>
-                <div>
-                  <p className="flex items-center gap-1.5 text-[13px] font-medium">
-                    <part.icon className="size-3.5 text-muted-foreground" />
-                    {part.title}
-                  </p>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    {part.description}
-                  </p>
-                </div>
-              </li>
+        <div className="mt-8 flex items-start gap-3 rounded-[18px] bg-secondary/70 px-4 py-4">
+          <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+          <div className="space-y-1.5 text-[11px] leading-5 text-muted-foreground">
+            <p className="text-xs font-medium text-foreground">
+              先说清楚能看到什么
+            </p>
+            {activeChain.scopeNotes.map((note: string, index: number) => (
+              <p key={`${activeChain.key}-scope-${index}`}>{note}</p>
             ))}
-          </ol>
-
-          <div className="mt-6 border-t border-dashed border-border pt-4">
-            <p className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
-              <Download className="size-3.5 text-muted-foreground" />
-              还能带走一份账单
-            </p>
-            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-              每月收付和逐笔明细可以复制成文本，也能导出 CSV 用 Excel 打开、存档。
-            </p>
-            <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
-              金额按各链最小单位换算：BTC / ETH 保留 8 位，TRON 6 位，Solana 9 位。
+            <p className="flex items-center gap-1.5 pt-1">
+              <Download className="size-3.5 shrink-0" />
+              账单可复制文本，也能导出 CSV 用 Excel 打开、存档。
             </p>
           </div>
-        </aside>
-      </div>
+        </div>
+      </section>
     </div>
   );
 };

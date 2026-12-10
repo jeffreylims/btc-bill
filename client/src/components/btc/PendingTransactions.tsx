@@ -52,14 +52,16 @@ const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
   }
 
   return (
-    <section className="rounded-lg border border-status-pending/30 bg-status-pending-soft/60">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-status-pending/20 px-4 py-3 md:px-5">
+    <section className="surface-card overflow-hidden">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-status-pending-soft/50 px-5 py-4">
         <div className="flex flex-wrap items-center gap-2">
           <Clock className="size-4 text-status-pending" />
-          <h2 className="text-sm font-semibold">还没确认的交易</h2>
+          <h2 className="text-[14px] font-semibold tracking-[-0.01em]">
+            还没确认的交易
+          </h2>
           <Badge
             variant="outline"
-            className="tnum rounded border-status-pending/30 bg-card/60 px-1.5 py-0 text-[11px] text-status-pending"
+            className="tnum rounded-full border-transparent bg-card px-2 py-0.5 text-[11px] text-status-pending"
           >
             {txs.length} 笔
           </Badge>
@@ -69,7 +71,7 @@ const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
         </span>
       </header>
 
-      <p className="border-b border-status-pending/15 px-4 py-2.5 text-[11px] leading-5 text-muted-foreground md:px-5">
+      <p className="border-b border-border/60 px-5 py-3 text-[11px] leading-5 text-muted-foreground">
         交易已经广播出去，但还没进区块，会先待在{' '}
         <GlossaryTerm term="mempool">待打包池</GlossaryTerm> 里等矿工打包。
         {hasRbf ? (
@@ -85,9 +87,12 @@ const PendingTransactions = ({ txs }: PendingTransactionsProps) => {
         </span>
       </p>
 
-      <ul className="divide-y divide-status-pending/15">
+      <ul className="divide-y divide-border/60">
         {txs.map((tx: BtcTxItem) => (
-          <li key={tx.txid} className="px-4 py-3.5 md:px-5">
+          <li
+            key={tx.txid}
+            className="px-5 py-4 transition-colors hover:bg-secondary/40"
+          >
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5">

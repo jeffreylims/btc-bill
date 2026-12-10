@@ -10,8 +10,8 @@ const AccountBillDocumentPanel = ({
   bill,
   billText,
 }: AccountBillDocumentPanelProps) => (
-  <section className="receipt-edge overflow-hidden rounded-lg border border-border bg-card">
-    <div className="border-b border-dashed border-border px-4 py-3">
+  <section className="surface-card overflow-hidden">
+    <div className="border-b border-dashed border-border/60 px-4 py-3">
       <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
         {bill.symbol} 链上账单
       </p>

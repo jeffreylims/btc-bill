@@ -100,7 +100,7 @@ const AdminRecordTableSkeleton = () => (
     {Array.from({ length: 7 }).map((_item, index) => (
       <div
         key={index}
-        className="flex items-center gap-4 rounded-md border border-border/60 px-3 py-3"
+        className="flex items-center gap-4 rounded-[14px] bg-secondary/50 px-3 py-3"
       >
         <Skeleton className="h-3 w-24 shrink-0" />
         <Skeleton className="h-3 min-w-0 flex-1" />
@@ -128,7 +128,7 @@ const AdminRecordTable = ({
 
   return (
     <div
-      className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+      className="surface-card overflow-hidden"
       aria-busy={loading}
     >
       <div className="h-0.5 bg-secondary" aria-hidden="true">
@@ -145,6 +145,7 @@ const AdminRecordTable = ({
         <AdminRecordTableSkeleton />
       ) : (
         <Table<AdminQueryRecord>
+          className="[&_.ant-table-thead_th]:bg-secondary/55! [&_.ant-table-tbody_tr:hover_td]:bg-secondary/40!"
           columns={columns}
           dataSource={records}
           rowKey="id"
@@ -164,7 +165,7 @@ const AdminRecordTable = ({
         />
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-secondary/30 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-secondary/30 px-4 py-3">
         <p className="tnum text-[11px] text-muted-foreground">
           共 {total} 条 · {pageStart}–{pageEnd}
         </p>
@@ -173,7 +174,7 @@ const AdminRecordTable = ({
             type="button"
             variant="outline"
             size="sm"
-            className="h-8 rounded-md px-2.5"
+            className="h-8 rounded-full border-border/60 px-3 text-[12px]"
             disabled={loading || page <= 1}
             onClick={() => onPageChange(page - 1)}
             aria-label="上一页"
@@ -188,7 +189,7 @@ const AdminRecordTable = ({
             type="button"
             variant="outline"
             size="sm"
-            className="h-8 rounded-md px-2.5"
+            className="h-8 rounded-full border-border/60 px-3 text-[12px]"
             disabled={loading || page >= totalPages}
             onClick={() => onPageChange(page + 1)}
             aria-label="下一页"

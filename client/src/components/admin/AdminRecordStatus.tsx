@@ -7,10 +7,10 @@ interface AdminRecordStatusProps {
 const AdminRecordStatus = ({ success }: AdminRecordStatusProps) => (
   <span
     className={cn(
-      'inline-flex h-5 items-center gap-1.5 rounded border px-1.5 text-[11px] font-medium',
+      'inline-flex h-[22px] items-center gap-1.5 rounded-full px-2 text-[11px] font-medium',
       success
-        ? 'border-status-income/25 bg-status-income-soft text-status-income'
-        : 'border-status-expense/25 bg-status-expense-soft text-status-expense',
+        ? 'bg-status-income-soft text-status-income'
+        : 'bg-status-expense-soft text-status-expense',
     )}
   >
     <span
@@ -18,6 +18,7 @@ const AdminRecordStatus = ({ success }: AdminRecordStatusProps) => (
         'size-1.5 rounded-full',
         success ? 'bg-status-income' : 'bg-status-expense',
       )}
+      aria-hidden="true"
     />
     {success ? '成功' : '失败'}
   </span>

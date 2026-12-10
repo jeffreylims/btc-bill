@@ -15,7 +15,7 @@ interface TxInputTypesProps {
 const TxInputTypes = ({ inputs, className }: TxInputTypesProps) => {
   if (inputs.length === 0) {
     return (
-      <span className={cn('text-[10px] text-muted-foreground', className)}>
+      <span className={cn('text-[11px] text-muted-foreground', className)}>
         —
       </span>
     );

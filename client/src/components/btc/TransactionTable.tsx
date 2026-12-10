@@ -146,7 +146,7 @@ const TransactionTable = ({ txs }: TransactionTableProps) => {
               size="sm"
               aria-expanded={isExpanded}
               aria-label={`${isExpanded ? '收起' : '查看'}交易 ${shortenMiddle(record.txid, 6, 4)} 详情`}
-              className="h-7 gap-1 px-2 text-[11px] text-primary"
+              className="h-7 gap-1 rounded-full px-2.5 text-[11px] text-primary"
               onClick={() => {
                 setExpandedKeys((previous: string[]) =>
                   isExpanded
@@ -171,21 +171,24 @@ const TransactionTable = ({ txs }: TransactionTableProps) => {
   );
 
   return (
-    <Table<BtcTxItem>
-      columns={columns}
-      dataSource={txs}
-      rowKey="txid"
-      pagination={false}
-      size="middle"
-      expandable={{
-        expandedRowKeys: expandedKeys,
-        expandedRowRender: (record: BtcTxItem) => (
-          <TransactionDetail tx={record} />
-        ),
-        showExpandColumn: false,
-      }}
-      scroll={{ x: 1080, y: 520 }}
-    />
+    <div className="[&_.ant-table-thead_th]:bg-secondary/55! [&_.ant-table-thead_th]:text-[11px]! [&_.ant-table-thead_th]:text-muted-foreground! [&_.ant-table-tbody_td]:border-border/60!">
+      <Table<BtcTxItem>
+        columns={columns}
+        dataSource={txs}
+        rowKey="txid"
+        pagination={false}
+        size="middle"
+        expandable={{
+          expandedRowKeys: expandedKeys,
+          expandedRowClassName: () => 'bg-secondary/45',
+          expandedRowRender: (record: BtcTxItem) => (
+            <TransactionDetail tx={record} />
+          ),
+          showExpandColumn: false,
+        }}
+        scroll={{ x: 1080, y: 520 }}
+      />
+    </div>
   );
 };
 

@@ -33,10 +33,10 @@ const EthConfirmedTransactions = ({
   const failedCount = txs.filter((tx: EthTxItem) => tx.isError).length;
 
   return (
-    <section className="rounded-lg border border-border bg-card">
-      <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-4 py-3 md:px-5">
+    <section className="surface-card overflow-hidden">
+      <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border/60 px-5 py-4">
         <div>
-          <h2 className="text-sm font-semibold">逐笔明细</h2>
+          <h2 className="text-[14px] font-semibold">逐笔明细</h2>
           <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
             按北京时间从新到旧；失败交易也列出来，但转账金额不记到账
           </p>
@@ -51,11 +51,14 @@ const EthConfirmedTransactions = ({
         <EthTransactionTable txs={txs} />
       </div>
 
-      <div className="divide-y divide-border lg:hidden">
+      <div className="divide-y divide-border/60 lg:hidden">
         {txs.map((tx: EthTxItem) => {
           const isExpanded = expandedHash === tx.hash;
           return (
-            <article key={tx.hash} className="space-y-2 px-4 py-3">
+            <article
+              key={tx.hash}
+              className="space-y-2 px-5 py-4 transition-colors hover:bg-secondary/40"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <DirectionBadge

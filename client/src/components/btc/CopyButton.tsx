@@ -77,6 +77,7 @@ const CopyButton = ({
       onClick={handleCopy}
       aria-label={isIconOnly ? (copied ? '已复制' : '复制') : undefined}
       className={cn(
+        'rounded-full',
         copied && 'border-status-income text-status-income',
         className,
       )}

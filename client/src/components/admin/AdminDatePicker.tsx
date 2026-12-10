@@ -39,7 +39,7 @@ const AdminDatePicker = forwardRef<
           type="button"
           variant="outline"
           className={cn(
-            'h-10 w-full justify-start rounded-md px-3 text-left font-normal',
+            'h-10 w-full justify-start rounded-[12px] border-border/60 px-3 text-left font-normal',
             !value && 'text-muted-foreground',
           )}
         >
@@ -61,7 +61,7 @@ const AdminDatePicker = forwardRef<
           autoFocus
         />
         {value ? (
-          <div className="border-t border-border p-2">
+          <div className="border-t border-border/60 p-2">
             <Button
               type="button"
               variant="ghost"

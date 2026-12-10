@@ -33,7 +33,7 @@ const AddressList = ({ title, emptyText, items }: AddressListProps) => (
     {items.length === 0 ? (
       <p className="mt-2 text-[11px] text-muted-foreground">{emptyText}</p>
     ) : (
-      <ul className="mt-1.5 max-h-48 divide-y divide-border/60 overflow-y-auto rounded-md border border-border/70 bg-card/60">
+      <ul className="surface-soft mt-1.5 max-h-48 divide-y divide-border/60 overflow-y-auto">
         {items.map((item: BtcTxAddress) => (
           <li
             key={item.address}
@@ -66,7 +66,7 @@ const AddressList = ({ title, emptyText, items }: AddressListProps) => (
 );
 
 const TransactionDetail = ({ tx }: TransactionDetailProps) => (
-  <div className="rounded-md border border-border bg-background/70 p-3 md:p-4">
+  <div className="surface-inset p-4 md:p-5">
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[11px] md:grid-cols-4">
       <div>
         <dt className="text-muted-foreground">实际金额</dt>
@@ -149,7 +149,7 @@ const TransactionDetail = ({ tx }: TransactionDetailProps) => (
       </div>
     </dl>
 
-    <div className="mt-4 grid gap-4 border-t border-border/70 pt-3 md:grid-cols-2">
+    <div className="mt-4 grid gap-4 border-t border-border/60 pt-4 md:grid-cols-2">
       <AddressList
         title={`输入地址（资金来源，${tx.inputAddresses.length} 个）`}
         emptyText="这笔交易没有可展示的输入地址。"

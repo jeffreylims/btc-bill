@@ -7,7 +7,7 @@ interface EthLimitsNoticeProps {
 }
 
 const EthLimitsNotice = ({ bill }: EthLimitsNoticeProps) => (
-  <section className="rounded-lg border border-dashed border-border bg-muted/40 px-4 py-3 md:px-5">
+  <section className="surface-soft border border-dashed border-border/60 px-4 py-3 md:px-5">
     <div className="flex items-start gap-2">
       <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 space-y-1.5 text-[11px] leading-5 text-muted-foreground">

@@ -59,10 +59,10 @@ const TransactionFilters = ({
   onSortChange,
   onReset,
 }: TransactionFiltersProps) => (
-  <div className="border-b border-border bg-muted/30 px-4 py-3 md:px-5">
+  <div className="border-b border-border/60 bg-secondary/30 px-5 py-4">
     <div className="grid gap-3 sm:grid-cols-3">
-      <label className="space-y-1">
-        <span className="block text-[10px] font-medium text-muted-foreground">
+      <label className="space-y-1.5">
+        <span className="block text-[11px] font-medium text-muted-foreground">
           方向
         </span>
         <Select
@@ -71,7 +71,7 @@ const TransactionFilters = ({
             onDirectionChange(value as DirectionFilter)
           }
         >
-          <SelectTrigger className="h-9 w-full bg-card text-[12px]">
+          <SelectTrigger className="h-9 w-full rounded-full bg-card text-[12px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -84,15 +84,15 @@ const TransactionFilters = ({
         </Select>
       </label>
 
-      <label className="space-y-1">
-        <span className="block text-[10px] font-medium text-muted-foreground">
+      <label className="space-y-1.5">
+        <span className="block text-[11px] font-medium text-muted-foreground">
           月份
         </span>
         <Select
           value={month}
           onValueChange={(value: string) => onMonthChange(value)}
         >
-          <SelectTrigger className="h-9 w-full bg-card text-[12px]">
+          <SelectTrigger className="h-9 w-full rounded-full bg-card text-[12px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent className="max-h-64">
@@ -106,15 +106,15 @@ const TransactionFilters = ({
         </Select>
       </label>
 
-      <label className="space-y-1">
-        <span className="block text-[10px] font-medium text-muted-foreground">
+      <label className="space-y-1.5">
+        <span className="block text-[11px] font-medium text-muted-foreground">
           排序
         </span>
         <Select
           value={sort}
           onValueChange={(value: string) => onSortChange(value as TxSortKey)}
         >
-          <SelectTrigger className="h-9 w-full bg-card text-[12px]">
+          <SelectTrigger className="h-9 w-full rounded-full bg-card text-[12px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -129,14 +129,14 @@ const TransactionFilters = ({
     </div>
 
     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-      <p className="tnum text-[10px] text-muted-foreground" aria-live="polite">
+      <p className="tnum text-[11px] text-muted-foreground" aria-live="polite">
         显示 {shownCount} / {totalCount} 笔
       </p>
       <Button
         type="button"
         variant="ghost"
         size="sm"
-        className="h-7 gap-1 px-2 text-[11px]"
+        className="h-7 gap-1 rounded-full px-2.5 text-[11px]"
         disabled={!isDirty}
         onClick={onReset}
       >

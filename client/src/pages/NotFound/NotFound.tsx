@@ -1,71 +1,58 @@
 import { Link } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Bitcoin,
-  FileQuestion,
-} from 'lucide-react';
+import { ArrowLeft, FileQuestion } from 'lucide-react';
 
+import BrandMark from '@client/src/components/BrandMark';
 import { Button } from '@client/src/components/ui/button';
 
 const NotFound = () => (
-  <div className="relative flex min-h-screen flex-col overflow-hidden bg-background px-5 py-5 md:px-8">
-    <div
-      className="paper-grid pointer-events-none absolute inset-0 opacity-50"
-      aria-hidden="true"
-    />
-
-    <header className="relative flex items-center justify-between gap-4">
-      <Link
-        to="/"
-        className="group inline-flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors group-hover:bg-primary/90">
-          <Bitcoin className="size-4" strokeWidth={1.75} />
+  <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <header className="border-b border-border/60">
+      <div className="mx-auto flex h-[68px] w-full max-w-[1120px] items-center justify-between px-5 md:px-8">
+        <Link
+          to="/"
+          className="group flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/15"
+        >
+          <BrandMark />
+          <span className="flex flex-col">
+            <span className="font-display text-[16px] font-semibold leading-none">
+              链上账单
+            </span>
+            <span className="mt-1.5 text-[10px] font-medium tracking-[0.08em] text-muted-foreground">
+              地址检查 · 只读
+            </span>
+          </span>
+        </Link>
+        <span className="rounded-full bg-secondary px-3 py-1.5 text-[11px] text-muted-foreground">
+          页面不存在
         </span>
-        <span className="font-display text-sm font-bold tracking-tight">
-          BTC 链上账单
-        </span>
-      </Link>
-      <span className="inline-flex h-7 items-center rounded border border-border bg-card px-2.5 text-[11px] text-muted-foreground">
-        页面不存在
-      </span>
+      </div>
     </header>
 
-    <main className="relative flex flex-1 items-center justify-center py-10">
-      <section className="w-full max-w-xl rounded-lg border border-border bg-card p-6 shadow-md md:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex size-12 items-center justify-center rounded-md border border-border bg-secondary text-primary">
-            <FileQuestion className="size-5" strokeWidth={1.5} />
-          </div>
-          <span className="tnum text-[11px] font-medium text-muted-foreground">
-            404
-          </span>
+    <main className="flex flex-1 items-center justify-center px-5 py-16 md:px-8">
+      <section className="surface-float rise w-full max-w-lg p-8 text-center md:p-10">
+        <div className="mx-auto flex size-14 items-center justify-center rounded-[18px] bg-secondary text-primary">
+          <FileQuestion className="size-6" />
         </div>
-
-        <p className="mt-6 text-[11px] font-medium tracking-[0.14em] text-primary">
-          页面走丢了
-        </p>
-        <h1 className="mt-2 font-display text-[30px] font-bold leading-tight tracking-tight">
+        <p className="eyebrow mt-6">404</p>
+        <h1 className="font-display mt-2 text-[30px] font-semibold leading-tight">
           这页不在账单里
         </h1>
-        <p className="mt-3 text-[13px] leading-6 text-muted-foreground">
-          链接可能写错了，或者页面已经移动。回到首页粘贴一个 BTC
-          地址，就能重新生成账单。
+        <p className="mx-auto mt-3 max-w-sm text-[13px] leading-6 text-muted-foreground">
+          链接可能写错了，或者页面已经移动。回到首页粘贴一个地址，就能重新生成账单。
         </p>
-
-        <div className="mt-6 border-t border-dashed border-border pt-5">
-          <Button asChild className="h-10 rounded-md">
-            <Link to="/">
-              <ArrowLeft className="size-3.5" />
-              返回首页
-            </Link>
-          </Button>
-        </div>
+        <Button asChild size="lg" className="mt-7">
+          <Link to="/">
+            <ArrowLeft className="size-4" />
+            返回首页
+          </Link>
+        </Button>
       </section>
     </main>
 
-    <footer className="relative border-t border-border pt-3 text-[11px] text-muted-foreground">
-      只读 · 公开链上数据，不构成投资建议。
+    <footer className="mx-auto w-full max-w-[1120px] px-5 py-6 md:px-8">
+      <p className="border-t border-border/70 pt-4 text-[11px] text-muted-foreground">
+        只陈述链上已发生的记录
+      </p>
     </footer>
   </div>
 );

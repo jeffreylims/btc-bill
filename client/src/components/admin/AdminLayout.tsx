@@ -6,9 +6,10 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, ShieldCheck } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { toast } from 'sonner';
 
+import BrandMark from '@client/src/components/BrandMark';
 import { Button } from '@client/src/components/ui/button';
 import {
   useAdminLogout,
@@ -69,33 +70,42 @@ const AdminLayout = () => {
   };
 
   return (
-    <div className="relative min-h-screen bg-background text-foreground">
-      <div
-        className="paper-grid pointer-events-none fixed inset-0 z-0 opacity-40"
-        aria-hidden="true"
-      />
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5 md:px-8">
-          <Link
-            to="/"
-            aria-label="返回前台首页"
-            className="group flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors group-hover:bg-primary/90">
-              <ShieldCheck className="size-4" strokeWidth={1.75} />
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate font-display text-sm font-semibold tracking-tight">
-                BTC 链上账单
-              </span>
-              <span className="block text-[10px] tracking-[0.14em] text-muted-foreground">
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-30 border-b border-border/60 bg-background/85 backdrop-blur">
+        <div className="mx-auto flex max-w-[1120px] flex-col gap-3 px-5 md:h-[68px] md:flex-row md:items-center md:gap-6 md:px-8">
+          <div className="flex h-[68px] w-full items-center gap-3 md:contents">
+            <Link
+              to="/"
+              aria-label="返回前台首页"
+              className="flex min-w-0 items-center gap-2.5 rounded-full focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/15"
+            >
+              <BrandMark className="size-8 rounded-[10px]" />
+              <span className="min-w-0 truncate font-display text-[15px] font-semibold tracking-tight">
                 管理后台
               </span>
-            </span>
-          </Link>
+            </Link>
+
+            <div className="ml-auto flex items-center gap-2 md:order-3 md:ml-0">
+              {session?.username ? (
+                <span className="hidden max-w-[140px] truncate text-[12px] text-muted-foreground sm:inline">
+                  {session.username}
+                </span>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 rounded-full px-3 text-[12px] text-muted-foreground hover:text-foreground"
+                onClick={handleLogout}
+                disabled={logoutMutation.isPending}
+              >
+                <LogOut className="size-3.5" />
+                {logoutMutation.isPending ? '退出中' : '退出登录'}
+              </Button>
+            </div>
+          </div>
 
           <nav
-            className="order-3 flex w-full items-center gap-1 sm:order-none sm:w-auto"
+            className="order-3 -mx-1 flex w-full items-center gap-1.5 overflow-x-auto pb-3 md:order-2 md:mx-0 md:ml-auto md:w-auto md:overflow-visible md:pb-0"
             aria-label="后台导航"
           >
             {NAV_ITEMS.map((item) => (
@@ -105,10 +115,10 @@ const AdminLayout = () => {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    'rounded-md border px-3 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                    'shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/15',
                     isActive
-                      ? 'border-primary/20 bg-primary/10 font-medium text-primary'
-                      : 'border-transparent text-muted-foreground hover:border-border hover:bg-secondary/60 hover:text-foreground',
+                      ? 'bg-primary font-medium text-primary-foreground shadow-[0_1px_2px_0_hsl(170_24%_10%/0.08)]'
+                      : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground',
                   )
                 }
               >
@@ -116,28 +126,10 @@ const AdminLayout = () => {
               </NavLink>
             ))}
           </nav>
-
-          <div className="ml-auto flex items-center gap-2">
-            {session?.username ? (
-              <span className="hidden text-[12px] text-muted-foreground sm:inline">
-                {session.username}
-              </span>
-            ) : null}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 rounded-md px-2.5"
-              onClick={handleLogout}
-              disabled={logoutMutation.isPending}
-            >
-              <LogOut className="size-3.5" />
-              {logoutMutation.isPending ? '退出中' : '退出'}
-            </Button>
-          </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-[1200px] space-y-6 px-5 py-7 md:px-8 md:py-9">
+      <main className="mx-auto max-w-[1120px] px-5 py-7 md:px-8 md:py-9">
         <Outlet />
       </main>
     </div>

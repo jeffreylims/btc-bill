@@ -12,10 +12,10 @@ const AccountStatusBadge = ({ tx, className }: AccountStatusBadgeProps) => (
   <Badge
     variant="outline"
     className={cn(
-      'rounded px-1.5 py-0 text-[11px] font-medium',
+      'rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium',
       tx.isError
-        ? 'border-status-expense/25 bg-status-expense-soft text-status-expense'
-        : 'border-status-income/25 bg-status-income-soft text-status-income',
+        ? 'bg-status-expense-soft text-status-expense'
+        : 'bg-status-income-soft text-status-income',
       className,
     )}
   >

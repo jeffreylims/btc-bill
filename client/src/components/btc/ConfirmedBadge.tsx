@@ -10,10 +10,10 @@ const ConfirmedBadge = ({ confirmed, className }: ConfirmedBadgeProps) => (
   <Badge
     variant="outline"
     className={cn(
-      'rounded px-1.5 py-0 text-[11px] font-medium',
+      'rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium',
       confirmed
-        ? 'border-status-income/25 bg-status-income-soft text-status-income'
-        : 'border-status-pending/30 bg-status-pending-soft text-status-pending',
+        ? 'border-transparent bg-status-income-soft text-status-income'
+        : 'border-transparent bg-status-pending-soft text-status-pending',
       className,
     )}
   >

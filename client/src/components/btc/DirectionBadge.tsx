@@ -6,9 +6,9 @@ import {
 } from '@shared/api.interface';
 
 const DIRECTION_STYLES: Record<BtcDirection, string> = {
-  in: 'border-status-income/25 bg-status-income-soft text-status-income',
-  out: 'border-status-expense/25 bg-status-expense-soft text-status-expense',
-  self: 'border-status-self/25 bg-status-self-soft text-status-self',
+  in: 'bg-status-income-soft text-status-income',
+  out: 'bg-status-expense-soft text-status-expense',
+  self: 'bg-status-self-soft text-status-self',
 };
 
 interface DirectionBadgeProps {
@@ -27,9 +27,9 @@ const DirectionBadge = ({
   <Badge
     variant="outline"
     className={cn(
-      'rounded px-1.5 py-0 text-[11px] font-medium',
+      'rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium',
       isCoinbase || isSpecialInflow
-        ? 'border-primary/25 bg-primary/5 text-primary'
+        ? 'border-transparent bg-primary/8 text-primary'
         : DIRECTION_STYLES[direction],
       className,
     )}

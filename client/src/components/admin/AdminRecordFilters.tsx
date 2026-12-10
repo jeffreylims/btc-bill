@@ -87,7 +87,7 @@ const AdminRecordFilters = ({
   };
 
   return (
-    <div className="rounded-lg border border-border bg-card p-5 shadow-sm md:p-6">
+    <div className="surface-card p-5 md:p-6">
       <Form {...form}>
         <form
           noValidate
@@ -105,7 +105,7 @@ const AdminRecordFilters = ({
                 <FormControl>
                   <Input
                     placeholder="输入地址片段，支持模糊匹配"
-                    className="tnum h-10 rounded-md text-[13px]"
+                    className="tnum h-10 rounded-[12px] text-[13px]"
                     {...field}
                   />
                 </FormControl>
@@ -171,7 +171,7 @@ const AdminRecordFilters = ({
                       ref={field.ref}
                       onBlur={field.onBlur}
                       aria-label="按查询结果筛选"
-                      className="h-10 rounded-md bg-card text-[13px]"
+                      className="h-10 rounded-[12px] bg-background text-[13px]"
                     >
                       <SelectValue placeholder="全部结果" />
                     </SelectTrigger>
@@ -190,7 +190,7 @@ const AdminRecordFilters = ({
           <div className="flex gap-2 md:col-span-2 xl:col-span-1">
             <Button
               type="submit"
-              className="h-10 rounded-md"
+              className="h-10 rounded-[12px] text-[13px] font-medium"
               disabled={isBusy}
             >
               <Search className="size-3.5" />
@@ -199,7 +199,7 @@ const AdminRecordFilters = ({
             <Button
               type="button"
               variant="outline"
-              className="h-10 rounded-md"
+              className="h-10 rounded-[12px] border-border/60 text-[13px]"
               onClick={handleReset}
               disabled={isBusy}
             >

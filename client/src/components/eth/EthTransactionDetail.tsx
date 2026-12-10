@@ -40,7 +40,7 @@ const AddressLink = ({
     <div className="flex flex-wrap items-center gap-1.5">
       <span className="text-[10px] text-muted-foreground">{label}</span>
       {isSelf ? (
-        <span className="rounded-sm border border-primary/25 bg-accent px-1 py-0.5 text-[9px] text-primary">
+        <span className="rounded-full bg-primary/8 px-1.5 py-0.5 text-[9px] text-primary">
           本地址
         </span>
       ) : null}
@@ -69,7 +69,7 @@ const Field = ({
 );
 
 const EthTransactionDetail = ({ tx }: EthTransactionDetailProps) => (
-  <div className="space-y-4 rounded-md border border-border bg-background/60 p-4">
+  <div className="surface-inset space-y-4 p-4">
     <div className="flex flex-wrap items-start gap-2">
       <DirectionBadge direction={tx.direction} isCoinbase={false} />
       <EthStatusBadge isError={tx.isError} />
@@ -125,7 +125,7 @@ const EthTransactionDetail = ({ tx }: EthTransactionDetailProps) => (
       </Field>
     </div>
 
-    <div className="grid gap-4 border-t border-dashed border-border pt-3 sm:grid-cols-2">
+    <div className="grid gap-4 border-t border-dashed border-border/60 pt-3 sm:grid-cols-2">
       <AddressLink
         address={tx.from}
         isSelf={tx.direction !== 'in'}
@@ -147,7 +147,7 @@ const EthTransactionDetail = ({ tx }: EthTransactionDetailProps) => (
       )}
     </div>
 
-    <div className="border-t border-dashed border-border pt-3">
+    <div className="border-t border-dashed border-border/60 pt-3">
       <p className="text-[10px] text-muted-foreground">交易哈希</p>
       <UniversalLink
         to={`https://etherscan.io/tx/${tx.hash}`}

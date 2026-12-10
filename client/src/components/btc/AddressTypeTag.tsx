@@ -19,7 +19,7 @@ const AddressTypeTag = ({
 }: AddressTypeTagProps) => (
   <span
     className={cn(
-      'inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-[10px] leading-4 text-muted-foreground',
+      'inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] leading-4 text-muted-foreground',
       className,
     )}
   >

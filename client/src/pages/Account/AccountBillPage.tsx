@@ -26,35 +26,35 @@ import {
 import { cn } from '@/lib/utils';
 
 const AccountBillSkeleton = () => (
-  <div className="space-y-5">
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {Array.from({ length: 4 }).map((_, index) => (
-        <div
-          key={index}
-          className="rounded-lg border border-border bg-card p-5 md:p-6"
-        >
-          <Skeleton className="h-3 w-20" />
-          <Skeleton className="mt-3 h-6 w-36" />
-          <Skeleton className="mt-2 h-3 w-48" />
-        </div>
-      ))}
-    </div>
-    <section className="rounded-lg border border-border bg-card">
-      <div className="border-b border-border px-4 py-3 md:px-5">
+  <div className="space-y-4 md:space-y-5">
+    <section className="surface-card p-5 md:p-6">
+      <Skeleton className="h-3 w-20" />
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div key={index} className="surface-soft p-4">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="mt-3 h-6 w-36" />
+            <Skeleton className="mt-2 h-3 w-48" />
+          </div>
+        ))}
+      </div>
+    </section>
+    <section className="surface-card overflow-hidden">
+      <div className="border-b border-border/60 px-5 py-4">
         <Skeleton className="h-4 w-24" />
         <Skeleton className="mt-2 h-3 w-64" />
       </div>
-      <div className="space-y-3 p-4 md:p-5">
+      <div className="space-y-3 p-5">
         {Array.from({ length: 5 }).map((_, index) => (
           <Skeleton key={index} className="h-8 w-full" />
         ))}
       </div>
     </section>
-    <section className="rounded-lg border border-border bg-card">
-      <div className="border-b border-border px-4 py-3 md:px-5">
+    <section className="surface-card overflow-hidden">
+      <div className="border-b border-border/60 px-5 py-4">
         <Skeleton className="h-4 w-20" />
       </div>
-      <div className="space-y-4 p-4 md:p-5">
+      <div className="space-y-4 p-5">
         {Array.from({ length: 6 }).map((_, index) => (
           <Skeleton key={index} className="h-10 w-full" />
         ))}
@@ -64,11 +64,21 @@ const AccountBillSkeleton = () => (
 );
 
 const InvalidAddressState = ({ message }: { message: string }) => (
-  <div className="mx-auto max-w-lg rounded-lg border border-border bg-card p-6 text-center">
-    <h1 className="text-base font-semibold">这个地址暂时无法生成账单</h1>
-    <p className="mt-2 text-sm leading-6 text-muted-foreground">{message}</p>
-    <Button asChild className="mt-5">
-      <Link to="/">重新输入地址</Link>
+  <div className="mx-auto flex min-h-[56vh] max-w-lg flex-col items-center justify-center text-center">
+    <span className="flex size-14 items-center justify-center rounded-[18px] bg-destructive/8 text-destructive">
+      <AlertTriangle className="size-6" />
+    </span>
+    <h1 className="font-display mt-5 text-[26px] font-semibold">
+      这个地址暂时无法生成账单
+    </h1>
+    <p className="mt-2.5 text-[13px] leading-6 text-muted-foreground">
+      {message}
+    </p>
+    <Button asChild className="mt-6">
+      <Link to="/">
+        <ArrowLeft className="size-4" />
+        重新输入地址
+      </Link>
     </Button>
   </div>
 );
@@ -91,17 +101,17 @@ const AccountBillView = ({
   );
 
   return (
-    <div className="space-y-5">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5 md:space-y-6">
+      <header className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            className="inline-flex items-center gap-1.5 rounded-full bg-secondary/70 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
           >
-            <ArrowLeft className="size-4" />
+            <ArrowLeft className="size-3.5" />
             换一个地址
           </Link>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {bill ? (
               <div className="hidden md:block">
                 <AccountBillActions bill={bill} billText={billText} />
@@ -111,6 +121,7 @@ const AccountBillView = ({
               type="button"
               variant="ghost"
               size="sm"
+              className="rounded-full text-muted-foreground hover:text-foreground"
               onClick={() => void refetch()}
               disabled={isFetching || isLoading}
               aria-label="刷新账单"
@@ -129,31 +140,33 @@ const AccountBillView = ({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
-            {chainConfig?.name ?? bill?.symbol ?? chain.toUpperCase()} 账单
-          </p>
-          <span className="rounded-sm border border-primary/20 bg-accent px-2 py-0.5 text-[11px] text-primary">
-            {chainConfig?.addressLabel ??
-              (chain === 'tron' ? 'T 地址' : 'Solana 地址')}
-          </span>
-          {bill ? (
-            <span className="text-[11px] text-muted-foreground">
-              生成于 {formatGeneratedAt(bill.generatedAt)}（北京时间）
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-medium text-foreground">
+              {chainConfig?.name ?? bill?.symbol ?? chain.toUpperCase()} 账单
             </span>
-          ) : null}
-        </div>
+            <span className="rounded-full bg-secondary px-2.5 py-1 text-[11px] text-muted-foreground">
+              {chainConfig?.addressLabel ??
+                (chain === 'tron' ? 'T 地址' : 'Solana 地址')}
+            </span>
+            {bill ? (
+              <span className="text-[11px] text-muted-foreground">
+                生成于 {formatGeneratedAt(bill.generatedAt)}（北京时间）
+              </span>
+            ) : null}
+          </div>
 
-        <div className="flex items-start gap-2">
-          <h1 className="tnum break-all text-lg font-semibold leading-7 md:text-xl">
-            {address}
-          </h1>
-          <CopyButton value={address} size="icon" className="mt-0.5 shrink-0" />
+          <div className="flex items-start gap-2">
+            <h1 className="tnum break-all text-[15px] font-medium leading-6 md:text-base">
+              {address}
+            </h1>
+            <CopyButton
+              value={address}
+              size="icon"
+              className="mt-0.5 shrink-0"
+            />
+          </div>
         </div>
-        <p className="text-[11px] leading-5 text-muted-foreground">
-          先看这个地址能不能打钱、为什么，需要时再展开完整流水。数据来自{' '}
-          {bill?.dataSourceName ?? chainConfig?.dataSourceName ?? '公开接口'}。
-        </p>
       </header>
 
       <VerdictPanel chain={chain} address={address} />
@@ -162,11 +175,15 @@ const AccountBillView = ({
         {isLoading ? <AccountBillSkeleton /> : null}
 
         {isError ? (
-        <section className="rounded-lg border border-destructive/25 bg-card p-6">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
+        <section className="surface-card p-6 md:p-7">
+          <div className="flex items-start gap-4">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-destructive/8 text-destructive">
+              <AlertTriangle className="size-[18px]" />
+            </span>
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold">账单暂时没有拉下来</h2>
+              <h2 className="text-[15px] font-semibold">
+                账单暂时没有拉下来
+              </h2>
               <p className="mt-1.5 break-words text-sm leading-6 text-muted-foreground">
                 {getChainErrorMessage(
                   error,

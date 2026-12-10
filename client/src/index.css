@@ -1,4 +1,4 @@
-@import url("https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500&display=swap");
+@import url("https://miaoda.feishu.cn/fonts/css2?family=Manrope:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap");
 @import '@lark-apaas/client-toolkit/lib/index.css';
 @import "tw-animate-css";
 @import "./tailwind-theme.css";
@@ -6,57 +6,72 @@
 
 @config "../../tailwind.config.ts";
 
+html {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: var(--background);
+}
+
+::selection {
+  background: hsl(170 32% 88%);
+  color: var(--foreground);
+}
+
 .tnum {
-  font-family: var(--font-mono);
+  font-family: 'Manrope', var(--font-sans);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .font-display {
   font-family: var(--font-sans);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.045em;
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--muted-foreground);
+}
+
+.surface-card {
+  background: var(--card);
+  border-radius: 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+.surface-float {
+  background: var(--card);
+  border-radius: 22px;
+  box-shadow: var(--shadow-md);
+}
+
+.surface-soft {
+  background: var(--secondary);
+  border-radius: 18px;
+}
+
+.surface-inset {
+  background: var(--muted);
+  border-radius: 16px;
 }
 
 .lucide {
-  stroke-width: 1.75;
-}
-
-.paper-grid {
-  background-image:
-    linear-gradient(to right, hsl(32 30% 88% / 0.45) 1px, transparent 1px),
-    linear-gradient(to bottom, hsl(32 30% 88% / 0.3) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
-.receipt-edge {
-  position: relative;
-}
-
-.receipt-edge::before {
-  content: "";
-  position: absolute;
-  top: -4px;
-  left: 12px;
-  right: 12px;
-  height: 8px;
-  background-image: radial-gradient(
-    circle at 4px 4px,
-    var(--background) 3.5px,
-    transparent 4px
-  );
-  background-size: 10px 8px;
-  background-repeat: repeat-x;
-  pointer-events: none;
+  stroke-width: 1.6;
 }
 
 .rise {
-  animation: rise 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: rise 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -72,20 +87,25 @@
 }
 
 .ant-table-thead > tr > th {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--muted-foreground) !important;
-  background: var(--muted) !important;
+  background: transparent !important;
   border-color: var(--border) !important;
+  padding-top: 14px !important;
+  padding-bottom: 14px !important;
 }
 
 .ant-table-tbody > tr > td {
   border-color: var(--border) !important;
   background: transparent;
+  padding-top: 16px !important;
+  padding-bottom: 16px !important;
 }
 
 .ant-table-tbody > tr:hover > td {
-  background: var(--accent) !important;
+  background: hsl(166 18% 96%) !important;
 }
 
 .ant-table-cell-fix-left,

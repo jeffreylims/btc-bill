@@ -16,12 +16,12 @@ const LimitsNotice = ({
   truncated,
 }: LimitsNoticeProps) => {
   return (
-    <div className="rounded-lg border border-border bg-card p-4 md:p-5">
-      <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-        <Info className="size-3.5 text-primary" />
+    <div className="surface-soft p-5 md:p-6">
+      <p className="flex items-center gap-1.5 text-[14px] font-semibold tracking-[-0.01em] text-foreground">
+        <Info className="size-4 text-primary" />
         账单范围与限制
       </p>
-      <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] leading-6 text-muted-foreground">
+      <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] leading-5 text-muted-foreground">
         <li>
           公开接口每次只返回最近一批记录（通常最多 50 笔已确认、50
           笔待打包），不是完整历史。上游统计显示本地址共有{' '}

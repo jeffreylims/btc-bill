@@ -1,3 +1,5 @@
+import { CalendarRange } from 'lucide-react';
+
 import type { BtcMonthlySummary, BtcTxItem } from '@shared/api.interface';
 import {
   formatBtc,
@@ -30,28 +32,35 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
   const totals = getConfirmedTotals(confirmedTxs);
 
   return (
-    <section className="rounded-lg border border-border bg-card">
-      <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-4 py-3 md:px-5">
+    <section className="surface-card overflow-hidden">
+      <header className="flex flex-wrap items-end justify-between gap-2 border-b border-border/60 px-5 py-4">
         <div>
-          <h2 className="text-sm font-semibold">每月收付</h2>
-          <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+          <h2 className="text-[14px] font-semibold tracking-[-0.01em]">
+            每月收付
+          </h2>
+          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
             按北京时间归月，只算下面明细里已确认的交易
           </p>
         </div>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="text-[11px] leading-5 text-muted-foreground">
           {summaries.length} 个月 · {totals.count} 笔
         </span>
       </header>
 
       {summaries.length === 0 ? (
-        <p className="px-5 py-10 text-center text-sm text-muted-foreground">
-          还没有已确认交易，暂时算不出每月收付。
-        </p>
+        <div className="flex flex-col items-center px-6 py-12 text-center">
+          <span className="flex size-12 items-center justify-center rounded-[16px] bg-secondary text-primary">
+            <CalendarRange className="size-5" />
+          </span>
+          <p className="mt-4 text-[14px] font-semibold tracking-[-0.01em]">
+            还没有已确认交易，暂时算不出每月收付。
+          </p>
+        </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="hidden w-full min-w-[580px] text-[13px] md:table">
             <thead>
-              <tr className="border-b border-border bg-muted/70 text-[11px] text-muted-foreground">
+              <tr className="border-b border-border/60 bg-secondary/55 text-[11px] text-muted-foreground">
                 <th className="px-4 py-2.5 text-left font-medium md:px-5">
                   月份
                 </th>
@@ -71,7 +80,7 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
               {summaries.map((month: BtcMonthlySummary) => (
                 <tr
                   key={month.month}
-                  className="border-b border-border/70 transition-colors last:border-0 hover:bg-accent/60"
+                  className="border-b border-border/60 transition-colors last:border-0 hover:bg-secondary/40"
                 >
                   <td className="px-4 py-3 font-medium md:px-5">
                     {formatMonthLabel(month.month)}
@@ -108,7 +117,7 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
                   </td>
                 </tr>
               ))}
-              <tr className="border-t border-border bg-muted/50 text-[12px] font-medium">
+              <tr className="border-t border-border/60 bg-secondary/45 text-[12px] font-medium">
                 <td className="px-4 py-3 md:px-5">合计</td>
                 <td className="tnum px-3 py-3 text-right">
                   {totals.count}
@@ -147,7 +156,7 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
       )}
 
       {summaries.length === 0 ? null : (
-        <div className="divide-y divide-border md:hidden">
+        <div className="divide-y divide-border/60 md:hidden">
           {summaries.map((month: BtcMonthlySummary) => (
             <div key={month.month} className="px-4 py-3">
               <div className="flex items-baseline justify-between gap-2">
@@ -193,7 +202,7 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
               </div>
             </div>
           ))}
-          <div className="bg-muted/50 px-4 py-3">
+          <div className="bg-secondary/45 px-4 py-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-[12px] font-medium">
                 合计 · {totals.count} 笔
@@ -232,7 +241,7 @@ const MonthlySummary = ({ summaries, confirmedTxs }: MonthlySummaryProps) => {
         </div>
       )}
 
-      <p className="border-t border-dashed border-border px-4 py-3 text-[11px] leading-5 text-muted-foreground md:px-5">
+      <p className="border-t border-dashed border-border/60 px-5 py-4 text-[11px] leading-5 text-muted-foreground">
         金额先按 <GlossaryTerm term="sat">聪</GlossaryTerm>{' '}
         汇总，再换算成 <GlossaryTerm term="btc">BTC</GlossaryTerm>（1 BTC = 1
         亿聪）。扣款是本地址实际被扣掉的金额，已含本地址付的

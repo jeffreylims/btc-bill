@@ -34,13 +34,13 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
 
   return (
     <section
-      className="rounded-lg border border-border bg-card p-5 md:p-6"
+      className="surface-card p-5 md:p-6"
       data-ai-section-type="card-stat"
     >
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-8">
         <div>
           <div className="flex flex-wrap items-baseline gap-2">
-            <h2 className="text-[11px] font-medium tracking-wide text-muted-foreground">
+            <h2 className="eyebrow">
               <GlossaryTerm term="balance">地址余额</GlossaryTerm>
             </h2>
             <span className="text-[10px] text-muted-foreground">
@@ -78,7 +78,7 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
           ) : null}
 
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="min-w-0 rounded-md border border-border bg-background/60 p-3">
+            <div className="surface-inset min-w-0 p-3.5">
               <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
                 <ArrowDownLeft className="size-3.5 text-status-income" />
                 <GlossaryTerm term="batch">本批</GlossaryTerm>转账到账
@@ -98,7 +98,7 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
                 </p>
               ) : null}
             </div>
-            <div className="min-w-0 rounded-md border border-border bg-background/60 p-3">
+            <div className="surface-inset min-w-0 p-3.5">
               <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
                 <ArrowUpRight className="size-3.5 text-status-expense" />
                 <GlossaryTerm term="batch">本批</GlossaryTerm>扣款
@@ -122,9 +122,9 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
           </div>
         </div>
 
-        <div className="rounded-md border border-border bg-background/60 p-4">
+        <div className="surface-soft p-4 md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
+            <p className="text-[11px] font-semibold text-muted-foreground">
               最近一笔
             </p>
             {latest ? (
@@ -172,7 +172,7 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
           )}
 
           {pendingCount > 0 ? (
-            <p className="mt-3 border-t border-dashed border-border pt-2.5 text-[11px] leading-5 text-status-pending">
+            <p className="mt-3 border-t border-dashed border-border/60 pt-2.5 text-[11px] leading-5 text-status-pending">
               还有 <span className="tnum font-medium">{pendingCount}</span>{' '}
               笔在排队，没算进下面的账单。
             </p>
@@ -180,7 +180,7 @@ const BillConclusion = ({ bill }: BillConclusionProps) => {
         </div>
       </div>
 
-      <p className="mt-5 border-t border-border pt-3 text-[11px] leading-5 text-muted-foreground">
+      <p className="mt-5 border-t border-border/60 pt-3 text-[11px] leading-5 text-muted-foreground">
         口径：余额和 UTXO 是地址全量统计；
         <GlossaryTerm term="batch">本批</GlossaryTerm>
         转账到账/扣款、月度汇总和逐笔明细，只算这次拉到的{' '}

@@ -14,8 +14,8 @@ const EthFailurePanel = ({ tx }: EthFailurePanelProps) => {
   }
 
   return (
-    <div className="overflow-hidden rounded-md border border-destructive/25 bg-destructive/5">
-      <div className="flex items-center gap-2 border-b border-destructive/20 px-3 py-2 text-destructive">
+    <div className="overflow-hidden rounded-[16px] border border-destructive/20 bg-destructive/5">
+      <div className="flex items-center gap-2 border-b border-destructive/15 px-3 py-2 text-destructive">
         <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
         <p className="text-[11px] font-medium">这笔交易失败了</p>
       </div>

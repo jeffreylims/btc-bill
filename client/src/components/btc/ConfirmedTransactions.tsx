@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Inbox } from 'lucide-react';
 import type { BtcTxItem } from '@shared/api.interface';
 
 import { Button } from '@client/src/components/ui/button';
@@ -64,25 +65,30 @@ const ConfirmedTransactions = ({ txs }: ConfirmedTransactionsProps) => {
   };
 
   return (
-    <section className="rounded-lg border border-border bg-card">
-      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3 md:px-5">
+    <section className="surface-card overflow-hidden">
+      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border/60 px-5 py-4">
         <div>
-          <h2 className="text-[14px] font-semibold text-foreground">
+          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-foreground">
             逐笔明细
           </h2>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
+          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
             已确认交易 · 共 {txs.length} 笔；默认时间从新到旧
           </p>
         </div>
-        <p className="hidden text-[10px] text-muted-foreground sm:block">
+        <p className="hidden text-[11px] leading-5 text-muted-foreground sm:block">
           点「详情」查看输入输出地址与地址类型
         </p>
       </header>
 
       {txs.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[12px] text-muted-foreground">
-          这个地址暂时没有已确认的转账记录。
-        </p>
+        <div className="flex flex-col items-center px-6 py-12 text-center">
+          <span className="flex size-12 items-center justify-center rounded-[16px] bg-secondary text-primary">
+            <Inbox className="size-5" />
+          </span>
+          <p className="mt-4 text-[14px] font-semibold tracking-[-0.01em]">
+            这个地址暂时没有已确认的转账记录。
+          </p>
+        </div>
       ) : (
         <>
           <TransactionFilters
@@ -100,15 +106,18 @@ const ConfirmedTransactions = ({ txs }: ConfirmedTransactionsProps) => {
           />
 
           {filtered.length === 0 ? (
-            <div className="px-4 py-8 text-center">
-              <p className="text-[12px] text-muted-foreground">
+            <div className="flex flex-col items-center px-6 py-10 text-center">
+              <span className="flex size-12 items-center justify-center rounded-[16px] bg-secondary text-primary">
+                <Inbox className="size-5" />
+              </span>
+              <p className="mt-4 text-[14px] font-semibold tracking-[-0.01em]">
                 当前筛选条件下没有交易。
               </p>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="mt-3"
+                className="mt-4 rounded-full"
                 onClick={resetFilters}
               >
                 重置筛选
