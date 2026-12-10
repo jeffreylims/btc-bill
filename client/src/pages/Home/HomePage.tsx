@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import type { ChangeEvent, ClipboardEvent, FormEvent } from 'react';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -13,6 +13,7 @@ import {
 
 import { Button } from '@client/src/components/ui/button';
 import { Input } from '@client/src/components/ui/input';
+import { cn } from '@client/src/lib/utils';
 import { checkBtcAddress } from '@client/src/utils/btc';
 
 import ChainSelector, {
@@ -27,6 +28,21 @@ const ADDRESS_HINTS: { prefix: string; label: string }[] = [
   { prefix: '3', label: '开头 · 兼容格式' },
   { prefix: 'bc1', label: '开头 · 新格式' },
 ];
+
+const detectChainByPrefix = (value: string): HomeChain | null => {
+  const normalized = value.trim().toLowerCase();
+  if (normalized.startsWith('0x')) {
+    return 'eth';
+  }
+  if (
+    normalized.startsWith('1') ||
+    normalized.startsWith('3') ||
+    normalized.startsWith('bc1')
+  ) {
+    return 'btc';
+  }
+  return null;
+};
 
 const CHECK_PARTS = [
   {
@@ -52,6 +68,7 @@ const CHECK_PARTS = [
 const HomePage = () => {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
+  const manualChainSelectedRef = useRef(false);
   const [chain, setChain] = useState<HomeChain>('btc');
   const [address, setAddress] = useState('');
   const [error, setError] = useState('');
@@ -78,8 +95,54 @@ const HomePage = () => {
   };
 
   const handleChainChange = (nextChain: HomeChain): void => {
+    manualChainSelectedRef.current = true;
+    if (nextChain === chain) {
+      return;
+    }
     setChain(nextChain);
+    setAddress('');
     setError('');
+  };
+
+  const handleAddressChange = (
+    event: ChangeEvent<HTMLInputElement>,
+  ): void => {
+    const nextAddress = event.target.value;
+    setAddress(nextAddress);
+    if (error) {
+      setError('');
+    }
+    if (manualChainSelectedRef.current) {
+      return;
+    }
+    const detectedChain = detectChainByPrefix(nextAddress);
+    if (detectedChain !== null && detectedChain !== chain) {
+      setChain(detectedChain);
+    }
+  };
+
+  const handleAddressPaste = (
+    event: ClipboardEvent<HTMLInputElement>,
+  ): void => {
+    const pastedAddress = event.clipboardData.getData('text').trim();
+    if (!pastedAddress) {
+      return;
+    }
+    const detectedChain = detectChainByPrefix(pastedAddress);
+    if (detectedChain === null || detectedChain === chain) {
+      return;
+    }
+    event.preventDefault();
+    const target = event.currentTarget;
+    const selectionStart = target.selectionStart ?? address.length;
+    const selectionEnd = target.selectionEnd ?? address.length;
+    const nextAddress =
+      address.slice(0, selectionStart) +
+      pastedAddress +
+      address.slice(selectionEnd);
+    setAddress(nextAddress);
+    setError('');
+    setChain(detectedChain);
   };
 
   return (
@@ -125,22 +188,21 @@ const HomePage = () => {
                   <Input
                     id="btc-address"
                     ref={inputRef}
-                    value={isBtc ? address : ''}
-                    onChange={(event) => {
-                      setAddress(event.target.value);
-                      if (error) {
-                        setError('');
-                      }
-                    }}
+                    value={address}
+                    onChange={handleAddressChange}
+                    onPaste={handleAddressPaste}
                     placeholder={activeChain.placeholder}
                     autoComplete="off"
                     spellCheck={false}
-                    disabled={!isBtc}
+                    aria-disabled={!isBtc}
                     aria-invalid={isBtc && error !== ''}
                     aria-describedby={
                       isBtc && error ? 'btc-address-error' : undefined
                     }
-                    className="tnum h-10 pl-9 text-[13px]"
+                    className={cn(
+                      'tnum h-10 pl-9 text-[13px]',
+                      !isBtc && 'bg-muted/40 text-muted-foreground',
+                    )}
                   />
                 </div>
                 <Button
@@ -188,7 +250,7 @@ const HomePage = () => {
             ) : (
               <p className="mt-3 flex items-start gap-1.5 text-[11px] leading-5 text-muted-foreground">
                 <Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                该链查询暂未开放，当前仅支持 BTC 地址。
+                {activeChain.intro}
               </p>
             )}
           </div>
