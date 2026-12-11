@@ -144,6 +144,8 @@ docker run --rm -v <项目名>_backups:/backups alpine ls -lh /backups          
 | `TRON_BASE_URL` | `https://api.trongrid.io` |
 | `SOL_BASE_URL` | `https://solana-rpc.publicnode.com` |
 | `GRAM_BASE_URL` | `https://toncenter.com/api/v3` |
+| `ETH_RPC_URL` | `https://ethereum-rpc.publicnode.com`；失败交易链上重放用的 EVM RPC，需 archive 历史状态才能取到真实 revert；公共节点不开放历史状态时退回推测 |
+| `BSC_RPC_URL` | `https://bsc-rpc.publicnode.com`；同上，BSC 失败交易重放 RPC |
 
 代码里不再硬编码这些地址：`server/modules/upstream/upstream.sources.ts` 与 `server/modules/chain/chain.config.ts` 读同名环境变量，缺失才回落上面的默认值。换自建节点或代理时改环境变量即可，不用改代码。
 

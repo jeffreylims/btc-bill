@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   btcFiatText,
   buildAccountTx,
+  buildEthTx,
   formatTxDate,
   shortHash,
 } from './tx-view.builder.ts';
@@ -12,6 +13,8 @@ import type {
   AccountTxItem,
   BtcAddressBill,
   BtcDirection,
+  EthTxItem,
+  ReplayFailureInfo,
 } from '@shared/api.interface.ts';
 
 const dec15 = Math.floor(Date.parse('2026-12-15T12:00:00+08:00') / 1000);
@@ -134,4 +137,68 @@ test('合约/代币交易带合约徽标与备注', () => {
   assert.equal(view.contractLabel, '合约/代币');
   assert.ok(view.badges.some((b) => b.label === '合约/代币'));
   assert.deepEqual(view.notes, ['USDT 转账（本版不计金额）']);
+});
+
+function ethTx(overrides: Partial<EthTxItem> = {}): EthTxItem {
+  return {
+    hash: '0x' + 'b'.repeat(64),
+    direction: 'out',
+    valueWei: '1000000000000000000',
+    inflowWei: '0',
+    outflowWei: '1000000000000000000',
+    netWei: '-1000000000000000000',
+    gasFeeWei: '21000000000000000',
+    feeBearer: 'self',
+    isSpecialInflow: false,
+    isError: true,
+    confirmations: 10,
+    from: '0x' + '1'.repeat(40),
+    to: '0x' + '2'.repeat(40),
+    gasLimit: '210000',
+    gasUsed: '210000',
+    gasPriceWei: '1000000000',
+    blockTime: dec15,
+    blockHeight: 60_000_000,
+    nonce: '3',
+    methodId: '0xa9059cbb',
+    functionName: 'transfer(address,uint256)',
+    input: '0x',
+    ...overrides,
+  };
+}
+
+const revertedReplay: ReplayFailureInfo = {
+  status: 'reverted',
+  category: 'insufficient-balance',
+  selector: '0x08c379a0',
+  rawMessage: 'transfer amount exceeds balance',
+  panicCode: null,
+  what: '你这个地址持有的代币不够这笔转账金额。',
+  why: '钱包里余额少于要转出的数量。',
+  action: '先核对余额，换小额试转。',
+};
+
+test('链上重放取到 revert：来源标 onchain，用解码三行', () => {
+  const view = buildEthTx(ethTx({ replay: revertedReplay }));
+  assert.equal(view.failure?.source, 'onchain');
+  assert.equal(view.failure?.category, 'insufficient-balance');
+  assert.equal(view.failure?.reason, revertedReplay.what);
+  assert.equal(view.failure?.why, revertedReplay.why);
+  assert.equal(view.failure?.action, revertedReplay.action);
+});
+
+test('重放取不到：来源标 unavailable，证据里明确写未取到', () => {
+  const view = buildEthTx(
+    ethTx({ replay: { ...revertedReplay, status: 'unavailable' } }),
+  );
+  assert.equal(view.failure?.source, 'unavailable');
+  assert.ok(
+    view.failure?.evidence.some((line) => line.includes('链上执行结果未取到')),
+  );
+});
+
+test('未重放：来源标 heuristic（方法名推测）', () => {
+  const view = buildEthTx(ethTx({ replay: null }));
+  assert.equal(view.failure?.source, 'heuristic');
+  assert.equal(view.failure?.category, null);
 });

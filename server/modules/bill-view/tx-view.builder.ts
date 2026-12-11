@@ -204,20 +204,57 @@ function buildEthFailure(tx: EthTxItem): ViewFailure | null {
     return null;
   }
   const kind = classifyEthFailure(tx);
+  const fallback = ETH_REASONS[kind];
   const selector = tx.methodId?.toLowerCase() ?? '接口不提供';
   const method =
     tx.functionName?.trim() ||
     ETH_SELECTOR_METHODS[selector]?.name ||
     '接口不提供';
+  const evidence = [
+    `方法 ${method}`,
+    `选择器 ${selector}`,
+    summarizeInput(tx.input),
+  ];
+
+  // 链上重放取到 revert：用解码结果，来源标 onchain
+  if (tx.replay && tx.replay.status === 'reverted') {
+    return {
+      source: 'onchain',
+      category: tx.replay.category,
+      title: '这笔交易失败了（链上重放）',
+      reason: tx.replay.what,
+      why: tx.replay.why,
+      action: tx.replay.action,
+      evidence: [
+        ...evidence,
+        `链上错误 ${tx.replay.rawMessage ?? selector}`,
+      ],
+    };
+  }
+
+  // 重放取不到（节点无历史状态 / 超时 / 未复现）：明确标注，退回方法名推测
+  if (tx.replay) {
+    evidence.push('链上执行结果未取到，以下为方法名推测');
+    return {
+      source: 'unavailable',
+      category: tx.replay.category,
+      title: '这笔交易失败了（链上结果未取到）',
+      reason: fallback.reason,
+      why: fallback.reason,
+      action: fallback.action,
+      evidence,
+    };
+  }
+
+  // 未重放：仅按方法名推测
   return {
-    title: '这笔交易失败了',
-    reason: ETH_REASONS[kind].reason,
-    action: ETH_REASONS[kind].action,
-    evidence: [
-      `方法 ${method}`,
-      `选择器 ${selector}`,
-      summarizeInput(tx.input),
-    ],
+    source: 'heuristic',
+    category: null,
+    title: '这笔交易失败了（推测）',
+    reason: fallback.reason,
+    why: fallback.reason,
+    action: fallback.action,
+    evidence,
   };
 }
 
@@ -800,8 +837,11 @@ function accountFailure(tx: AccountTxItem): ViewFailure | null {
     return null;
   }
   return {
+    source: 'heuristic',
+    category: null,
     title: '这笔交易失败了',
     reason: tx.failureReason ?? tx.statusText ?? '接口不提供具体原因',
+    why: '接口未返回可解码的失败原因，按交易状态归类。',
     action:
       '转账金额没有生效；如果本地址是发送方，实际支付的费用仍会计入扣款。',
     evidence: [

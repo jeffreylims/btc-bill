@@ -10,6 +10,7 @@ import type {
   EthAddressBill,
   EthMonthlySummary,
   EthTxItem,
+  ReplayFailureInfo,
 } from '@shared/api.interface';
 import { checkEthAddress } from '@shared/eth-address';
 import { UpstreamContextService } from '@server/modules/upstream/upstream-context.service';
@@ -23,6 +24,8 @@ import type {
   RoutescanTx,
 } from '@server/modules/eth/routescan.types';
 
+import { EvmReplayClient } from './evm-replay.client';
+import type { ReplayResult } from './evm-replay.client';
 import type { EvmChainProfile } from './evm.types';
 
 const CACHE_TTL_MS = 60_000;
@@ -30,6 +33,8 @@ const STALE_TTL_MS = 30 * 60 * 1000;
 const CACHE_LIMIT = 50;
 const TX_LIMIT = 50;
 const TX_PROBE_LIMIT = 51;
+/** 单张账单最多重放的失败交易笔数，避免打爆 RPC */
+const MAX_REPLAY = 10;
 
 interface CacheEntry {
   bill: EthAddressBill;
@@ -68,6 +73,7 @@ export class EvmBillService {
   private readonly logger = new Logger(EvmBillService.name);
   private readonly cache = new Map<string, CacheEntry>();
   private readonly missingKeyWarned = new Set<string>();
+  private readonly replayClient = new EvmReplayClient();
 
   constructor(
     private readonly upstream: UpstreamRequestService,
@@ -108,7 +114,7 @@ export class EvmBillService {
           this.fetchTransactions(profile, address),
           this.fetchTipHeight(profile),
         ]);
-        const bill = this.buildBill(
+        const bill = await this.buildBill(
           profile,
           address,
           balanceWei,
@@ -348,13 +354,13 @@ export class EvmBillService {
     return data.message || '未知错误';
   }
 
-  private buildBill(
+  private async buildBill(
     profile: EvmChainProfile,
     address: string,
     balanceWei: string,
     rawTxs: RoutescanTx[],
     tipHeight: number,
-  ): EthAddressBill {
+  ): Promise<EthAddressBill> {
     const sorted = [...rawTxs].sort(
       (a: RoutescanTx, b: RoutescanTx) =>
         Number(b.timeStamp) - Number(a.timeStamp),
@@ -363,6 +369,7 @@ export class EvmBillService {
       .slice(0, TX_LIMIT)
       .map((tx: RoutescanTx) => this.normalizeTx(profile, tx, address, tipHeight))
       .filter((tx: EthTxItem | null): tx is EthTxItem => tx !== null);
+    await this.attachReplays(profile.chain, txs);
 
     return {
       chain: profile.chain,
@@ -451,6 +458,61 @@ export class EvmBillService {
       methodId: tx.methodId && tx.methodId !== '0x' ? tx.methodId : null,
       functionName: tx.functionName?.trim() || null,
       input: tx.input?.trim() || null,
+    };
+  }
+
+  private gasExhausted(tx: EthTxItem): boolean {
+    try {
+      const used = BigInt(tx.gasUsed);
+      const limit = BigInt(tx.gasLimit);
+      return limit > 0n && used >= limit;
+    } catch {
+      return false;
+    }
+  }
+
+  /** 对失败交易在原块高做链上重放，结果挂到 tx.replay；取不到不抛错 */
+  private async attachReplays(chain: string, txs: EthTxItem[]): Promise<void> {
+    const failed = txs.filter((tx) => tx.isError).slice(0, MAX_REPLAY);
+    await Promise.all(
+      failed.map(async (tx) => {
+        const replay = await this.replayClient.replay(chain, {
+          hash: tx.hash,
+          from: tx.from,
+          to: tx.to,
+          input: tx.input,
+          valueWei: tx.valueWei,
+          gasLimit: tx.gasLimit,
+          blockHeight: tx.blockHeight,
+          gasExhausted: this.gasExhausted(tx),
+        });
+        tx.replay = this.toReplayInfo(replay);
+      }),
+    );
+  }
+
+  private toReplayInfo(result: ReplayResult): ReplayFailureInfo {
+    if (result.status === 'reverted') {
+      return {
+        status: 'reverted',
+        category: result.decoded.category,
+        selector: result.decoded.selector,
+        rawMessage: result.decoded.rawMessage,
+        panicCode: result.decoded.panicCode,
+        what: result.decoded.what,
+        why: result.decoded.why,
+        action: result.decoded.action,
+      };
+    }
+    return {
+      status: result.status,
+      category: null,
+      selector: null,
+      rawMessage: null,
+      panicCode: null,
+      what: '',
+      why: '',
+      action: '',
     };
   }
 

@@ -1,6 +1,6 @@
 import { ExternalLink as ExternalLinkIcon } from 'lucide-react';
 
-import type { ViewTx } from '@shared/api.interface';
+import type { FailureSource, ViewTx } from '@shared/api.interface';
 import { cn } from '@/lib/utils';
 
 import { toneTextClass } from './bill-tone';
@@ -10,6 +10,12 @@ interface BillViewTransactionDetailProps {
   tx: ViewTx;
 }
 
+const SOURCE_LABEL: Record<FailureSource, string> = {
+  onchain: '链上重放',
+  unavailable: '链上结果未取到',
+  heuristic: '方法名推测',
+};
+
 const BillViewTransactionDetail = ({
   tx,
 }: BillViewTransactionDetailProps) => (
@@ -18,12 +24,22 @@ const BillViewTransactionDetail = ({
 
     {tx.failure ? (
       <div className="border-l-2 border-primary/60 pl-3">
-        <p className="text-[11px] font-semibold text-primary">
-          {tx.failure.title}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="text-[11px] font-semibold text-primary">
+            {tx.failure.title}
+          </p>
+          <span className="rounded-full border border-border/70 px-1.5 py-0.5 text-[10px] leading-3 text-muted-foreground">
+            {SOURCE_LABEL[tx.failure.source]}
+          </span>
+        </div>
         <p className="mt-1 text-[11px] leading-5 text-foreground">
           {tx.failure.reason}
         </p>
+        {tx.failure.why ? (
+          <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+            {tx.failure.why}
+          </p>
+        ) : null}
         <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
           {tx.failure.action}
         </p>

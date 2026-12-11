@@ -317,8 +317,15 @@ interface ViewAddressGroup {
 }
 
 interface ViewFailure {
+  /** 失败原因来源：链上重放 / 取不到 / 方法名推测 */
+  source: 'onchain' | 'unavailable' | 'heuristic';
+  /** 失败类别：insufficient-balance / insufficient-allowance / slippage / expired / zero-or-restricted / out-of-gas / unknown */
+  category: string | null;
   title: string;
+  /** 发生了什么（人话） */
   reason: string;
+  /** 为什么会这样 */
+  why: string;
   action: string;
   evidence: string[];
 }
@@ -347,7 +354,7 @@ interface ViewFailure {
 | `from` / `to` | 发送方 / 接收方 | 缺失时为 `null` |
 | `toFallback` | 接收方缺失时的替代展示 | 通常为 `null` |
 | `addressGroups` | 输入 / 输出地址分组 | 可为空数组 |
-| `failure` | 失败原因、怎么办、原始证据 | 成功交易为 `null` |
+| `failure` | 失败原因：`source` 标来源，`reason` 发生了什么、`why` 为什么、`action` 怎么办、`evidence` 原始证据 | 成功交易为 `null`；`source=unavailable` 时退回方法名推测，证据里标注「链上执行结果未取到」 |
 | `contractLabel` / `contractAddress` | 合约标签 / 合约地址 | 非合约交易为 `null` |
 | `isPending` | 是否待打包 | 布尔值 |
 | `pendingHint` | 待打包补充提示 | 非待打包为 `null` |
@@ -469,6 +476,33 @@ GRAM 为账号链（与 `tron` / `sol` 同构）：金额字段为最小单位 n
 | 上游最终失败 | `503` + 错误体 | 错误卡片 + 重试 |
 | 地址非法 | `400` + 错误体 | 错误卡片 + 换地址 |
 | BSC 上游不可用 | `503` + `CHAIN_NOT_AVAILABLE` | 显示数据源不可用文案，不渲染空账单 |
+
+### 6.1 失败原因解码口径（EVM）
+
+**来源三态**（`failure.source`）：
+
+- `onchain`：对失败交易在原块高做 `eth_call` 重放，取到真实 revert data 并解码。
+- `unavailable`：节点无历史状态（archive 未开放）、超时、RPC 不支持或重放未复现；退回方法名推测，证据里标注「链上执行结果未取到」。
+- `heuristic`：未重放，仅按方法名 / 选择器推测。
+
+**归类对照**（revert data 解码，标准选择器 `Error(string)=0x08c379a0`、`Panic(uint256)=0x4e487b71`）：
+
+| 类别 | 选择器 / 关键词 | 发生了什么 | 为什么 | 怎么办 |
+|---|---|---|---|---|
+| `insufficient-balance` | Error(string) 含 `exceeds balance` / `insufficient balance` | 持币不够这笔转账金额 | 余额少于要转出的数量，或被冻结 / 限制 | 核对余额、小额试转，仍失败联系发行方 |
+| `insufficient-allowance` | `exceeds allowance` / `insufficient allowance` | 授权给合约的额度不够 | approve 额度用完或未授权 | 重新 approve 足够额度再提交 |
+| `slippage` | `slippage` / `Too little received` | 成交价达不到最低要求 | 报价越过保护线 / 滑点下限太严 | 放宽滑点到 1%~2%，刷新报价重提 |
+| `expired` | `Expired` / `deadline` | 交易已过期 | 链上时间超过 deadline | 重新发起一笔，生成新有效期 |
+| `zero-or-restricted` | `zero address` / `amount zero` / `frozen` / `paused` | 金额为 0，或地址被合约限制 | 禁止零金额 / 零地址，或地址被冻结拉黑 | 核对地址与金额，联系项目方确认状态 |
+| `out-of-gas` | `gasUsed>=gasLimit`，或 `out of gas` / Panic | 合约执行把 gas 用完 | gas 上限撑不到完整执行 | 调高 gas limit 20%~50% 重试 |
+
+**真实样本验收（待 archive 节点环境补做）**：本地免费公共 RPC 不开放历史状态重放（archive 请求需 token），当前环境无法对真实失败交易做链上重放。下表待在具备 archive RPC（`ETH_RPC_URL` / `BSC_RPC_URL`）的环境补填：
+
+| 交易哈希 | 链 | 链上真实 revert（选择器 / 字符串） | 解码类别 | 页面显示文案 | 对齐 |
+|---|---|---|---|---|---|
+| （待补） | | | | | |
+
+验收标准：20 笔真实失败交易、覆盖 ≥4 类；每行「链上真实 revert → 解码类别 → 页面文案」三者一致；伪造或推测文案不得出现在 `onchain` 结论里。
 
 ## 7. 页面渲染顺序
 

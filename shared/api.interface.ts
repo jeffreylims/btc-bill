@@ -267,6 +267,23 @@ export interface EthTxItem {
   functionName: string | null;
   /** 原始 calldata，接口未提供时 null */
   input: string | null;
+  /** 链上重放结果；仅 EVM 失败交易由服务层补挂，未重放为 undefined */
+  replay?: ReplayFailureInfo | null;
+}
+
+/** 失败原因来源：onchain=链上重放取到 revert；unavailable=重放取不到；heuristic=仅方法名推测 */
+export type FailureSource = 'onchain' | 'unavailable' | 'heuristic';
+
+/** 链上重放并解码后的失败原因，服务层把 ReplayResult 拍平成这个结构挂到交易上 */
+export interface ReplayFailureInfo {
+  status: 'reverted' | 'unavailable' | 'not-reproduced';
+  category: string | null;
+  selector: string | null;
+  rawMessage: string | null;
+  panicCode: number | null;
+  what: string;
+  why: string;
+  action: string;
 }
 
 export interface EthMonthlySummary {
@@ -928,8 +945,15 @@ export interface ViewAddressGroup {
 }
 
 export interface ViewFailure {
+  /** 失败原因来源：链上重放 / 取不到 / 方法名推测 */
+  source: FailureSource;
+  /** 失败类别（余额不足 / 授权不足 / 滑点 / 过期 / 零地址受限 / out-of-gas / unknown） */
+  category: string | null;
   title: string;
+  /** 发生了什么（人话） */
   reason: string;
+  /** 为什么会这样 */
+  why: string;
   action: string;
   evidence: string[];
 }
