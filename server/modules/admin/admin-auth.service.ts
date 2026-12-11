@@ -27,7 +27,7 @@ import { maskIp } from '@server/common/utils/client-ip';
 import type { AdminSessionContext } from './admin-request.type';
 import { ADMIN_SESSION_TTL_MS } from './admin-cookie';
 import { AdminLockoutService } from './admin-lockout.service';
-import { hashPassword, verifyPassword } from './password.util';
+import { hashPassword, validatePasswordStrength, verifyPassword } from './password.util';
 
 export interface AdminLoginResult {
   token: string;
@@ -195,6 +195,10 @@ export class AdminAuthService {
       throw new BadRequestException(
         `新口令长度应为 ${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} 位`,
       );
+    }
+    const weakness = validatePasswordStrength(next);
+    if (weakness) {
+      throw new BadRequestException(weakness);
     }
     const rows = await this.db
       .select({ passwordHash: btcAdminAccount.passwordHash })

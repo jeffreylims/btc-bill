@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { createHash } from 'crypto';
@@ -78,6 +79,13 @@ export class AdminLockoutService {
         throw error;
       }
       this.logger.error(`读取登录失败计数失败 ${errorSummary(error)}`);
+      // 安全敏感路径：计数不可用时保守拒绝（fail-closed），不再继续比对口令
+      throw new ServiceUnavailableException({
+        error: {
+          code: 'LOGIN_UNAVAILABLE',
+          message: '登录服务暂时不可用，请稍后再试',
+        },
+      });
     }
   }
 
@@ -115,6 +123,13 @@ export class AdminLockoutService {
         }
       } catch (error: unknown) {
         this.logger.error(`写入登录失败计数失败 ${errorSummary(error)}`);
+        // 计数写不进去等于这次失败没被记录，保守拒绝，不让暴力猜解绕过锁定累积
+        throw new ServiceUnavailableException({
+          error: {
+            code: 'LOGIN_UNAVAILABLE',
+            message: '登录服务暂时不可用，请稍后再试',
+          },
+        });
       }
     }
   }

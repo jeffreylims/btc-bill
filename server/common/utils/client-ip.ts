@@ -2,16 +2,15 @@ import type { Request } from 'express';
 
 const IPV4_MAPPED_PREFIX = '::ffff:';
 
+/**
+ * 取可信客户端 IP。
+ * 不再自己解析 X-Forwarded-For 首段（客户端可伪造）；
+ * 信任哪一跳由 Express 的 `trust proxy` 配置（环境变量 TRUST_PROXY）决定，
+ * `request.ip` 已是按可信代理层数解析出的地址。
+ */
 export function getClientIp(request: Request): string {
-  const forwarded = request.headers['x-forwarded-for'];
-  const forwardedText = Array.isArray(forwarded)
-    ? forwarded[0]
-    : forwarded;
   const candidate =
-    forwardedText?.split(',')[0]?.trim() ||
-    request.ip ||
-    request.socket?.remoteAddress ||
-    '';
+    request.ip || request.socket?.remoteAddress || '';
   return candidate.trim();
 }
 

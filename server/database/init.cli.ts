@@ -8,7 +8,7 @@ const describeAdminSeed = (status: AdminSeedStatus, username: string): string =>
     case 'exists':
       return `初始账号 ${username} 已存在，保留原口令未改动`;
     case 'password_missing':
-      return `还没有初始账号 ${username}，但未设置 ADMIN_INITIAL_PASSWORD，跳过创建，设置后重跑即可创建`;
+      return `还没有初始账号 ${username}，但未设置 ADMIN_INITIAL_PASSWORD，或口令强度不足（需 8 位以上、字母加数字、非常见弱口令），设置达标口令后重跑即可创建`;
     default:
       return `初始账号 ${username} 状态未知`;
   }

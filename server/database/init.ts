@@ -1,8 +1,6 @@
-import { hashPassword } from '@server/modules/admin/password.util';
+import { hashPassword, validatePasswordStrength } from '@server/modules/admin/password.util';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
-// postgres 由平台运行时预装、镜像内随 node_modules 打包，平台禁止把它写进 dependencies
-// oxlint-disable-next-line import-js/no-extraneous-dependencies
 import postgres from 'postgres';
 
 import { resolveDatabaseUrl } from './db.module';
@@ -157,6 +155,14 @@ export async function initDatabase(): Promise<InitResult> {
       };
     }
     if (!password) {
+      return {
+        createdTables: SCHEMA_STATEMENTS.length,
+        adminStatus: 'password_missing',
+        username,
+      };
+    }
+    if (validatePasswordStrength(password)) {
+      // 初始口令强度不足（常见弱口令 / 纯数字纯字母 / 缺字母或数字），不建号，提示更换后重跑
       return {
         createdTables: SCHEMA_STATEMENTS.length,
         adminStatus: 'password_missing',
