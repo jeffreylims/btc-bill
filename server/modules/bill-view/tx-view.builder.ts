@@ -501,13 +501,13 @@ function ethAmountLabel(tx: EthTxItem): string {
   return '实际净变化（只扣 gas）';
 }
 
-function describeEthTx(tx: EthTxItem): string {
+function describeEthTx(tx: EthTxItem, symbol: string): string {
   if (tx.isError) {
     return tx.direction === 'out' || tx.direction === 'self'
       ? `这笔交易执行失败，转账金额没有生效，但本地址仍支付了 ${formatAtomic(
           BigInt(tx.gasFeeWei),
           18,
-        )} ETH 的 gas 费。`
+        )} ${symbol} 的 gas 费。`
       : '这笔交易执行失败，转账金额没有生效，gas 由发送方支付。';
   }
   if (tx.direction === 'in') {
@@ -515,23 +515,23 @@ function describeEthTx(tx: EthTxItem): string {
       return `收到 ${formatAtomic(
         BigInt(tx.inflowWei),
         18,
-      )} ETH 的特殊转入（带合约方法调用，如空投 / 合约派发），gas 由发送方支付。`;
+      )} ${symbol} 的特殊转入（带合约方法调用，如空投 / 合约派发），gas 由发送方支付。`;
     }
-    return `收到 ${formatAtomic(BigInt(tx.inflowWei), 18)} ETH，gas 由发送方支付。`;
+    return `收到 ${formatAtomic(BigInt(tx.inflowWei), 18)} ${symbol}，gas 由发送方支付。`;
   }
   if (tx.direction === 'out') {
     return `转出 ${formatAtomic(
       BigInt(tx.valueWei),
       18,
-    )} ETH，另付 gas ${formatAtomic(
+    )} ${symbol}，另付 gas ${formatAtomic(
       BigInt(tx.gasFeeWei),
       18,
-    )} ETH，共扣 ${formatAtomic(BigInt(tx.outflowWei), 18)} ETH。`;
+    )} ${symbol}，共扣 ${formatAtomic(BigInt(tx.outflowWei), 18)} ${symbol}。`;
   }
   return `资金转回本地址，转账金额不变，实际只扣 gas ${formatAtomic(
     BigInt(tx.gasFeeWei),
     18,
-  )} ETH。`;
+  )} ${symbol}。`;
 }
 
 function ethFeeOwnerText(tx: EthTxItem): string {
@@ -552,7 +552,11 @@ function gweiText(wei: string): string {
   });
 }
 
-export function buildEthTx(tx: EthTxItem, bill: EthAddressBill): ViewTx {
+export function buildEthTx(
+  tx: EthTxItem,
+  symbol = 'ETH',
+  explorerTxUrlTemplate: string | null = null,
+): ViewTx {
   const special = tx.isSpecialInflow && tx.direction === 'in';
   const directionText = directionLabel(tx.direction, false, false, false);
   const badge = directionBadge(tx.direction, directionText);
@@ -575,19 +579,19 @@ export function buildEthTx(tx: EthTxItem, bill: EthAddressBill): ViewTx {
       : tx.direction === 'out' || tx.isError
         ? 'expense'
         : 'self';
-  const amount = makeAmount(amountRaw, 18, 'ETH', amountTone);
-  const fee = makeUnsignedAmount(tx.gasFeeWei, 18, 'ETH');
-  const net = makeAmount(tx.netWei, 18, 'ETH');
+  const amount = makeAmount(amountRaw, 18, symbol, amountTone);
+  const fee = makeUnsignedAmount(tx.gasFeeWei, 18, symbol);
+  const net = makeAmount(tx.netWei, 18, symbol);
   const fields: ViewField[] = [
     {
       label: '金额口径',
-      value: `${amount.signedDisplay} ETH`,
+      value: `${amount.signedDisplay} ${symbol}`,
       hint: ethAmountLabel(tx),
       tone: amount.tone,
     },
     {
       label: 'Gas 费',
-      value: `${fee.display} ETH`,
+      value: `${fee.display} ${symbol}`,
       hint: ethFeeOwnerText(tx),
       tone: 'neutral',
     },
@@ -636,7 +640,7 @@ export function buildEthTx(tx: EthTxItem, bill: EthAddressBill): ViewTx {
     badges,
     amount,
     amountLabel: ethAmountLabel(tx),
-    summary: describeEthTx(tx),
+    summary: describeEthTx(tx, symbol),
     status,
     timeText: formatBlockTime(tx.blockTime),
     confirmationText: `${tx.confirmations.toLocaleString('zh-CN')} 次确认`,
@@ -660,8 +664,8 @@ export function buildEthTx(tx: EthTxItem, bill: EthAddressBill): ViewTx {
     contractAddress: null,
     isPending: false,
     pendingHint: null,
-    explorerUrl: bill.dataSourceUrl
-      ? `https://etherscan.io/tx/${tx.hash}`
+    explorerUrl: explorerTxUrlTemplate
+      ? explorerTxUrlTemplate.replace('{hash}', tx.hash)
       : null,
   };
 }

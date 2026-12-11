@@ -33,6 +33,12 @@ export const UPSTREAM_SOURCES: Record<UpstreamSourceId, UpstreamSourceDef> = {
       'https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api',
     ),
   },
+  bsc: {
+    id: 'bsc',
+    name: 'BSC Etherscan 兼容接口',
+    chainName: '币安链',
+    baseUrl: envBaseUrl('BSC_BASE_URL', 'https://api.etherscan.io/v2/api'),
+  },
   tron: {
     id: 'tron',
     name: 'TRON TronGrid',
@@ -57,6 +63,7 @@ export const UPSTREAM_SOURCE_LIST: UpstreamSourceDef[] = [
   UPSTREAM_SOURCES['btc-primary'],
   UPSTREAM_SOURCES['btc-backup'],
   UPSTREAM_SOURCES.eth,
+  UPSTREAM_SOURCES.bsc,
   UPSTREAM_SOURCES.tron,
   UPSTREAM_SOURCES.sol,
   UPSTREAM_SOURCES.gram,

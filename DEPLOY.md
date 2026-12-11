@@ -139,6 +139,8 @@ docker run --rm -v <项目名>_backups:/backups alpine ls -lh /backups          
 | `BTC_PRIMARY_BASE_URL` | `https://mempool.space/api` |
 | `BTC_BACKUP_BASE_URL` | `https://blockstream.info/api` |
 | `ETH_BASE_URL` | `https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api` |
+| `BSC_BASE_URL` | `https://api.etherscan.io/v2/api`（Etherscan 兼容端点，可换自建代理） |
+| `BSC_API_KEY` | 无默认值；BSC 必须配，否则查询返回「币安链数据服务暂时不可用」 |
 | `TRON_BASE_URL` | `https://api.trongrid.io` |
 | `SOL_BASE_URL` | `https://solana-rpc.publicnode.com` |
 | `GRAM_BASE_URL` | `https://toncenter.com/api/v3` |

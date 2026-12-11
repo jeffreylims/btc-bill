@@ -185,7 +185,7 @@ export const computeEthBillFingerprint = (
   hashFacts({
     format: 'bill-fingerprint',
     version: 1,
-    chain: 'eth',
+    chain: bill.chain,
     address: bill.address,
     balanceAtomic: bigText(bill.balanceWei),
     totals: {

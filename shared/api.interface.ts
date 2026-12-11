@@ -229,8 +229,12 @@ export interface BtcAddressBill {
   dataSourceName: string;
 }
 
-export const ETH_DATA_SOURCES = ['routescan'] as const;
+export const ETH_DATA_SOURCES = ['routescan', 'bscscan'] as const;
 export type EthDataSource = (typeof ETH_DATA_SOURCES)[number];
+
+/** 复用同一套 EVM 口径（余额 / 交易 / gas / 月度）的链 */
+export const EVM_CHAIN_KEYS = ['eth', 'bsc'] as const;
+export type EvmChainKey = (typeof EVM_CHAIN_KEYS)[number];
 
 /** 单笔 ETH 交易对该地址的现金流，金额单位均为 wei 字符串 */
 export interface EthTxItem {
@@ -289,7 +293,7 @@ export interface EthMonthlySummary {
 }
 
 export interface EthAddressBill {
-  chain: 'eth';
+  chain: EvmChainKey;
   address: string;
   /** 上游失败时回退到过期缓存，此时为 true */
   stale?: boolean;
@@ -545,6 +549,7 @@ export const UPSTREAM_SOURCE_IDS = [
   'btc-primary',
   'btc-backup',
   'eth',
+  'bsc',
   'tron',
   'sol',
   'gram',
@@ -865,7 +870,7 @@ export interface AdminSessionList {
 
 /* v1 展示模型：服务端算完业务规则，前端只渲染 */
 
-export type BillViewChain = 'btc' | 'eth' | 'tron' | 'sol' | 'gram';
+export type BillViewChain = 'btc' | 'eth' | 'bsc' | 'tron' | 'sol' | 'gram';
 
 export type ViewTone =
   | 'income'

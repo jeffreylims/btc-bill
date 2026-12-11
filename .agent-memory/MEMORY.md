@@ -114,3 +114,9 @@
 - 后台鉴权已从 Cookie 改为 Bearer 会话 token（localStorage 存储，守卫比对 `btc_admin_session.token_hash`）；改密会删除全部旧会话并换发新 token，强制改密期间旧 token 立即失效。后台不再写 Cookie，与公开站 Cookie 体系无关。
 - 新增业务表 RLS 必须同时给 `anon` 与 `authenticated`（`api_key` 五条策略：service_role bypass + authenticated ALL + anon SELECT/INSERT/UPDATE），否则带平台身份的请求会 42501。
 - 预览态首页偶发「链配置加载失败」而 `/api/v1/chain/config` 本身正常、服务端日志无该请求：多为短时间密集自测把预览网关的 IP 限流打满，等 60–90 秒重开即恢复，不是前端 bug。
+
+## 首页在预览态报「链配置暂时没有加载下来」（真实根因）
+
+- 现象：只打开 `/app/<appId>`（无尾斜杠）时首页一直报配置加载失败，`/api/v1/chain/config` 返回 404 且服务端 trace 里根本没有这条请求；先进账单页再返回首页就正常。
+- 根因：`client/src/utils/http.ts` 的 `resolveBaseURL` 用 `/^\/app\/[^/]+\//` 取前缀，应用根路径没有尾斜杠匹配不到，baseURL 退化成 `/`，请求打到站点根被判 404；账单页路径带 `/bill/...` 能匹配所以正常。
+- 修复：正则改为 `/^\/app\/([^/]+)(?:\/|$)/` 并显式拼 `/app/<id>/`。排查同类问题先看请求是否到达服务端，未到达优先怀疑前端 baseURL/前缀而不是网关限流。

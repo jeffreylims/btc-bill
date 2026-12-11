@@ -11,7 +11,7 @@ export const DEFAULT_CHAIN_AVAILABILITY: AdminChainAvailability = {
   tron: 'open',
   sol: 'open',
   gram: 'open',
-  bsc: 'maintenance',
+  bsc: 'open',
 };
 
 export const DEFAULT_VERDICT_THRESHOLDS: AdminVerdictThresholds = {

@@ -159,8 +159,12 @@ export class BillShareService {
         }
         return result.parsed.normalized;
       }
-      case 'eth': {
-        const result = checkEthAddress(address);
+      case 'eth':
+      case 'bsc': {
+        const result = checkEthAddress(
+          address,
+          chain === 'bsc' ? 'BSC' : 'ETH',
+        );
         if (result.ok === false) {
           throw new BadRequestException(result.message);
         }

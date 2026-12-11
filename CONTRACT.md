@@ -56,7 +56,7 @@ interface ChainConfig {
 | `unavailableMessage` | 未开放链的提示 | 可用链为空字符串 |
 | `eyebrow` / `intro` | 首页链卡片文案 | 不会为空 |
 | `scopeNotes` | 首页「能看到什么」说明 | 可为空数组 |
-| `available` | 当前是否可查询 | BSC 为 `false` |
+| `available` | 当前是否可查询 | 六链均为 `true`；BSC 需部署环境配 `BSC_API_KEY` 才有数据 |
 | `submitLabel` | 提交按钮文案 | 不会为空 |
 | `exampleAddress` | 示例地址 | 未接入时为 `null` |
 | `autoDetectPrefixes` | 输入时自动切链的前缀 | 可为空数组 |
@@ -73,7 +73,7 @@ interface ChainConfig {
 
 | 参数 | 位置 | 必填 | 说明 |
 |---|---|---|---|
-| `chain` | path | 是 | `btc` / `eth` / `tron` / `sol` / `gram`；`bsc` 返回 503 未开放 |
+| `chain` | path | 是 | `btc` / `eth` / `bsc` / `tron` / `sol` / `gram` |
 | `address` | path | 是 | 链地址，需 URL 编码 |
 | `refresh` | query | 否 | `1` 绕过服务端 60 秒缓存；其他值等同不传 |
 
@@ -402,7 +402,7 @@ interface ApiErrorBody {
 |---|---|---|---|
 | 地址格式不合法 | `400` | `BAD_REQUEST` | 具体地址格式说明 |
 | 不支持的链标识 | `400` | `BAD_REQUEST` | `不支持的链：xxx` |
-| BSC 未开放 | `503` | `CHAIN_NOT_AVAILABLE` | `币安链查询暂未开放，当前支持 BTC、ETH、TRON 与 Solana 地址。` |
+| BSC 未配 key / 上游不可用 | `503` | `CHAIN_NOT_AVAILABLE` | `币安链数据服务暂时不可用，请稍后重试` |
 | 上游节点最终失败 | `503` | `SERVICE_UNAVAILABLE` | 对应上游失败说明 |
 | 未知异常 | `500` | `INTERNAL_ERROR` | `服务器内部错误` |
 
@@ -468,7 +468,7 @@ GRAM 为账号链（与 `tron` / `sol` 同构）：金额字段为最小单位 n
 | 失败交易 | `200`，`failure` 非空、`status.label` 为失败 | 展示失败面板与红色徽标 |
 | 上游最终失败 | `503` + 错误体 | 错误卡片 + 重试 |
 | 地址非法 | `400` + 错误体 | 错误卡片 + 换地址 |
-| BSC | `503` + `CHAIN_NOT_AVAILABLE` | 显示未开放文案，不渲染空账单 |
+| BSC 上游不可用 | `503` + `CHAIN_NOT_AVAILABLE` | 显示数据源不可用文案，不渲染空账单 |
 
 ## 7. 页面渲染顺序
 
@@ -490,7 +490,7 @@ GRAM 为账号链（与 `tron` / `sol` 同构）：金额字段为最小单位 n
 - 成功：`200`，`Content-Type: application/pdf`，`Content-Disposition: attachment`，响应头 `X-Bill-Pdf-Pages`（1–3）、`X-Bill-Pdf-Truncated`（`true` 表示因 3 页上限截断明细）、`Cache-Control: no-store`。
 - PDF 内容只读同一份 `ChainBillView`：地址、链、生成时间、三数字、月度汇总、逐笔明细、限制说明，与页面显示一字不差；PDF 层不重算金额、笔数、方向、月度汇总。
 - 禁用词命中（风险 / 可疑 / 谨慎 / 安全 / 建议打钱 / 跑路 / 骗子 / 混币 / 置信度或评级百分比）：`503`，错误体 `SERVICE_UNAVAILABLE`，文案「这份账单里有不适合导出的措辞，暂时不能生成 PDF，请在页面上继续查看。」，不产出半成品文件。
-- 地址非法 `400`，BSC `503 CHAIN_NOT_AVAILABLE`，与账单接口同一错误模型；限流与账单接口共用 `BillRateLimitGuard`（`429` + `Retry-After`）。
+- 地址非法 `400`，BSC 未配 key / 上游不可用 `503 CHAIN_NOT_AVAILABLE`，与账单接口同一错误模型；限流与账单接口共用 `BillRateLimitGuard`（`429` + `Retry-After`）。
 
 ## 9. 对外 API key
 

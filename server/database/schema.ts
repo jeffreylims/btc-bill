@@ -117,6 +117,28 @@ export const fileAttachmentArray = customType<{
   },
 });
 
+export const apiKey = pgTable("api_key", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: varchar("name", { length: 64 }).notNull(),
+  keyPrefix: varchar("key_prefix", { length: 24 }).notNull(),
+  keySuffix: varchar("key_suffix", { length: 8 }).notNull(),
+  keyHash: varchar("key_hash", { length: 64 }).notNull().unique(),
+  quotaPerMinute: integer("quota_per_minute").notNull().default(60),
+  quotaTotal: integer("quota_total").notNull().default(10000),
+  usedTotal: bigint("used_total", { mode: 'number' }).notNull().default(0),
+  lastUsedAt: customTimestamptz("last_used_at", { precision: 6 }),
+  revoked: boolean("revoked").notNull().default(false),
+  revokedAt: customTimestamptz("revoked_at", { precision: 6 }),
+  createdBy: varchar("created_by", { length: 64 }).notNull(),
+  // System field: Creation time (auto-filled, do not modify)
+  createdAt: customTimestamptz("_created_at", { precision: 6 }).notNull().default(sql`now()`),
+  // System field: Update time (auto-filled, do not modify)
+  updatedAt: customTimestamptz("_updated_at", { precision: 6 }).notNull().default(sql`now()`),
+}, (table) => [
+  uniqueIndex("api_key_key_hash_key").on(table.keyHash),
+  index("idx_api_key_revoked").on(table.revoked),
+]);
+
 export const billShareLink = pgTable("bill_share_link", {
   id: uuid("id").primaryKey().defaultRandom(),
   tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
@@ -254,6 +276,7 @@ export const btcQueryRecord = pgTable("btc_query_record", {
 export const adminAuditLogTable = adminAuditLog;
 export const adminConfigTable = adminConfig;
 export const adminLoginAttemptTable = adminLoginAttempt;
+export const apiKeyTable = apiKey;
 export const billShareLinkTable = billShareLink;
 export const btcAdminAccountTable = btcAdminAccount;
 export const btcAdminSessionTable = btcAdminSession;

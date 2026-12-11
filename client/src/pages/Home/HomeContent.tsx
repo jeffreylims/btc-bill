@@ -142,7 +142,8 @@ const HomeContent = ({ chains }: HomeContentProps) => {
   };
 
   const queryEthBill = (value: string): void => {
-    const check = checkEthAddress(value);
+    const label = activeChain.key === 'bsc' ? 'BSC' : 'ETH';
+    const check = checkEthAddress(value, label);
     if (check.ok === false) {
       setError(check.message);
       inputRef.current?.focus();
@@ -198,7 +199,7 @@ const HomeContent = ({ chains }: HomeContentProps) => {
       queryBtcBill(value);
       return;
     }
-    if (activeChain.key === 'eth') {
+    if (activeChain.key === 'eth' || activeChain.key === 'bsc') {
       queryEthBill(value);
       return;
     }

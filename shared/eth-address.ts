@@ -12,15 +12,18 @@ export interface EthAddressCheckFailure {
 
 export type EthAddressCheck = EthAddressCheckSuccess | EthAddressCheckFailure;
 
-export function checkEthAddress(value: string): EthAddressCheck {
+export function checkEthAddress(
+  value: string,
+  label = 'ETH',
+): EthAddressCheck {
   const trimmed = value.trim();
   if (!trimmed) {
-    return { ok: false, message: '请先输入 ETH 地址' };
+    return { ok: false, message: `请先输入 ${label} 地址` };
   }
   if (!ETH_ADDRESS_PATTERN.test(trimmed)) {
     return {
       ok: false,
-      message: 'ETH 地址需要是 0x 开头、后面 40 位十六进制字符',
+      message: `${label} 地址需要是 0x 开头、后面 40 位十六进制字符`,
     };
   }
   return { ok: true, address: trimmed.toLowerCase() };

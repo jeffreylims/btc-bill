@@ -36,7 +36,7 @@ const Layout = () => {
         <div className="flex flex-col gap-2 border-t border-border/70 py-6 text-[11px] leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>
             数据来源：mempool.space / blockstream.info / Routescan / TronGrid /
-            Solana 公共 RPC
+            Solana 公共 RPC / TonCenter / Etherscan 兼容接口（BSC）
           </p>
           <nav
             aria-label="站点信息"

@@ -184,7 +184,7 @@ export class BillViewService {
     if (bill.chain === 'btc') {
       return this.buildBtcView(bill, config, common, nowMs);
     }
-    if (bill.chain === 'eth') {
+    if (bill.chain === 'eth' || bill.chain === 'bsc') {
       return this.buildEthView(bill, config, common, nowMs);
     }
     if (
@@ -500,18 +500,19 @@ export class BillViewService {
     common: CommonView,
     _nowMs: number,
   ): ChainBillView {
+    const symbol = config.symbol;
     const totals = this.buildEthTotals(bill.confirmedTxs);
     const fingerprint = computeEthBillFingerprint(bill, totals);
     const txs = bill.confirmedTxs.map((tx: EthTxItem) =>
-      buildEthTx(tx, bill),
+      buildEthTx(tx, symbol, config.explorerTxUrlTemplate),
     );
     const latest = txs[0] ?? null;
     const metrics: ViewMetricCard[] = [
       {
         icon: 'wallet',
         label: '地址余额',
-        value: `${formatAtomic(BigInt(bill.balanceWei), 18)} ETH`,
-        hint: `地址当前全部 ETH 主币余额，来自 ${bill.dataSourceName}`,
+        value: `${formatAtomic(BigInt(bill.balanceWei), 18)} ${symbol}`,
+        hint: `地址当前全部 ${symbol} 主币余额，来自 ${bill.dataSourceName}`,
         extra: null,
         tone: 'neutral',
       },
@@ -520,8 +521,8 @@ export class BillViewService {
         label: '本批普通到账',
         value:
           totals.incomeWei > 0n
-            ? `+${formatAtomic(totals.incomeWei, 18)} ETH`
-            : '— ETH',
+            ? `+${formatAtomic(totals.incomeWei, 18)} ${symbol}`
+            : `— ${symbol}`,
         hint: `不含自转与特殊转入；${
           totals.specialInflowCount > 0
             ? `另有特殊转入 ${totals.specialInflowCount} 笔`
@@ -532,7 +533,7 @@ export class BillViewService {
             ? `特殊转入 +${formatAtomic(
                 totals.specialInflowWei,
                 18,
-              )} ETH（带合约方法调用）`
+              )} ${symbol}（带合约方法调用）`
             : null,
         tone: totals.incomeWei > 0n ? 'income' : 'neutral',
       },
@@ -541,17 +542,17 @@ export class BillViewService {
         label: '本批扣款',
         value:
           totals.expenseWei > 0n
-            ? `-${formatAtomic(totals.expenseWei, 18)} ETH`
-            : '— ETH',
+            ? `-${formatAtomic(totals.expenseWei, 18)} ${symbol}`
+            : `— ${symbol}`,
         hint: '含本地址支付的 gas；失败交易只算 gas',
         extra: null,
         tone: totals.expenseWei > 0n ? 'expense' : 'neutral',
       },
     ];
-    const monthly = this.buildEthMonthly(bill, totals);
+    const monthly = this.buildEthMonthly(bill, totals, symbol);
     const document = this.buildDocument({
-      chain: 'eth',
-      title: 'ETH 链上账单',
+      chain: bill.chain,
+      title: `${symbol} 链上账单`,
       address: bill.address,
       generatedAtText: common.generatedAtText,
       addressTypeLabel: '0x 地址',
@@ -560,25 +561,24 @@ export class BillViewService {
       txs,
       pendingTxs: [],
       scopeNote: common.scopeNote,
-      symbol: 'ETH',
+      symbol,
       feeLabel: 'gas',
     });
     return {
       ...common,
-      chain: 'eth',
+      chain: bill.chain,
       decimals: 18,
       address: bill.address,
       addressTypeLabel: '0x 地址',
       conclusionLayout: 'balance',
       balanceLabel: '地址余额',
-      balance: makeUnsignedAmount(bill.balanceWei, 18, 'ETH'),
-      balanceNote: `地址当前全部 ETH 主币余额，来自 ${bill.dataSourceName}`,
+      balance: makeUnsignedAmount(bill.balanceWei, 18, symbol),
+      balanceNote: `地址当前全部 ${symbol} 主币余额，来自 ${bill.dataSourceName}`,
       fiatText: null,
       fiatNote: null,
       metrics,
       latest,
-      latestEmptyText:
-        '这个地址还没有普通 ETH 转账，暂时没有“最近一笔”可以看。',
+      latestEmptyText: `这个地址还没有普通 ${symbol} 转账，暂时没有“最近一笔”可以看。`,
       pendingCount: 0,
       pendingNotice: null,
       monthly,
@@ -588,9 +588,8 @@ export class BillViewService {
       txSubtitle: '按时间从新到旧，展开可以看 gas、方法和原始调用证据。',
       pendingTitle: '待打包交易',
       pendingSubtitle: '',
-      emptyTitle: '这次没有拉到普通 ETH 转账',
-      emptyText:
-        '地址可能刚创建、还没有普通 ETH 转账，或者只有 ERC-20 代币转账、合约内部转账，这些不在本工具的统计范围内。可以换一个地址，或稍后刷新再试。',
+      emptyTitle: `这次没有拉到普通 ${symbol} 转账`,
+      emptyText: `地址可能刚创建、还没有普通 ${symbol} 转账，或者只有代币转账、合约内部转账，这些不在本工具的统计范围内。可以换一个地址，或稍后刷新再试。`,
       limitsTitle: '账单范围与限制',
       limits: this.buildLimits(bill, txs, [], config.scopeNotes),
       document,
@@ -841,6 +840,7 @@ export class BillViewService {
   private buildEthMonthly(
     bill: EthAddressBill,
     totals: EthTotals,
+    symbol = 'ETH',
   ): ViewMonthly {
     const columns: ViewMonthColumn[] = [
       { key: 'month', label: '月份', align: 'left' },
@@ -853,7 +853,7 @@ export class BillViewService {
       { key: 'net', label: '净额', align: 'right' },
     ];
     const rows = bill.monthlySummaries.map((item): ViewMonthRow => {
-      const net = makeAmount(item.netWei, 18, 'ETH');
+      const net = makeAmount(item.netWei, 18, symbol);
       return {
         key: item.month,
         month: item.month,
@@ -964,7 +964,7 @@ export class BillViewService {
           tone: 'neutral',
         },
         net: {
-          display: makeAmount(totals.netWei, 18, 'ETH').signedDisplay,
+          display: makeAmount(totals.netWei, 18, symbol).signedDisplay,
           note: null,
           tone: totals.netWei > 0n
             ? 'income'
@@ -1150,9 +1150,10 @@ export class BillViewService {
         '自转的找零会在每月到账和扣款两边同时出现，逐笔明细里已经写明找零金额。',
       );
     }
-    if (bill.chain === 'eth') {
+    if (bill.chain === 'eth' || bill.chain === 'bsc') {
+      const symbol = bill.chain === 'bsc' ? 'BNB' : 'ETH';
       lines.push(
-        '余额是地址当前的全量 ETH 主币余额；交易明细通常最多返回最近 50 笔普通交易。',
+        `余额是地址当前的全量 ${symbol} 主币余额；交易明细通常最多返回最近 50 笔普通交易。`,
       );
     }
     if (

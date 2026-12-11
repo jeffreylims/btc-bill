@@ -1,12 +1,12 @@
 import { Module } from '@nestjs/common';
 
-import { UpstreamModule } from '@server/modules/upstream/upstream.module';
+import { EvmModule } from '@server/modules/evm/evm.module';
 
 import { EthChainAdapter } from './eth-chain.adapter';
 import { EthService } from './eth.service';
 
 @Module({
-  imports: [UpstreamModule],
+  imports: [EvmModule],
   providers: [EthService, EthChainAdapter],
   exports: [EthChainAdapter],
 })

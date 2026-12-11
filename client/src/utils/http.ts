@@ -10,8 +10,8 @@ const resolveBaseURL = (): string => {
   if (override) {
     return override;
   }
-  const prefix = window.location.pathname.match(/^\/app\/[^/]+\//);
-  return prefix ? prefix[0] : '/';
+  const prefix = window.location.pathname.match(/^\/app\/([^/]+)(?:\/|$)/);
+  return prefix ? `/app/${prefix[1]}/` : '/';
 };
 
 const baseURL = resolveBaseURL();

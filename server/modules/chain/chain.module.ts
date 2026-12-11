@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AppConfigModule } from '@server/modules/app-config/app-config.module';
+import { BscModule } from '@server/modules/bsc/bsc.module';
 import { BtcModule } from '@server/modules/btc/btc.module';
 import { EthModule } from '@server/modules/eth/eth.module';
 import { GramModule } from '@server/modules/gram/gram.module';
@@ -16,6 +17,7 @@ import { ChainRegistryService } from './chain.registry';
     AppConfigModule,
     BtcModule,
     EthModule,
+    BscModule,
     TronModule,
     SolanaModule,
     GramModule,

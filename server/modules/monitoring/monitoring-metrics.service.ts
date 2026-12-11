@@ -21,6 +21,7 @@ const SITE_429_OWNER_CHAIN: Record<UpstreamSourceId, string | null> = {
   'btc-primary': 'btc',
   'btc-backup': null,
   eth: 'eth',
+  bsc: 'bsc',
   tron: 'tron',
   sol: 'sol',
   gram: 'gram',

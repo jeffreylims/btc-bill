@@ -11,14 +11,14 @@
 - 账单可导出 PDF：服务端用 pdfkit 直接排版渲染（不靠浏览器/headless），中文用随包 Noto Sans CJK SC 子集字体嵌入，产物最多 3 页。
 - 账单可生成只读分享链接：可选 24 小时 / 7 天 / 30 天有效期与访问次数上限（默认 100），库里只存 token 哈希；分享页复用同一份展示模型，只看不写，过期、用完或被撤销一律 404。
 - 账单带指纹：服务端把链、地址、余额（最小单位）、三数字对应合计、月度汇总与逐笔明细按固定字段顺序、稳定键序规范化后算 SHA-256，输出 64 位 hex；账单页底部与 PDF 页脚展示前 16 位，页面可复制完整 64 位；`GET /api/v1/chain/:chain/address/:address/fingerprint?fingerprint=` 按同一口径复算并返回是否一致。生成时间、法币估值、来源、新鲜度、限制文案等易变字段一律不纳入。
-- 首页链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH、TRON、Solana、GRAM 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
-- 后端按链适配器组织：BTC 适配器复用 Esplora 能力，ETH 适配器使用 Routescan，TRON 适配器使用 TronGrid，Solana 适配器使用公共 RPC，GRAM 适配器使用 TonCenter v3，BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
+- 首页链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH、BSC、TRON、Solana、GRAM 均可查询；BSC 上游是 Etherscan 兼容接口，`BSC_BASE_URL` / `BSC_API_KEY` 未配置或上游不可用时按数据源不可用给兜底文案，不生成空账单。
+- 后端按链适配器组织：BTC 适配器复用 Esplora 能力，ETH 适配器使用 Routescan，TRON 适配器使用 TronGrid，Solana 适配器使用公共 RPC，GRAM 适配器使用 TonCenter v3，BSC 适配器复用 ETH 的 EVM 口径走 Etherscan 兼容接口（baseURL 与 API key 只从环境变量读）；新增链改适配器与配置，不改页面结构。
 - TRON / Solana / GRAM 共用一套通用账单页与组件，只统计原生主币；遇到合约/代币转账或程序调用，明细里标注「合约/代币转账，本版未纳入金额」，不把代币金额硬算成主币收付。
 - 另有一套管理员后台（驾驶舱）：每次 BTC 地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV、改配置、查审计日志、管理会话。前台无需登录，后台需账号口令；连续 5 次口令错误锁定 15 分钟，初始口令未修改前只能进改密页。
 
 ## 已接入链共用账单口径
 
-BTC、ETH、TRON、Solana 使用同一套现金流口径；BSC 本轮尚未接入，不生成账单。
+BTC、ETH、BSC、TRON、Solana、GRAM 使用同一套现金流口径；BSC 与 ETH 同属 EVM，共用余额 / 交易 / 失败判定 / gas / 月度 / 确认数实现。
 
 | 项目 | 统一口径 | 各链落地 |
 |---|---|---|
@@ -42,7 +42,7 @@ BTC、ETH、TRON、Solana 使用同一套现金流口径；BSC 本轮尚未接�
 - `dataCompleteness` 只描述必填字段是否齐全：`字段齐全` 或 `缺 N 项字段`；统计方向、流入、流出、时间与余额字段的缺失项数量。
 - `headline` ≤40 字、`reasons` ≤3 条，只包含进账/转出笔数、最近一笔时间、余额、最大单笔占比、未确认笔数等可核对事实。
 - TRON / Solana / GRAM 只用原生主币转账参与判断，跳过 `isContractTransfer=true` 的合约/代币行；如果可见记录全是合约行，返回 `unknown`，不把代币活动硬算成主币收付。
-- 地址非法仍抛 400；上游失败降级为 200 + `unknown`；BSC 不进入 verdict DTO，仍按原链入口返回 503 未开放。
+- 地址非法仍抛 400；上游失败降级为 200 + `unknown`；BSC 与 ETH 同用 EVM 口径参与判断，symbol 为 BNB。
 - 单元测试：`node --test server/modules/verdict/verdict.rules.spec.ts server/modules/verdict/verdict.copy.spec.ts`，覆盖全新、活跃、只收、只出、长期沉默、集中转入、字段缺失，并断言四类 fixture 与全项目可见文案不含禁用定性词。
 
 ## 技术架构
@@ -66,13 +66,15 @@ client/src/api/btc/index.ts              前端链账单与链配置请求出口
 client/src/utils/btc.ts                  前端仅保留的 BTC 展示格式化与地址校验重导出
 server/modules/bill-view/                v1 展示模型：视图服务、逐笔构建器、服务端格式化、账单指纹、v1 控制器与旧接口兼容转发
 server/modules/btc/                     BTC 账单与 BtcChainAdapter（双节点备用），返回账单时写入查询记录
-server/modules/eth/                     ETH 账单服务、Routescan 客户端与 EthChainAdapter
+server/modules/evm/                     EVM 通用账单服务（余额 / 交易 / 链顶 / 失败判定 / gas / 月度）与链画像类型
+server/modules/eth/                     ETH 账单薄包装、Routescan 客户端与 EthChainAdapter
+server/modules/bsc/                     BSC 账单薄包装（chainid 56、apikey 参数、需 key）
 server/modules/tron/                    TRON 账单服务、TronGrid 客户端与 TronChainAdapter
 server/modules/solana/                  Solana 账单服务、RPC 客户端与 SolanaChainAdapter
 server/modules/gram/                    GRAM（TON）账单服务、TonCenter v3 客户端与 GramChainAdapter
 server/modules/upstream/               上游韧性层：健康统计与熔断、统一请求封装（8s 超时 + 一次退避重试 + 故障注入）、查询 trace 与结构化日志
 server/common/utils/account-summary.ts  TRON / Solana 通用月度汇总
-server/modules/chain/                  链适配器接口、BTC/ETH/BSC/TRON/Solana 配置、注册表与 /api/chain 配置入口
+server/modules/chain/                  链适配器接口、BTC/ETH/BSC/TRON/Solana/GRAM 配置、注册表与 /api/chain 配置入口
 server/modules/verdict/                结论规则配置、纯规则引擎、账单→规则输入映射、单测；接口复用 BillViewService
 server/modules/bill-pdf/               账单 PDF：内容守卫（禁用词）、版式层、渲染器、服务、控制器
 server/modules/share/                  账单只读分享：生成带哈希与有效期/次数上限的链接、按 token 原子计数并复用 BillViewService 取数
@@ -140,10 +142,10 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - `POST /api/v1/shares` → `CreateBillShareResult`：`{ chain, address, expiresInHours(24|168|720), maxViews? }`，返回 32 位 URL 安全 token 与站内路径 `sharePath`，明文 token 只返回这一次；挂同一 `BillRateLimitGuard`（按请求体链/地址计数）。
 - `GET /api/v1/shares/:token` → `BillShareView`：`{ view: ChainBillView, share: { expiresAtText, maxViews, viewCount, remainingViews } }`；每次打开计数 +1，过期/用完/撤销返回 404 + 「这个分享链接已过期或已被用完」，不带账单内容；响应头 `X-Robots-Tag: noindex` 与 `Cache-Control: no-store`。
 
-- `GET /api/v1/chain/:chain/address/:address/bill.pdf` → PDF 文件：只读同一份 `ChainBillView` 排版，禁止重新计算金额 / 笔数 / 月度 / 方向；响应头 `X-Bill-Pdf-Pages`（页数）、`X-Bill-Pdf-Truncated`（是否因 3 页上限截断）；地址非法沿用 400、BSC 沿用 503，禁用词命中返回 503 + 「这份账单里有不适合导出的措辞…」；`refresh=1` 语义与账单接口一致；挂同一 `BillRateLimitGuard`。
+- `GET /api/v1/chain/:chain/address/:address/bill.pdf` → PDF 文件：只读同一份 `ChainBillView` 排版，禁止重新计算金额 / 笔数 / 月度 / 方向；响应头 `X-Bill-Pdf-Pages`（页数）、`X-Bill-Pdf-Truncated`（是否因 3 页上限截断）；地址非法沿用 400、BSC 未配 key 或上游不可用沿用 503，禁用词命中返回 503 + 「这份账单里有不适合导出的措辞…」；`refresh=1` 语义与账单接口一致；挂同一 `BillRateLimitGuard`。
 - 旧 `GET /api/chain/:chain/address/:address/bill.pdf` 同样可用；旧 `GET /api/chain/:chain/address/:address` 兼容转发同一 `ChainBillView`；旧 `GET /api/chain/config` 与 v1 同数据。
 - `GET /api/verdict` 保留兼容，复用 `BillViewService` 从展示模型提取结论；上游失败返回 200 + unknown，非法地址仍 400。
-- 错误模型统一为 `{ error: { code, message, httpStatus, details?, ... } }`：非法地址 400 `BAD_REQUEST`，BSC 未开放 503 `CHAIN_NOT_AVAILABLE`，上游最终失败 503 `SERVICE_UNAVAILABLE`，前台限流超限 429 `TOO_MANY_REQUESTS`（带 `Retry-After`），不返回空账单假装成功。
+- 错误模型统一为 `{ error: { code, message, httpStatus, details?, ... } }`：非法地址 400 `BAD_REQUEST`，未配 key / 上游不可用 503 `CHAIN_NOT_AVAILABLE`（只给数据源不可用人话文案），上游最终失败 503 `SERVICE_UNAVAILABLE`，前台限流超限 429 `TOO_MANY_REQUESTS`（带 `Retry-After`），不返回空账单假装成功。
 
 **对外 API key**：公开接口（账单、指纹、PDF、分享创建）挂 `ApiKeyGuard`，请求带 `Authorization: Bearer <key>`（或备用头 `X-Api-Key`）即按该 key 计量：每 key 有 `quotaPerMinute`（进程内滑动窗口）与 `quotaTotal`（库内原子累加）；超任一配额返回 429 + 人话提示（分钟超额「这把 API key 每分钟最多调用 N 次，请 X 秒后再试。」、累计超额「…累计调用额度已用完，请联系管理员调整额度或签发新的 key」）；key 不存在返回 401「API key 无效」、已吊销返回 401「这把 API key 已失效」。不带 key 的请求完全跳过 key 计量，继续走 `BillRateLimitGuard` 的 IP / 地址限流；带 key 的请求不占公开限流额度，两套计数互不抵扣。
 - 前端只做纯格式化（币种小数位、日期、千分位、地址截断、单位展示）与 tone → 样式映射；方向判定、自转识别、月度汇总、失败原因翻译、结论文案一律在服务端，前端不得出现业务判定分支。
@@ -173,7 +175,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 全部上游请求统一经 `server/modules/upstream/upstream-request.service.ts`，各链 service 不再自建超时与重试。
 
-- 源 id：`btc-primary`（mempool.space）、`btc-backup`（blockstream.info）、`eth`（Routescan）、`tron`（TronGrid）、`sol`（publicnode）、`gram`（TonCenter v3）；BTC 仍按主备顺序，两个源都失败才算失败。
+- 源 id：`btc-primary`（mempool.space）、`btc-backup`（blockstream.info）、`eth`（Routescan）、`bsc`（Etherscan 兼容接口，`chainid=56`，需 `BSC_API_KEY`）、`tron`（TronGrid）、`sol`（publicnode）、`gram`（TonCenter v3）；BTC 仍按主备顺序，两个源都失败才算失败。
 - 超时：单次请求 8 秒，超时按失败处理。
 - 重试：失败后指数退避重试一次（400ms），两次都失败才算该源失败；只对网络错误、429、5xx 重试，其它 4xx 不重试。
 - 熔断：同一源连续失败 5 次后熔断 60 秒，期间不再发请求（有缓存走缓存、无缓存走降级文案）；60 秒后允许一次半开探测，成功关闭熔断并记 `upstream.circuit_recover`，失败重新计时并记 `upstream.circuit_probe_failed`。
@@ -242,6 +244,13 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - `monthlySummaries` 按 `Asia/Shanghai` 归月；`txCount` 只算成功交易，`failedCount` 单列失败笔数。`incomeWei` 只含他人普通转入；`specialInflowWei` / `specialInflowCount` 单列带合约方法调用的成功转入（接口不提供空投标记）；`expenseWei` 是本地址转给他人的实际扣款（含本地址 gas，不含自转本金）；`selfWei` / `selfCount` 单列自转本金；`gasFeeWei` 汇总本地址支付的全部 gas（含自转与失败交易）；`netWei` 按每笔 `netWei` 相加，自转只体现 gas 支出。
 - ETH 账单文本与 CSV 由 `eth-bill-document.ts` 生成：文本按「每月收付 → 逐笔明细」组织；CSV 含月度汇总、合计、明细和账单信息行。
 - 名词注解覆盖：ETH、wei、gas 费、交易失败、ETH 地址；不把 BTC 特有的聪 / UTXO / RBF / coinbase 概念带进 ETH 页面。
+
+### BSC 业务规则
+
+- 上游：Etherscan 兼容接口，`BSC_BASE_URL`（缺省 `https://api.etherscan.io/v2/api`）与 `BSC_API_KEY` 全部来自环境变量；每次请求固定带 `chainid=56`，有 key 时由 axios `params` 拼 `apikey=`，key 不进仓库、不进日志、不进审计摘要。
+- 口径与 ETH 完全一致（余额 wei、最近 50 笔普通交易、`isError` / `txreceipt_status` 判失败、方向 in/out/self、gas 计入本地址扣款、月度按北京时间、确认数用链顶块高），实现集中在 `server/modules/evm/evm-bill.service.ts`，ETH / BSC 只做薄包装，不再各写一套。
+- 地址校验：`0x` + 40 位十六进制（与 ETH 同一规则，报错文案按链显示 BSC）；符号 BNB，浏览器模板 `https://bscscan.com/tx/{hash}`，账单文档标题「BNB 链上账单」。
+- 未配 `BSC_API_KEY` 或上游不可用时：有 30 分钟内缓存回退 200 + `freshness.stale`，无缓存 503「币安链数据服务暂时不可用，请稍后重试」，不返回空账单；BSC 失败不影响既有五链。
 
 ### GRAM（TON）业务规则
 

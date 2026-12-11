@@ -56,7 +56,7 @@ export function toVerdictInput(
     };
   }
 
-  if (bill.chain === 'eth') {
+  if (bill.chain === 'eth' || bill.chain === 'bsc') {
     if (!Array.isArray(bill.confirmedTxs)) {
       return null;
     }
@@ -65,7 +65,7 @@ export function toVerdictInput(
       pendingCount: 0,
       pendingKnown: false,
       balanceAtomic: bill.balanceWei,
-      symbol: 'ETH',
+      symbol: bill.chain === 'bsc' ? 'BNB' : 'ETH',
       decimals: 18,
     };
   }
