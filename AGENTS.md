@@ -261,6 +261,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 后台页面：统计概览、查询记录（含 IP 列）、配置中心、审计日志、会话管理、修改口令；初始口令未改时只能进修改口令页。
 - 后台不做注册、找回口令、多角色权限；管理员入口只有 `/admin/login`，登录后进入 `/admin` 与 `/admin/records`。
 - 应用是公开访问，后台登录不依赖平台登录；`anon` 角色保留账号、会话与查询记录的读取策略，仅供服务端后台接口使用，HTTP 层仍由 `AdminSessionGuard` 拦截。不要改成只允许 `authenticated`，否则匿名管理员无法用口令登录。
+- 后台表（`btc_admin_account`、`btc_admin_session`、`btc_query_record`、`admin_login_attempt`、`admin_audit_log`、`admin_config`）必须同时具备 `anon` 与 `authenticated` 策略：只给 `anon` 时，带平台登录身份的请求读不到失败计数、写不进审计（`42501` 被 catch 吞掉），锁定与审计会静默失效。新增后台表时两条策略一起建。
 
 ### 配图清单
 

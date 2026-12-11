@@ -4,6 +4,31 @@ import { BusinessException } from '../interfaces/exception.interface';
 import { HTTP_STATUS_TO_RESPONSE_CODE_MAP, ResponseCode } from '../constants/api_response_code';
 import { ApiErrorResponse } from '../interfaces/api_response.interface';
 
+// 对象型 HttpException 的 message 由 Nest 默认填成「Http Exception」，
+// 优先取响应体里调用方写入的人话文案，再退回异常自身描述。
+const resolveHttpExceptionMessage = (
+  exceptionResponse: string | object,
+  fallback: string,
+): string => {
+  if (typeof exceptionResponse === 'string') {
+    return exceptionResponse;
+  }
+  const body = exceptionResponse as {
+    error?: { message?: unknown };
+    message?: unknown;
+  };
+  const candidates = [body.error?.message, body.message];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate;
+    }
+    if (Array.isArray(candidate) && candidate.length > 0) {
+      return candidate.map((item: unknown) => String(item)).join('；');
+    }
+  }
+  return fallback;
+};
+
 // 全局异常过滤器，用于捕获所有未处理的异常
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -39,7 +64,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       errorResponse = {
         error: {
           code: HTTP_STATUS_TO_RESPONSE_CODE_MAP[httpStatus],
-          message: typeof exceptionResponse === 'string' ? exceptionResponse : exception.message,
+          message: resolveHttpExceptionMessage(exceptionResponse, exception.message),
           details: typeof exceptionResponse === 'object' ? JSON.stringify(exceptionResponse) : undefined,
           timestamp: Date.now(),
         },
