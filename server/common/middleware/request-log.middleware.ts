@@ -30,6 +30,18 @@ export const maskAddress = (value: string): string => {
   return `${head}***${tail}`;
 };
 
+/**
+ * 错误摘要：只取错误名与消息，不打完整堆栈。
+ * 堆栈里可能带 SQL 绑定参数（含完整地址），整段落日志会泄露。
+ * 这里再剥掉 message 里的 `params:` 绑定参数行，并对残留地址形态打码。
+ */
+export const errorSummary = (error: unknown): string => {
+  const raw = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  // SQL 错误的绑定参数通常以 `params:` 开头单独成行，整段丢弃
+  const withoutParams = raw.split(/\n\s*params:/u)[0] ?? raw;
+  return withoutParams.replace(/0x[a-fA-F0-9]{40}|bc1[a-zA-HJ-NP-Z0-9]{8,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34}|T[1-9A-HJ-NP-Za-km-z]{33}|EQ|UQ[A-Za-z0-9_-]{46,48}/gu, (hit) => maskAddress(hit));
+};
+
 const maskSegment = (segment: string): string => {
   const decoded = ((): string => {
     try {

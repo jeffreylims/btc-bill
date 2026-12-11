@@ -18,6 +18,7 @@ import {
   maskAddress,
   UpstreamContextService,
 } from '@server/modules/upstream/upstream-context.service';
+import { errorSummary } from '@server/common/middleware/request-log.middleware';
 import {
   UpstreamRequestService,
   UpstreamUnavailableError,
@@ -160,8 +161,7 @@ export class GramService {
 
   private logFailure(address: string, error: unknown): void {
     this.logger.error(
-      `GRAM 账单查询失败：${maskAddress(address)}`,
-      error instanceof Error ? error.stack : String(error),
+      `GRAM 账单查询失败：${maskAddress(address)} ${errorSummary(error)}`,
     );
   }
 

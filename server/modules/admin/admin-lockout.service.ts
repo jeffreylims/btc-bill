@@ -15,6 +15,7 @@ import {
 } from '@server/common/utils/runtime-counters';
 import { APP_DB } from '@server/database/db.module';
 import type { AppDatabase } from '@server/database/db.module';
+import { errorSummary } from '@server/common/middleware/request-log.middleware';
 
 export const MAX_LOGIN_FAILURES = 5;
 export const LOGIN_LOCK_MS = 15 * 60 * 1000;
@@ -76,10 +77,7 @@ export class AdminLockoutService {
       if (error instanceof HttpException) {
         throw error;
       }
-      this.logger.error(
-        '读取登录失败计数失败',
-        error instanceof Error ? error.stack : String(error),
-      );
+      this.logger.error(`读取登录失败计数失败 ${errorSummary(error)}`);
     }
   }
 
@@ -116,10 +114,7 @@ export class AdminLockoutService {
           runtimeCounters.record(LOGIN_LOCKOUT_COUNTER);
         }
       } catch (error: unknown) {
-        this.logger.error(
-          '写入登录失败计数失败',
-          error instanceof Error ? error.stack : String(error),
-        );
+        this.logger.error(`写入登录失败计数失败 ${errorSummary(error)}`);
       }
     }
   }
@@ -136,10 +131,7 @@ export class AdminLockoutService {
           ),
         );
     } catch (error: unknown) {
-      this.logger.error(
-        '清理登录失败计数失败',
-        error instanceof Error ? error.stack : String(error),
-      );
+      this.logger.error(`清理登录失败计数失败 ${errorSummary(error)}`);
     }
   }
 

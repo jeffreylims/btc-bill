@@ -22,6 +22,7 @@ import {
 } from '@shared/tron-address';
 import { TRON_CHAIN_CONFIG } from '@server/modules/chain/chain.config';
 import { summarizeAccountMonths } from '@server/common/utils/account-summary';
+import { maskAddress, errorSummary } from '@server/common/middleware/request-log.middleware';
 import { UpstreamContextService } from '@server/modules/upstream/upstream-context.service';
 import {
   UpstreamRequestService,
@@ -128,8 +129,7 @@ export class TronService {
         return bill;
       } catch (error) {
         this.logger.error(
-          `TRON 账单查询失败：${address}`,
-          error instanceof Error ? error.stack : String(error),
+          `TRON 账单查询失败：${maskAddress(address)} ${errorSummary(error)}`,
         );
 
         const fallback = this.readStaleCache(address);

@@ -15,6 +15,7 @@ import {
 import { btcQueryRecord } from '@server/database/tables';
 import { APP_DB } from '@server/database/db.module';
 import type { AppDatabase } from '@server/database/db.module';
+import { maskAddress, errorSummary } from '@server/common/middleware/request-log.middleware';
 import type {
   AdminQueryRecord,
   AdminQueryRecordFilter,
@@ -67,9 +68,9 @@ export class QueryLogService {
         queriedAt: new Date(),
       });
     } catch (error) {
+      // 错误堆栈里可能带 SQL 绑定参数（含完整地址），只记错误名与消息，不打 stack
       this.logger.error(
-        `写入查询记录失败：${address || '空地址'}`,
-        error instanceof Error ? error.stack : String(error),
+        `写入查询记录失败：${maskAddress(address) || '空地址'} ${errorSummary(error)}`,
       );
     }
   }

@@ -5,6 +5,7 @@ import { adminAuditLog } from '@server/database/tables';
 import { APP_DB } from '@server/database/db.module';
 import type { AppDatabase } from '@server/database/db.module';
 import { parseQueryDateRange } from '@server/modules/query-log/query-date';
+import { errorSummary } from '@server/common/middleware/request-log.middleware';
 import type {
   AdminAuditAction,
   AdminAuditEntry,
@@ -38,8 +39,7 @@ export class AdminAuditService {
       });
     } catch (error: unknown) {
       this.logger.error(
-        `写审计日志失败：${input.action}`,
-        error instanceof Error ? error.stack : String(error),
+        `写审计日志失败：${input.action} ${errorSummary(error)}`,
       );
     }
   }

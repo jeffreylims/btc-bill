@@ -8,6 +8,7 @@ import {
 import { adminConfig } from '@server/database/tables';
 import { APP_DB } from '@server/database/db.module';
 import type { AppDatabase } from '@server/database/db.module';
+import { errorSummary } from '@server/common/middleware/request-log.middleware';
 import type {
   AdminChainAvailability,
   AdminConfigKey,
@@ -123,10 +124,7 @@ export class AppConfigService {
         })
         .from(adminConfig);
     } catch (error: unknown) {
-      this.logger.error(
-        '读取配置失败，使用默认配置',
-        error instanceof Error ? error.stack : String(error),
-      );
+      this.logger.error(`读取配置失败，使用默认配置 ${errorSummary(error)}`);
       return DEFAULT_CONFIG_SNAPSHOT;
     }
     const map = new Map<string, ConfigRow>();
