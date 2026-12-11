@@ -6,10 +6,12 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
-import { and, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, lt, sql } from 'drizzle-orm';
 
 import type {
+  AdminBillShareSummary,
   BillShareMeta,
+  BillShareStatus,
   BillShareView,
   ChainKey,
   CreateBillShareRequest,
@@ -24,6 +26,7 @@ import { checkTronAddress } from '@shared/tron-address';
 import { APP_DB } from '@server/database/db.module';
 import type { AppDatabase } from '@server/database/db.module';
 import { billShareLink } from '@server/database/tables';
+import { AdminAuditService } from '@server/modules/admin-audit/admin-audit.service';
 import { BillViewService } from '@server/modules/bill-view/bill-view.service';
 import { formatGeneratedAt } from '@server/modules/bill-view/view.shared';
 import { ChainRegistryService } from '@server/modules/chain/chain.registry';
@@ -31,6 +34,9 @@ import { ChainRegistryService } from '@server/modules/chain/chain.registry';
 /** 24 字节 base64url = 32 位 URL 安全字符 */
 const TOKEN_BYTES = 24;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32}$/u;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+const ADMIN_LIST_LIMIT = 200;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** 失效统一文案：不透露账单是否存在、属于哪条链或哪个地址 */
@@ -43,13 +49,141 @@ const hashToken = (token: string): string =>
 const expiresText = (expiresAt: Date): string =>
   `${formatGeneratedAt(expiresAt.toISOString())}（北京时间）`;
 
+/** 分享标识与地址都脱敏：只留哈希前缀与地址首尾，不出现可复原的 token */
+const shareCode = (tokenHash: string): string => tokenHash.slice(0, 8);
+
+const shortAddress = (address: string): string =>
+  address.length <= 14
+    ? address
+    : `${address.slice(0, 6)}…${address.slice(-4)}`;
+
+const resolveShareStatus = (
+  row: { revoked: boolean; viewCount: number; maxViews: number; expiresAt: Date },
+  now: number,
+): BillShareStatus => {
+  if (row.revoked) {
+    return 'revoked';
+  }
+  if (row.expiresAt.getTime() <= now) {
+    return 'expired';
+  }
+  if (row.viewCount >= row.maxViews) {
+    return 'exhausted';
+  }
+  return 'active';
+};
+
 @Injectable()
 export class BillShareService {
   constructor(
     @Inject(APP_DB) private readonly db: AppDatabase,
     private readonly chainRegistry: ChainRegistryService,
     private readonly billViewService: BillViewService,
+    private readonly auditService: AdminAuditService,
   ) {}
+
+  /** 后台列表：只看脱敏概要，按创建时间倒序，最多 200 条 */
+  async listForAdmin(): Promise<{
+    items: AdminBillShareSummary[];
+    total: number;
+  }> {
+    const rows = await this.db
+      .select({
+        id: billShareLink.id,
+        tokenHash: billShareLink.tokenHash,
+        chain: billShareLink.chain,
+        address: billShareLink.address,
+        expiresAt: billShareLink.expiresAt,
+        maxViews: billShareLink.maxViews,
+        viewCount: billShareLink.viewCount,
+        revoked: billShareLink.revoked,
+        createdAt: billShareLink.createdAt,
+      })
+      .from(billShareLink)
+      .orderBy(desc(billShareLink.createdAt))
+      .limit(ADMIN_LIST_LIMIT);
+    const now = Date.now();
+    return {
+      items: rows.map((row) => this.toAdminSummary(row, now)),
+      total: rows.length,
+    };
+  }
+
+  /** 手动撤销：置 revoked 即让分享立刻失效，明文 token 不在任何地方留存 */
+  async revokeForAdmin(
+    id: string,
+    actor: string,
+    ipMasked: string,
+  ): Promise<void> {
+    if (!UUID_PATTERN.test(id)) {
+      throw new NotFoundException('这个分享链接不存在，可能已经被清理');
+    }
+    const rows = await this.db
+      .select({
+        tokenHash: billShareLink.tokenHash,
+        chain: billShareLink.chain,
+        address: billShareLink.address,
+        revoked: billShareLink.revoked,
+      })
+      .from(billShareLink)
+      .where(eq(billShareLink.id, id))
+      .limit(1);
+    const target = rows[0];
+    if (!target) {
+      throw new NotFoundException('这个分享链接不存在，可能已经被清理');
+    }
+    if (target.revoked) {
+      return;
+    }
+    await this.db
+      .update(billShareLink)
+      .set({ revoked: true, updatedAt: new Date() })
+      .where(eq(billShareLink.id, id));
+    await this.auditService.record({
+      action: 'share_revoke',
+      actor,
+      ipMasked,
+      summary: `撤销分享链接 ${shareCode(target.tokenHash)}（${this.chainLabel(target.chain)} ${shortAddress(target.address)}）`,
+    });
+  }
+
+  private toAdminSummary(
+    row: {
+      id: string;
+      tokenHash: string;
+      chain: string;
+      address: string;
+      expiresAt: Date;
+      maxViews: number;
+      viewCount: number;
+      revoked: boolean;
+      createdAt: Date;
+    },
+    now: number,
+  ): AdminBillShareSummary {
+    const chain: ChainKey = isChainKey(row.chain) ? row.chain : 'btc';
+    return {
+      id: row.id,
+      code: shareCode(row.tokenHash),
+      chain,
+      chainLabel: this.chainLabel(row.chain),
+      addressShort: shortAddress(row.address),
+      expiresAt: row.expiresAt.toISOString(),
+      expiresAtText: expiresText(row.expiresAt),
+      maxViews: row.maxViews,
+      viewCount: row.viewCount,
+      remainingViews: Math.max(0, row.maxViews - row.viewCount),
+      status: resolveShareStatus(row, now),
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  private chainLabel(chain: string): string {
+    if (!isChainKey(chain)) {
+      return chain.toUpperCase();
+    }
+    return this.chainRegistry.getAdapter(chain).config.name;
+  }
 
   async create(
     input: CreateBillShareRequest,

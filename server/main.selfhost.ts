@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { env } from './common/config/env';
 import { injectIsolationCheck } from './common/host-routing/cookie-isolation-check';
 import { createHostIsolationMiddleware } from './common/host-routing/host-isolation';
-import { AppModule } from './app.module';
+import { AppSelfHostModule } from './app.selfhost.module';
 
 const logger = new Logger('Bootstrap');
 
@@ -35,7 +35,7 @@ function resolveClientDir(): string {
 }
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppSelfHostModule, {
     // production 只保留 log / warn / error，调试日志（debug / verbose）不输出
     logger: env.logLevels,
   });

@@ -733,6 +733,7 @@ export const ADMIN_AUDIT_ACTIONS = [
   'session_revoke',
   'api_key_create',
   'api_key_revoke',
+  'share_revoke',
   'alert_triggered',
   'alert_recovered',
 ] as const;
@@ -747,6 +748,7 @@ export const ADMIN_AUDIT_ACTION_LABELS: Record<AdminAuditAction, string> = {
   session_revoke: '强制下线',
   api_key_create: '签发 API key',
   api_key_revoke: '吊销 API key',
+  share_revoke: '撤销分享链接',
   alert_triggered: '监控告警触发',
   alert_recovered: '监控告警恢复',
 };
@@ -1124,6 +1126,44 @@ export interface BillShareMeta {
 export interface BillShareView {
   view: ChainBillView;
   share: BillShareMeta;
+}
+
+export const BILL_SHARE_STATUSES = [
+  'active',
+  'expired',
+  'exhausted',
+  'revoked',
+] as const;
+
+export type BillShareStatus = (typeof BILL_SHARE_STATUSES)[number];
+
+export const BILL_SHARE_STATUS_LABELS: Record<BillShareStatus, string> = {
+  active: '生效中',
+  expired: '已过期',
+  exhausted: '已用完',
+  revoked: '已撤销',
+};
+
+/** 后台分享链接概要：只带 token 哈希前 8 位脱敏标识，不落明文 token */
+export interface AdminBillShareSummary {
+  id: string;
+  /** token 哈希前 8 位，仅用于区分记录，无法还原分享链接 */
+  code: string;
+  chain: ChainKey;
+  chainLabel: string;
+  addressShort: string;
+  expiresAt: string;
+  expiresAtText: string;
+  maxViews: number;
+  viewCount: number;
+  remainingViews: number;
+  status: BillShareStatus;
+  createdAt: string;
+}
+
+export interface AdminBillShareList {
+  items: AdminBillShareSummary[];
+  total: number;
 }
 
 export interface ApiErrorBody {

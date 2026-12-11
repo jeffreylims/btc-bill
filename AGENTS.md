@@ -108,6 +108,10 @@ client/src/pages/Admin/AdminConfigPage.tsx / AdminConfigPanels.tsx 配置中心�
 client/src/pages/Admin/AdminAuditPage.tsx     审计日志：按动作 / 账号 / 日期筛选，20 条分页
 client/src/pages/Admin/AdminSessionsPage.tsx 会话管理：列出有效会话，可强制下线
 client/src/pages/Admin/AdminPasswordPage.tsx 修改口令（初始口令未改时唯一可达页面）
+server/business.module.ts                业务模块清单与全局过滤器（平台与自建两个入口共用，零平台包）
+server/app.selfhost.module.ts            自建部署根模块：只装载业务模块
+server/modules/share/share-admin.controller.ts 后台分享管理：列表与手动撤销（Bearer 会话守卫）
+client/src/pages/Admin/AdminSharesPage.tsx 后台分享管理页：状态统计、撤销确认、骨架屏
 client/src/pages/Admin/AdminApiKeysPage.tsx  API key 管理：列表（脱敏前缀/末位）、签发一次性明文、配额编辑、吊销
 client/src/components/admin/            后台布局、会话守卫、图表、筛选与记录表格
 client/src/api/admin/                   后台请求出口（Bearer token 注入、401 清 token 并触发会话过期事件）
@@ -156,10 +160,11 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 - `POST /api/admin/v1/auth/login` → `{ token, session }`：账号口令登录，返回会话 token（明文只此一次，库里只存 SHA-256 哈希）；`GET /api/admin/v1/auth/session` 回读登录态（含 `mustChangePassword`）；`POST /api/admin/v1/auth/logout` 退出；`POST /api/admin/v1/auth/password` 修改口令（校验旧口令，scrypt 重算哈希，成功后删除全部旧会话并换发新 token，旧 token 立即失效）。
 - 后台鉴权载体是 `Authorization: Bearer <session token>`（备用头 `X-Admin-Token`，用于平台预览网关占用 Authorization 的场景），不再使用网页 Cookie；前端把 token 存 localStorage，由请求拦截器带在两个头上，遇到 401 清 token 并跳登录页。
+- 分享链接管理：`GET /api/admin/v1/shares` 列出分享链接（`code` 为 token 哈希前 8 位脱敏标识、`addressShort`、`expiresAt` / `expiresAtText`、`viewCount` / `maxViews` / `remainingViews`、`status`（`active` / `expired` / `used_up` / `revoked`）、`createdAt`，不含明文 token 与完整地址）；`PUT /api/admin/v1/shares/:id/revoke` 手动撤销（置 `revoked=true`），写 `share_revoke` 审计。鉴权沿用 `AdminSessionGuard`。
 - API key 管理：`GET /api/admin/v1/api-keys` 列已签发 key（`name` / `maskedKey`（前缀…末四位）/ `quotaPerMinute`（默认 60）/ `quotaTotal`（默认 10000，0 表示不限）/ `usedTotal` / `lastUsedAt` / `revoked`，不含明文与哈希）；`POST /api/admin/v1/api-keys`（`{ name, quotaPerMinute?, quotaTotal? }`）签发并一次性返回明文 `key` 与 `item`；`PUT /api/admin/v1/api-keys/:id/revoke` 吊销。签发与吊销各写一条 `api_key_create` / `api_key_revoke` 审计。
 - 登录失败锁定：`admin_login_attempt` 按用户名与 IP 两个维度分别计数，任一维度累计 5 次锁定 15 分钟；锁定期内直接拒绝、不再比对口令；错误提示统一为「账号或口令不正确」，不区分账号是否存在；登录成功清零该用户与 IP 的失败计数。
 - 初始口令强制修改：账号带 `must_change_password`，未改密前除 `session` / `password` / `logout` 外的后台接口返回 403 `FORBIDDEN`（提示先改初始口令），前端 `AdminGuard` 同时重定向到 `/admin/password`。
-- 审计：`GET /api/admin/v1/audit`（`page` / `pageSize` ≤100 / `action` / `actor` / `from` / `to`）分页查询，动作取 `login_success` / `login_failed` / `export` / `config_change` / `session_revoke`，每条含时间、账号、掩码 IP、摘要。
+- 审计：`GET /api/admin/v1/audit`（`page` / `pageSize` ≤100 / `action` / `actor` / `from` / `to`）分页查询，动作取 `login_success` / `login_failed` / `export` / `config_change` / `session_revoke` / `share_revoke` / `api_key_create` / `api_key_revoke` / `alert_triggered` / `alert_recovered`，每条含时间、账号、掩码 IP、摘要。
 - 配置中心：`GET /api/admin/v1/config` 返回 `chains` / `thresholds` / `copy` / `updatedAt` / `updatedBy` 快照；`PUT /api/admin/v1/config/:key`（key 取 `chains.availability` / `verdict.thresholds` / `copy.factual`）整块替换并写 `config_change` 审计。
 - 会话管理：`GET /api/admin/v1/sessions` 列出未过期会话（账号、创建时间、最后活动、掩码 IP、是否当前）；`PUT /api/admin/v1/sessions/:id/revoke` 删除该会话 token 哈希并写 `session_revoke` 审计。
 - 查询记录新增 `ipMasked` 字段；导出 CSV 默认不含 IP 列，每次导出写 `export` 审计（条数、时间、账号、掩码 IP）。
@@ -230,7 +235,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### ETH 业务规则
 
-- 地址校验：`0x` 开头 + 40 位十六进制，共 42 位；进入账单页前统一为小写。
+- 地址校验：`0x` 开头 + 40 位十六进制，共 42 位；进入账单页前统一为小写。含大写字母时按 EIP-55 用 keccak256 复核大小写校验位，对不上返回 400 人话提示；全小写 / 全大写不强制 checksum。ETH 与 BSC 共用同一套校验（`shared/eth-address.ts`）。
 - 余额取 Routescan 全量 `balance`，是地址当前全部 ETH 主币余额，不是本批交易相加。
 - 交易取 `txlist` 最近最多 50 笔普通交易；`to` 为空表示合约创建；不含 ERC-20 / NFT 代币转账、合约内部转账和代币余额。
 - 方向：`from` 是本地址且 `to` 不是 → `out`；`to` 是本地址且 `from` 不是 → `in`；两者都是本地址 → `self`。
@@ -249,7 +254,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 - 上游：Etherscan 兼容接口，`BSC_BASE_URL`（缺省 `https://api.etherscan.io/v2/api`）与 `BSC_API_KEY` 全部来自环境变量；每次请求固定带 `chainid=56`，有 key 时由 axios `params` 拼 `apikey=`，key 不进仓库、不进日志、不进审计摘要。
 - 口径与 ETH 完全一致（余额 wei、最近 50 笔普通交易、`isError` / `txreceipt_status` 判失败、方向 in/out/self、gas 计入本地址扣款、月度按北京时间、确认数用链顶块高），实现集中在 `server/modules/evm/evm-bill.service.ts`，ETH / BSC 只做薄包装，不再各写一套。
-- 地址校验：`0x` + 40 位十六进制（与 ETH 同一规则，报错文案按链显示 BSC）；符号 BNB，浏览器模板 `https://bscscan.com/tx/{hash}`，账单文档标题「BNB 链上账单」。
+- 地址校验：`0x` + 40 位十六进制 + EIP-55 大小写校验位（与 ETH 同一规则，报错文案按链显示 BSC）；符号 BNB，浏览器模板 `https://bscscan.com/tx/{hash}`，账单文档标题「BNB 链上账单」。
 - 未配 `BSC_API_KEY` 或上游不可用时：有 30 分钟内缓存回退 200 + `freshness.stale`，无缓存 503「币安链数据服务暂时不可用，请稍后重试」，不返回空账单；BSC 失败不影响既有五链。
 
 ### GRAM（TON）业务规则
@@ -267,9 +272,9 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 应用可脱离平台运行：同一份业务代码既能在平台预览，也能用标准 Nest + 自建 PG 起在自有服务器。
 
-- 启动：`server/main.selfhost.ts` 是自建入口（平台 `server/main.ts` 仍保留给预览），标准 `NestFactory` + Express，负责 JSON body 限制、可选 CORS、`trust proxy`、同源静态托管 `dist/client` 与 SPA 兜底；`SELF_HOSTED=1` 时 `app.module.ts` 不加载 `PlatformModule` 与 `ViewModule`（否则平台视图路由会抢占 `/`）。
+- 启动：`server/main.selfhost.ts` 是自建入口（平台 `server/main.ts` 仍保留给预览），标准 `NestFactory` + Express，负责 JSON body 限制、可选 CORS、`trust proxy`、同源静态托管 `dist/client` 与 SPA 兜底。根模块分三处：`server/business.module.ts` 只列业务模块与全局过滤器（零平台包），`app.selfhost.module.ts` 直接装载它，`app.module.ts` 额外加 `PlatformModule` 与 `ViewModule` 供平台预览；自建链路不加载任何 `@lark-apaas/*` 运行时包。
 - 数据库：`server/database/db.module.ts` 提供全局 `DatabaseModule` 与 `APP_DB` token，连接串取 `DATABASE_URL`（缺失回落 `SUDA_DATABASE_URL`，便于沙箱调试）；表定义在 `server/database/tables.ts`，只保留 6 张业务表，不含平台复合类型。5 个 service 一律注入 `APP_DB`，不直接用平台 `PG_DATABASE`。
-- 初始化：`server/database/init.ts` 的 DDL 全部 `IF NOT EXISTS`、可重复执行；`init.cli.ts` 供容器入口调用，用 `ADMIN_INITIAL_PASSWORD` 写入初始管理员（只存 scrypt 哈希），账号已存在则跳过。
+- 初始化：`server/database/init.ts` 的 DDL 全部 `IF NOT EXISTS`、可重复执行；`init.cli.ts` 供容器入口调用，用 `ADMIN_INITIAL_PASSWORD` 写入初始管理员（只存 scrypt 哈希）；二次执行分开报告「初始账号已创建」「初始账号已存在（口令未改动）」「未设置 ADMIN_INITIAL_PASSWORD」，不覆盖已有口令。
 - 前端：`client/src/entry.selfhost.tsx` + `client/index.selfhost.html` + `vite.config.selfhost.ts` 组成自建构建（产物 `dist/client`，入口改名 `index.html`）；请求层 `client/src/utils/http.ts`（同源 axios，相对 `/api`）、日志 `client/src/utils/logger.ts`、表格 `client/src/components/ui/antd-table.ts` 替代原平台 toolkit 同名能力。平台预览仍走 `client/src/index.tsx`。
 - 上游基址：`BTC_PRIMARY_BASE_URL` / `BTC_BACKUP_BASE_URL` / `ETH_BASE_URL` / `TRON_BASE_URL` / `SOL_BASE_URL` / `GRAM_BASE_URL` 覆盖各源，未设置时用公开免 key 节点；代码里不写死。
 - 部署包：`deploy/docker-compose.yml`（nginx + app + postgres + backup，数据卷 `pgdata` / `applogs` / `backups`）、`deploy/Dockerfile`、`deploy/entrypoint.sh`（先建表再起服务）、`deploy/nginx.conf`（80/443 反代）、`deploy/backup.sh`（每日 pg_dump + 保留 7 天）、根 `.env.development.example` 与 `.env.production.example` 两份环境模板；步骤与验证边界见根 `DEPLOY.md`。
@@ -379,7 +384,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 管理员账号存 `btc_admin_account`（scrypt 哈希、`must_change_password`），会话存 `btc_admin_session`（只存 token SHA-256 哈希，12 小时过期，带掩码 IP 与最后活动时间），登录失败计数存 `admin_login_attempt`（用户名 / IP 双维度），审计存 `admin_audit_log`，配置存 `admin_config`，对外 key 存 `api_key`。账号口令与 API key 明文都不在代码与文档中保存，初始账号由 DDL 初始化。
 - `api_key` 只存 `key_hash`（SHA-256 唯一）与 `key_prefix` / `key_suffix`（脱敏展示），配额列 `quota_per_minute` / `quota_total`、使用列 `used_total` / `last_used_at`、吊销列 `revoked` / `revoked_at`、`created_by`；建表 DDL 幂等，可重复执行。
 - 配置中心三类键（`chains.availability` / `verdict.thresholds` / `copy.factual`）存 `admin_config`，`AppConfigService` 带 3 秒缓存，写入后立即失效缓存，账单与 verdict 读取实时配置；链开关覆盖 btc / eth / bsc / tron / sol / gram，行缺失或读取异常回落到 `app-config.defaults.ts` 的默认值（GRAM 默认开放），不阻断账单。
-- 后台页面：统计概览、查询记录（含 IP 列）、配置中心、审计日志、会话管理、修改口令；初始口令未改时只能进修改口令页。
+- 后台页面：统计概览、查询记录（含 IP 列）、分享管理、配置中心、审计日志、会话管理、修改口令；初始口令未改时只能进修改口令页。
 - 后台不做注册、找回口令、多角色权限；管理员入口只有 `/admin/login`，登录后进入 `/admin` 与 `/admin/records`。
 - 应用是公开访问，后台登录不依赖平台登录；`anon` 角色保留账号、会话与查询记录的读取策略，仅供服务端后台接口使用，HTTP 层仍由 `AdminSessionGuard` 拦截。不要改成只允许 `authenticated`，否则匿名管理员无法用口令登录。
 - 后台表（`btc_admin_account`、`btc_admin_session`、`btc_query_record`、`admin_login_attempt`、`admin_audit_log`、`admin_config`、`api_key`）必须同时具备 `anon` 与 `authenticated` 策略：只给 `anon` 时，带平台登录身份的请求读不到失败计数、写不进审计（`42501` 被 catch 吞掉），锁定与审计会静默失效。新增后台表时两条策略一起建。

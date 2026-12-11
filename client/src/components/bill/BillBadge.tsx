@@ -10,7 +10,7 @@ interface BillBadgeProps {
 const BillBadge = ({ badge }: BillBadgeProps) => (
   <span
     className={cn(
-      'inline-flex items-center rounded-[2px] border px-1.5 py-[1px] text-[10px] leading-[1.4]',
+      'inline-flex shrink-0 items-center whitespace-nowrap rounded-[2px] border px-1.5 py-[1px] text-[10px] leading-[1.4]',
       toneBorderClass[badge.tone],
       badge.tone === 'neutral'
         ? 'text-muted-foreground'

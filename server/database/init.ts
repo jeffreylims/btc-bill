@@ -1,4 +1,5 @@
 import { hashPassword } from '@server/modules/admin/password.util';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 // postgres 由平台运行时预装、镜像内随 node_modules 打包，平台禁止把它写进 dependencies
 // oxlint-disable-next-line import-js/no-extraneous-dependencies
@@ -122,9 +123,12 @@ export const SCHEMA_STATEMENTS: string[] = [
     ON api_key (revoked)`,
 ];
 
+export type AdminSeedStatus = 'created' | 'exists' | 'password_missing';
+
 export interface InitResult {
   createdTables: number;
-  seededAdmin: string | null;
+  adminStatus: AdminSeedStatus;
+  username: string;
 }
 
 export async function initDatabase(): Promise<InitResult> {
@@ -139,10 +143,26 @@ export async function initDatabase(): Promise<InitResult> {
     }
     const username = process.env.ADMIN_INITIAL_USERNAME?.trim() || 'admin';
     const password = process.env.ADMIN_INITIAL_PASSWORD?.trim() || '';
-    if (!password) {
-      return { createdTables: SCHEMA_STATEMENTS.length, seededAdmin: null };
-    }
     const db = drizzle(client, { schema: { btcAdminAccount } });
+    const existing = await db
+      .select({ id: btcAdminAccount.id })
+      .from(btcAdminAccount)
+      .where(eq(btcAdminAccount.username, username))
+      .limit(1);
+    if (existing.length > 0) {
+      return {
+        createdTables: SCHEMA_STATEMENTS.length,
+        adminStatus: 'exists',
+        username,
+      };
+    }
+    if (!password) {
+      return {
+        createdTables: SCHEMA_STATEMENTS.length,
+        adminStatus: 'password_missing',
+        username,
+      };
+    }
     const inserted = await db
       .insert(btcAdminAccount)
       .values({
@@ -153,7 +173,8 @@ export async function initDatabase(): Promise<InitResult> {
       .returning({ id: btcAdminAccount.id });
     return {
       createdTables: SCHEMA_STATEMENTS.length,
-      seededAdmin: inserted.length > 0 ? username : null,
+      adminStatus: inserted.length > 0 ? 'created' : 'exists',
+      username,
     };
   } finally {
     await client.end({ timeout: 5 });

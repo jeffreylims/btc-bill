@@ -13,6 +13,9 @@ const SKIP_DIRS = new Set([
   '.git',
 ]);
 const BANNED_WORDS = ['风险', '可疑', '谨慎', '安全', '建议打钱'];
+/** 规则定义与免责措辞不属于面向用户的定性文案，按文件/目录整块豁免 */
+const EXEMPT_FILES = new Set(['server/modules/bill-pdf/bill-pdf.content-guard.ts']);
+const EXEMPT_DIRS = ['client/src/pages/Legal'];
 const APPROVED_DISCLAIMER =
   '仅陈述链上已发生的事实，不代表风险判断，也不构成投资建议。';
 
@@ -42,7 +45,15 @@ const collectFiles = (dir: string): string[] => {
     if (/\.(spec|test)\.tsx?$/.test(entry.name)) {
       continue;
     }
-    files.push(path.join(dir, entry.name));
+    const filePath = path.join(dir, entry.name);
+    const relativePath = path.relative(ROOT, filePath).split(path.sep).join('/');
+    if (
+      EXEMPT_FILES.has(relativePath) ||
+      EXEMPT_DIRS.some((exempt: string) => relativePath.startsWith(`${exempt}/`))
+    ) {
+      continue;
+    }
+    files.push(filePath);
   }
   return files;
 };

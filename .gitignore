@@ -56,6 +56,10 @@ pnpm-lock.yaml
 # Cache files
 *.tsbuildinfo
 
+# Local test database
+.pgtest/
+logs/
+
 # swc wasm
 .swc
 

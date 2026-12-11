@@ -4,6 +4,7 @@ import { logger } from '@client/src/utils/logger';
 
 import type {
   AdminApiKeyList,
+  AdminBillShareList,
   AdminAuditFilter,
   AdminAuditPage,
   AdminChangePasswordRequest,
@@ -171,6 +172,17 @@ export async function createAdminApiKey(
 
 export async function revokeAdminApiKey(id: string): Promise<void> {
   await axiosForBackend.put(`${ADMIN_API}/api-keys/${id}/revoke`);
+}
+
+export async function fetchAdminBillShares(): Promise<AdminBillShareList> {
+  const response = await axiosForBackend.get<AdminBillShareList>(
+    `${ADMIN_API}/shares`,
+  );
+  return response.data;
+}
+
+export async function revokeAdminBillShare(id: string): Promise<void> {
+  await axiosForBackend.put(`${ADMIN_API}/shares/${id}/revoke`);
 }
 
 export async function fetchAdminStats(): Promise<AdminStats> {

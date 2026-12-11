@@ -11,6 +11,7 @@ import {
   exportAdminRecords,
   fetchAdminApiKeys,
   fetchAdminAudit,
+  fetchAdminBillShares,
   fetchAdminConfig,
   fetchAdminRecords,
   fetchAdminSession,
@@ -20,6 +21,7 @@ import {
   loginAdmin,
   logoutAdmin,
   revokeAdminApiKey,
+  revokeAdminBillShare,
   revokeAdminSession,
   updateAdminConfig,
   type AdminAuditListParams,
@@ -201,6 +203,27 @@ export function useRevokeAdminApiKey() {
     retry: false,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'api-keys'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useAdminBillShares() {
+  return useQuery({
+    queryKey: ['admin', 'bill-shares'],
+    queryFn: fetchAdminBillShares,
+    retry: false,
+    staleTime: 10_000,
+  });
+}
+
+export function useRevokeAdminBillShare() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: revokeAdminBillShare,
+    retry: false,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'bill-shares'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });
