@@ -45,6 +45,31 @@ BTC、ETH、BSC、TRON、Solana、GRAM 使用同一套现金流口径；BSC 与 
 - 地址非法仍抛 400；上游失败降级为 200 + `unknown`；BSC 与 ETH 同用 EVM 口径参与判断，symbol 为 BNB。
 - 单元测试：`node --test server/modules/verdict/verdict.rules.spec.ts server/modules/verdict/verdict.copy.spec.ts`，覆盖全新、活跃、只收、只出、长期沉默、集中转入、字段缺失，并断言四类 fixture 与全项目可见文案不含禁用定性词。
 
+## BTC 区块浏览器（MVP）
+
+独立的只读浏览器，挂在 `/api/v1/explorer/*` 与前端 `/explorer/*`，与账单模块（`server/modules/btc`、`bill-view`）完全分离，不落库、不自建索引器，只做 BTC。
+
+- 数据源：公开 Esplora HTTP API，主 `https://mempool.space/api`、备 `https://blockstream.info/api`，由 `BTC_ESPLORA_PRIMARY_URL` / `BTC_ESPLORA_FALLBACK_URL` 覆盖；单次请求 8 秒超时（`EXPLORER_UPSTREAM_TIMEOUT_MS`），每源最多尝试 2 次、间隔 300ms，超时 / 网络错误 / 5xx 切备源，404 / 400 直接返回不切源。
+- 缓存：`ExplorerClient` 内 Map 实现，上限 500 条，区块/交易/费率 45s、地址摘要 30s、地址交易 15s、tip 高度 15s；同 key 请求 single-flight 合并。
+- 限流：`ExplorerRateLimitGuard` 复用滑窗限流，同 IP 每分钟 120 次（`EXPLORER_RATE_LIMIT_PER_MINUTE`），超限 429 + `Retry-After`。
+- 搜索判别：纯数字→区块高度；64 位 hex→先 tx 后 block；合法 BTC 地址→地址；其他→400 人话错误。
+- 地址交易分页用 `last_seen_txid` 游标（`nextCursor`），mempool 交易单独取，不用 offset。
+- 前端 `client/src/pages/Explorer/*` 四页（首页 / 区块 / 交易 / 地址）复用现有 Tailwind 与 UI 组件、`http` 封装与 TanStack Query；每页有骨架屏、空态、错误态 + 重试，并在页头标明数据来自公开 Esplora、不是完整历史索引；顶栏导航「区块浏览器」为入口。
+
+接口（`GET`，前缀 `/api/v1/explorer`）：
+
+| 路径 | 返回 |
+|---|---|
+| `/search?q=` | `ExplorerSearchResult`（type / value / path / label） |
+| `/blocks?cursor=` | `ExplorerBlockList`（最近 10 个区块 + `nextCursor`） |
+| `/block/:hashOrHeight` | `ExplorerBlock`（含前/后区块与区块内前 25 笔交易） |
+| `/tx/:txid` | `ExplorerTx`（确认数、RBF、手续费、vsize、输入输出与脚本类型） |
+| `/address/:address` | `ExplorerAddressSummary`（余额 / 已收 / 已发 / 可见交易数 + 免责声明） |
+| `/address/:address/txs?cursor=&limit=` | `ExplorerAddressTxs`（`nextCursor` / `hasMore`） |
+| `/mempool/fees` | `ExplorerFeeSummary`（推荐费率与内存池规模） |
+
+共享类型在 `shared/explorer.interface.ts`；后端原始响应类型、客户端、组装逻辑分别对应 `explorer.types.ts` / `explorer.client.ts` / `explorer.service.ts`。
+
 ## 技术架构
 
 ```
@@ -75,7 +100,12 @@ server/modules/gram/                    GRAM（TON）账单服务、TonCenter v3
 server/modules/upstream/               上游韧性层：健康统计与熔断、统一请求封装（8s 超时 + 一次退避重试 + 故障注入）、查询 trace 与结构化日志
 server/common/utils/account-summary.ts  TRON / Solana 通用月度汇总
 server/modules/chain/                  链适配器接口、BTC/ETH/BSC/TRON/Solana/GRAM 配置、注册表与 /api/chain 配置入口
-server/modules/verdict/                结论规则配置、纯规则引擎、账单→规则输入映射、单测；接口复用 BillViewService
+server/modules/explorer/               BTC 区块浏览器：Esplora 主备客户端、搜索与视图组装、限流守卫、控制器
+shared/explorer.interface.ts           浏览器对外 DTO（搜索 / 区块 / 交易 / 地址 / 费率）
+client/src/pages/Explorer/             浏览器四页：首页、区块详情、交易详情、地址详情
+client/src/api/explorer/index.ts       浏览器请求出口（/api/v1/explorer）
+client/src/hooks/useExplorer.ts        浏览器 react-query hooks（含地址交易无限加载）
+client/src/components/explorer/        浏览器共用版式、字段网格、交易表格与格式化server/modules/verdict/                结论规则配置、纯规则引擎、账单→规则输入映射、单测；接口复用 BillViewService
 server/modules/bill-pdf/               账单 PDF：内容守卫（禁用词）、版式层、渲染器、服务、控制器
 server/modules/share/                  账单只读分享：生成带哈希与有效期/次数上限的链接、按 token 原子计数并复用 BillViewService 取数
 client/src/pages/Share/ShareBillPage.tsx 只读分享页：无查询框、无后台入口、无写操作，页面挂 noindex

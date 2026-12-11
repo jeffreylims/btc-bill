@@ -48,6 +48,18 @@ const DisclaimerPage = lazy(
 const ShareBillPage = lazy(
   () => import('@client/src/pages/Share/ShareBillPage'),
 );
+const ExplorerHomePage = lazy(
+  () => import('@client/src/pages/Explorer/ExplorerHomePage'),
+);
+const ExplorerBlockPage = lazy(
+  () => import('@client/src/pages/Explorer/ExplorerBlockPage'),
+);
+const ExplorerTxPage = lazy(
+  () => import('@client/src/pages/Explorer/ExplorerTxPage'),
+);
+const ExplorerAddressPage = lazy(
+  () => import('@client/src/pages/Explorer/ExplorerAddressPage'),
+);
 
 const PageFallback = () => (
   <div className="space-y-6">
@@ -74,6 +86,16 @@ const RoutesComponent = () => {
         <Route path="bill/eth/:address" element={page(<EthBillPage />)} />
         <Route path="bill/:chain/:address" element={page(<AccountBillPage />)} />
         <Route path="bill/:address" element={page(<BillPage />)} />
+        <Route path="explorer" element={page(<ExplorerHomePage />)} />
+        <Route
+          path="explorer/block/:id"
+          element={page(<ExplorerBlockPage />)}
+        />
+        <Route path="explorer/tx/:id" element={page(<ExplorerTxPage />)} />
+        <Route
+          path="explorer/address/:address"
+          element={page(<ExplorerAddressPage />)}
+        />
         <Route path="privacy" element={page(<PrivacyPage />)} />
         <Route path="terms" element={page(<TermsPage />)} />
         <Route path="disclaimer" element={page(<DisclaimerPage />)} />

@@ -120,3 +120,16 @@
 - 现象：只打开 `/app/<appId>`（无尾斜杠）时首页一直报配置加载失败，`/api/v1/chain/config` 返回 404 且服务端 trace 里根本没有这条请求；先进账单页再返回首页就正常。
 - 根因：`client/src/utils/http.ts` 的 `resolveBaseURL` 用 `/^\/app\/[^/]+\//` 取前缀，应用根路径没有尾斜杠匹配不到，baseURL 退化成 `/`，请求打到站点根被判 404；账单页路径带 `/bill/...` 能匹配所以正常。
 - 修复：正则改为 `/^\/app\/([^/]+)(?:\/|$)/` 并显式拼 `/app/<id>/`。排查同类问题先看请求是否到达服务端，未到达优先怀疑前端 baseURL/前缀而不是网关限流。
+
+## 后台分享管理与 EIP-55 校验
+
+- 分享管理接口 `GET /api/admin/v1/shares` / `PUT /api/admin/v1/shares/:id/revoke`（`AdminSessionGuard`），列表只给 `code`（token 哈希前 8 位）与截断地址，撤销置 `revoked` 并写 `share_revoke` 审计；撤销后公开 `/api/v1/shares/:token` 统一 404。
+- ETH/BSC 地址：正则通过后若含大写按 EIP-55 用 keccak256（crypto-js SHA3）复核，校验位错 400 人话，全小写/全大写不强制；单测 `server/modules/evm/eth-address.spec.ts`。
+- 根模块拆分：`business.module.ts`（业务模块 + 全局过滤器，零平台包）被 `app.selfhost.module.ts` 与平台 `app.module.ts` 共用；`dist/server` 里只有 `main.js` / `app.module.js` 引用 `@lark-apaas`，自建链路无引用。`package.json` 受平台保护且平台预览仍需 fullstack-nestjs-core，本轮未能移除。
+- `shared/eth-address.ts` 在 Node ESM 下必须用 crypto-js 主入口默认导入（子路径导入会解析失败）。
+
+## BTC 区块浏览器
+
+- 浏览器与账单完全隔离：`server/modules/explorer/` + `client/src/pages/Explorer/`，接口 `/api/v1/explorer/*`，不落库、不自建索引器；凭证型上游失败只切备源（404/400 不切）。
+- Esplora 区块交易列表不返回 `fee`，客户端用 `总输入 − 总输出` 兜底计算手续费；coinbase 无 prevout 时保留 0，不要当成异常。
+- 地址交易分页只用 `last_seen_txid` 游标（已确认）加 mempool 单取，未做 offset 分页；前端用 `useInfiniteQuery` 的 `nextCursor` 追加。

@@ -53,6 +53,17 @@ export interface RateLimitConfig {
   addressPerHour: number;
 }
 
+export interface ExplorerConfig {
+  /** 主 Esplora 节点（缺省 mempool.space） */
+  primaryBaseUrl: string;
+  /** 备用 Esplora 节点（缺省 blockstream.info），与主源相同则只用主源 */
+  fallbackBaseUrl: string;
+  /** 单次上游请求超时（毫秒） */
+  timeoutMs: number;
+  /** 同一 IP 每分钟最多调用浏览器接口次数 */
+  rateLimitPerMinute: number;
+}
+
 const stripTrailingSlash = (value: string): string => value.replace(/\/+$/u, '');
 
 /** 从完整地址或裸域名里取 host（小写、去端口），解析不出来返回空串 */
@@ -115,6 +126,7 @@ export interface EnvConfig {
   /** 调试端点（故障注入等）：production 下恒为关闭，dev 可用环境变量控制 */
   debugEndpointsEnabled: boolean;
   rateLimit: RateLimitConfig;
+  explorer: ExplorerConfig;
   siteBaseUrl: string;
   /** 主站 host（从 SITE_BASE_URL 解析），空串表示未配置 */
   mainHost: string;
@@ -194,6 +206,16 @@ export const env: EnvConfig = {
     enabled: readBool('RATE_LIMIT_ENABLED', true),
     ipPerMinute: readInt('RATE_LIMIT_IP_PER_MINUTE', 30, 1),
     addressPerHour: readInt('RATE_LIMIT_ADDRESS_PER_HOUR', 20, 1),
+  },
+  explorer: {
+    primaryBaseUrl: stripTrailingSlash(
+      readText('BTC_ESPLORA_PRIMARY_URL', 'https://mempool.space/api'),
+    ),
+    fallbackBaseUrl: stripTrailingSlash(
+      readText('BTC_ESPLORA_FALLBACK_URL', 'https://blockstream.info/api'),
+    ),
+    timeoutMs: readInt('EXPLORER_UPSTREAM_TIMEOUT_MS', 8_000, 1_000),
+    rateLimitPerMinute: readInt('EXPLORER_RATE_LIMIT_PER_MINUTE', 120, 1),
   },
   siteBaseUrl,
   mainHost,

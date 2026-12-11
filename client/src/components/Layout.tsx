@@ -1,4 +1,4 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 
 import BrandMark from '@client/src/components/BrandMark';
 
@@ -21,10 +21,24 @@ const Layout = () => {
               </span>
             </span>
           </Link>
-          <span className="hidden items-center gap-2 rounded-full bg-card px-3.5 py-1.5 text-[11px] text-muted-foreground shadow-xs sm:inline-flex">
-            <span className="size-1.5 rounded-full bg-status-income" />
-            公开链上数据
-          </span>
+          <div className="flex items-center gap-3">
+            <nav className="flex items-center gap-4 text-[12px]">
+              <NavLink
+                to="/explorer"
+                className={({ isActive }) =>
+                  isActive
+                    ? 'text-primary'
+                    : 'text-muted-foreground transition-colors hover:text-foreground'
+                }
+              >
+                区块浏览器
+              </NavLink>
+            </nav>
+            <span className="hidden items-center gap-2 rounded-full bg-card px-3.5 py-1.5 text-[11px] text-muted-foreground shadow-xs sm:inline-flex">
+              <span className="size-1.5 rounded-full bg-status-income" />
+              公开链上数据
+            </span>
+          </div>
         </div>
       </header>
 

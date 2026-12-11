@@ -9,6 +9,7 @@ import { BillViewModule } from './modules/bill-view/bill-view.module';
 import { BtcModule } from './modules/btc/btc.module';
 import { ChainModule } from './modules/chain/chain.module';
 import { EthModule } from './modules/eth/eth.module';
+import { ExplorerModule } from './modules/explorer/explorer.module';
 import { GramModule } from './modules/gram/gram.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
 import { QueryLogModule } from './modules/query-log/query-log.module';
@@ -38,6 +39,7 @@ export const BUSINESS_MODULES = [
   BillShareModule,
   BillPdfModule,
   VerdictModule,
+  ExplorerModule,
   AdminModule,
   ApiKeyModule,
   SiteModule,
