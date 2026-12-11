@@ -25,15 +25,18 @@ interface BillActionsProps {
 
 const downloadCsv = (doc: ViewDocument): void => {
   try {
-    const blob = new Blob([doc.csvContent], {
+    // 补 UTF-8 BOM：Excel 识别带 BOM 的 UTF-8，否则中文会乱码
+    const blob = new Blob([`\uFEFF${doc.csvContent}`], {
       type: 'text/csv;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
     const anchor = window.document.createElement('a');
     anchor.href = url;
     anchor.download = doc.csvFileName;
+    window.document.body.appendChild(anchor);
     anchor.click();
-    URL.revokeObjectURL(url);
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast.success('CSV 已开始下载');
   } catch {
     toast.error('导出失败，请稍后重试');

@@ -28,7 +28,7 @@ const TxRow = ({ tx }: { tx: ViewTx }) => {
           </p>
         </td>
         <td className="py-3 pr-2">
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap">
             <BillBadge badge={tx.directionBadge} />
             {tx.badges.map((badge) => (
               <BillBadge key={badge.label} badge={badge} />

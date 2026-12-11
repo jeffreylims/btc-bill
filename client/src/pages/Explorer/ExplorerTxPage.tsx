@@ -197,12 +197,12 @@ const ExplorerTxPage = () => {
       subtitle={shortHash(data.txid, 20, 12)}
       backTo="/explorer"
     >
-      <div className="mb-4 flex flex-wrap gap-2">
-        <span className="rounded-[2px] border border-border px-2 py-0.5 text-[11px] text-foreground">
+      <div className="mb-4 flex min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap">
+        <span className="shrink-0 rounded-[2px] border border-border px-2 py-0.5 text-[11px] text-foreground">
           {data.confirmed ? '已确认' : '待确认'}
         </span>
         {data.rbf ? (
-          <span className="rounded-[2px] border border-border px-2 py-0.5 text-[11px] text-status-pending">
+          <span className="shrink-0 rounded-[2px] border border-border px-2 py-0.5 text-[11px] text-status-pending">
             可被替换（RBF）
           </span>
         ) : null}
