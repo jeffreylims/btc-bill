@@ -24,6 +24,10 @@ import { cn } from '@/lib/utils';
 const NAV_ITEMS = [
   { to: '/admin', label: '统计概览', end: true },
   { to: '/admin/records', label: '查询记录', end: false },
+  { to: '/admin/config', label: '配置中心', end: false },
+  { to: '/admin/audit', label: '审计日志', end: false },
+  { to: '/admin/sessions', label: '会话管理', end: false },
+  { to: '/admin/password', label: '修改口令', end: false },
 ];
 
 const AdminLayout = () => {

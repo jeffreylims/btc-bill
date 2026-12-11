@@ -3,10 +3,16 @@ import { axiosForBackend } from '@lark-apaas/client-toolkit/utils/getAxiosForBac
 import { logger } from '@lark-apaas/client-toolkit/logger';
 
 import type {
+  AdminAuditFilter,
+  AdminAuditPage,
+  AdminChangePasswordRequest,
+  AdminConfigSnapshot,
+  AdminConfigUpdateRequest,
   AdminLoginRequest,
   AdminQueryRecordFilter,
   AdminQueryRecordPage,
   AdminSessionInfo,
+  AdminSessionList,
   AdminStats,
 } from '@shared/api.interface';
 
@@ -17,7 +23,14 @@ interface BackendErrorBody {
   };
 }
 
+const ADMIN_API = '/api/admin/v1';
+
 export interface AdminRecordListParams extends AdminQueryRecordFilter {
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminAuditListParams extends AdminAuditFilter {
   page: number;
   pageSize: number;
 }
@@ -32,11 +45,7 @@ export const ADMIN_SESSION_EXPIRED_EVENT =
   'admin:session-expired';
 
 function isProtectedAdminRequest(url?: string): boolean {
-  return (
-    typeof url === 'string' &&
-    (/\/api\/admin\/stats/.test(url) ||
-      /\/api\/admin\/records/.test(url))
-  );
+  return typeof url === 'string' && url.includes('/api/admin/');
 }
 
 function notifyAdminSessionExpired(): void {
@@ -71,7 +80,7 @@ export async function loginAdmin(
   body: AdminLoginRequest,
 ): Promise<AdminSessionInfo> {
   const response = await axiosForBackend.post<AdminSessionInfo>(
-    '/api/admin/auth/login',
+    `${ADMIN_API}/auth/login`,
     body,
   );
   return response.data;
@@ -80,7 +89,7 @@ export async function loginAdmin(
 export async function fetchAdminSession(): Promise<AdminSessionInfo | null> {
   try {
     const response = await axiosForBackend.get<AdminSessionInfo>(
-      '/api/admin/auth/session',
+      `${ADMIN_API}/auth/session`,
     );
     if (response.status === 403) {
       return null;
@@ -100,16 +109,23 @@ export async function fetchAdminSession(): Promise<AdminSessionInfo | null> {
 }
 
 export async function logoutAdmin(): Promise<void> {
-  await axiosForBackend.post('/api/admin/auth/logout');
+  await axiosForBackend.post(`${ADMIN_API}/auth/logout`);
+}
+
+export async function changeAdminPassword(
+  body: AdminChangePasswordRequest,
+): Promise<AdminSessionInfo> {
+  const response = await axiosForBackend.post<AdminSessionInfo>(
+    `${ADMIN_API}/auth/password`,
+    body,
+  );
+  return response.data;
 }
 
 export async function fetchAdminStats(): Promise<AdminStats> {
   const response = await axiosForBackend.get<AdminStats>(
-    '/api/admin/stats',
+    `${ADMIN_API}/stats`,
   );
-  if (response.status === 403) {
-    throw new Error('登录已过期，请重新登录');
-  }
   return response.data;
 }
 
@@ -117,12 +133,9 @@ export async function fetchAdminRecords(
   params: AdminRecordListParams,
 ): Promise<AdminQueryRecordPage> {
   const response = await axiosForBackend.get<AdminQueryRecordPage>(
-    '/api/admin/records',
+    `${ADMIN_API}/records`,
     { params: toQueryParams(params) },
   );
-  if (response.status === 403) {
-    throw new Error('登录已过期，请重新登录');
-  }
   return response.data;
 }
 
@@ -130,15 +143,12 @@ export async function exportAdminRecords(
   filter: AdminQueryRecordFilter,
 ): Promise<AdminExportResult> {
   const response = await axiosForBackend.get<Blob>(
-    '/api/admin/records/export',
+    `${ADMIN_API}/records/export`,
     {
       params: toQueryParams(filter),
       responseType: 'blob',
     },
   );
-  if (response.status === 403) {
-    throw new Error('登录已过期，请重新登录');
-  }
   const disposition = String(
     response.headers['content-disposition'] ?? '',
   );
@@ -152,6 +162,45 @@ export async function exportAdminRecords(
       `btc-query-records-${new Date().toISOString().slice(0, 10)}.csv`,
     truncated: response.headers['x-export-truncated'] === 'true',
   };
+}
+
+export async function fetchAdminAudit(
+  params: AdminAuditListParams,
+): Promise<AdminAuditPage> {
+  const response = await axiosForBackend.get<AdminAuditPage>(
+    `${ADMIN_API}/audit`,
+    { params: toQueryParams(params) },
+  );
+  return response.data;
+}
+
+export async function fetchAdminConfig(): Promise<AdminConfigSnapshot> {
+  const response = await axiosForBackend.get<AdminConfigSnapshot>(
+    `${ADMIN_API}/config`,
+  );
+  return response.data;
+}
+
+export async function updateAdminConfig(
+  key: string,
+  body: AdminConfigUpdateRequest,
+): Promise<AdminConfigSnapshot> {
+  const response = await axiosForBackend.put<AdminConfigSnapshot>(
+    `${ADMIN_API}/config/${key}`,
+    body,
+  );
+  return response.data;
+}
+
+export async function fetchAdminSessions(): Promise<AdminSessionList> {
+  const response = await axiosForBackend.get<AdminSessionList>(
+    `${ADMIN_API}/sessions`,
+  );
+  return response.data;
+}
+
+export async function revokeAdminSession(id: string): Promise<void> {
+  await axiosForBackend.put(`${ADMIN_API}/sessions/${id}/revoke`);
 }
 
 export function getAdminErrorMessage(
@@ -172,15 +221,23 @@ export function getAdminErrorMessage(
 }
 
 function toQueryParams(
-  filter: AdminQueryRecordFilter & {
-    page?: number;
-    pageSize?: number;
-  },
+  filter: AdminQueryRecordFilter &
+    AdminAuditFilter & {
+      page?: number;
+      pageSize?: number;
+    },
 ): Record<string, string | number> {
   const params: Record<string, string | number> = {};
   const address = filter.address?.trim();
   if (address) {
     params.address = address;
+  }
+  const actor = filter.actor?.trim();
+  if (actor) {
+    params.actor = actor;
+  }
+  if (filter.action) {
+    params.action = filter.action;
   }
   if (filter.from) {
     params.from = filter.from;

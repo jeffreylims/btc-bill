@@ -11,7 +11,7 @@
 - 首页链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH、TRON、Solana 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
 - 后端按链适配器组织：BTC 适配器复用 Esplora 能力，ETH 适配器使用 Routescan，TRON 适配器使用 TronGrid，Solana 适配器使用公共 RPC，BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
 - TRON / Solana 共用一套通用账单页与组件，只统计原生主币；遇到合约/代币转账或程序调用，明细里标注「合约/代币转账，本版未纳入金额」，不把代币金额硬算成主币收付。
-- 另有一套管理员后台：每次 BTC 地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV。前台无需登录，后台需账号口令。
+- 另有一套管理员后台（驾驶舱）：每次 BTC 地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV、改配置、查审计日志、管理会话。前台无需登录，后台需账号口令；连续 5 次口令错误锁定 15 分钟，初始口令未修改前只能进改密页。
 
 ## 已接入链共用账单口径
 
@@ -68,6 +68,9 @@ server/modules/solana/                  Solana 账单服务、RPC 客户端与 S
 server/common/utils/account-summary.ts  TRON / Solana 通用月度汇总
 server/modules/chain/                  链适配器接口、BTC/ETH/BSC/TRON/Solana 配置、注册表与 /api/chain 配置入口
 server/modules/verdict/                结论规则配置、纯规则引擎、账单→规则输入映射、单测；接口复用 BillViewService
+server/modules/app-config/             配置中心：链开关 / 口径阈值 / 文案模板存库、3s 缓存热生效、缺失回落默认值、改动写审计
+server/modules/admin-audit/            审计日志写入与分页查询（登录成功 / 登录失败 / 导出 / 配置修改 / 强制下线）
+server/common/utils/client-ip.ts       取客户端 IP 与掩码成 1.2.x.x
 shared/api.interface.ts                 前后端共享类型与固定取值
 shared/eth-address.ts                   ETH 地址校验
 shared/base58.ts                        base58 编解码
@@ -75,6 +78,10 @@ shared/tron-address.ts                  TRON 地址校验与 41 开头 hex 归�
 shared/solana-address.ts                Solana 32 字节 base58 公钥校验
 client/src/pages/Admin/                 后台登录、统计概览、查询记录
 client/src/pages/NotFound/NotFound.tsx  应用自有 404 页
+client/src/pages/Admin/AdminConfigPage.tsx / AdminConfigPanels.tsx 配置中心：链开关、口径阈值、文案模板三块独立保存
+client/src/pages/Admin/AdminAuditPage.tsx     审计日志：按动作 / 账号 / 日期筛选，20 条分页
+client/src/pages/Admin/AdminSessionsPage.tsx 会话管理：列出有效会话，可强制下线
+client/src/pages/Admin/AdminPasswordPage.tsx 修改口令（初始口令未改时唯一可达页面）
 client/src/components/admin/            后台布局、会话守卫、图表、筛选与记录表格
 client/src/api/admin/                   后台请求出口（401/403 触发会话过期事件）
 client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录与导出 hooks
@@ -105,11 +112,20 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 后台接口
 
-- `POST /api/admin/auth/login`：账号口令登录，设置 HttpOnly 会话 Cookie；`GET /api/admin/auth/session` 回读登录态；`POST /api/admin/auth/logout` 退出。
-- `GET /api/admin/stats` → `AdminStats`：总查询次数、不重复地址数、热门地址 Top 8、最近 8 条记录、近 30 天查询趋势。
-- `GET /api/admin/records` → `AdminQueryRecordPage`：`page` / `pageSize`（≤100）/ `address`（模糊）/ `from` / `to`（北京时间自然日）/ `success`（`true` 成功、`false` 失败，省略为全部）。
-- `GET /api/admin/records/export`：按同一筛选条件导出查询记录 CSV，最多 5000 行，响应头 `X-Export-Truncated` 标明是否截断。
-- 四个后台接口统一走 `AdminSessionGuard`，无有效会话返回 401；无效登录同样返回 401。后台请求遇到 401/403 时前端派发会话过期事件，自动回到登录页。
+所有后台接口统一前缀 `/api/admin/v1/`，旧路径 `/api/admin/...` 由同一控制器继承保留兼容，内部调同一服务。
+
+- `POST /api/admin/v1/auth/login`：账号口令登录，设置会话 Cookie；`GET /api/admin/v1/auth/session` 回读登录态（含 `mustChangePassword`）；`POST /api/admin/v1/auth/logout` 退出；`POST /api/admin/v1/auth/password` 修改口令（校验旧口令，scrypt 重算哈希，成功后其他会话失效）。
+- 登录失败锁定：`admin_login_attempt` 按用户名与 IP 两个维度分别计数，任一维度累计 5 次锁定 15 分钟；锁定期内直接拒绝、不再比对口令；错误提示统一为「账号或口令不正确」，不区分账号是否存在；登录成功清零该用户与 IP 的失败计数。
+- 初始口令强制修改：账号带 `must_change_password`，未改密前除 `session` / `password` / `logout` 外的后台接口返回 403 `FORBIDDEN`（提示先改初始口令），前端 `AdminGuard` 同时重定向到 `/admin/password`。
+- 审计：`GET /api/admin/v1/audit`（`page` / `pageSize` ≤100 / `action` / `actor` / `from` / `to`）分页查询，动作取 `login_success` / `login_failed` / `export` / `config_change` / `session_revoke`，每条含时间、账号、掩码 IP、摘要。
+- 配置中心：`GET /api/admin/v1/config` 返回 `chains` / `thresholds` / `copy` / `updatedAt` / `updatedBy` 快照；`PUT /api/admin/v1/config/:key`（key 取 `chains.availability` / `verdict.thresholds` / `copy.factual`）整块替换并写 `config_change` 审计。
+- 会话管理：`GET /api/admin/v1/sessions` 列出未过期会话（账号、创建时间、最后活动、掩码 IP、是否当前）；`PUT /api/admin/v1/sessions/:id/revoke` 删除该会话 token 哈希并写 `session_revoke` 审计。
+- 查询记录新增 `ipMasked` 字段；导出 CSV 默认不含 IP 列，每次导出写 `export` 审计（条数、时间、账号、掩码 IP）。
+- `GET /api/admin/v1/stats` → `AdminStats`：总查询次数、不重复地址数、热门地址 Top 8、最近 8 条记录、近 30 天查询趋势。
+- `GET /api/admin/v1/records` → `AdminQueryRecordPage`：`page` / `pageSize`（≤100）/ `address`（模糊）/ `from` / `to`（北京时间自然日）/ `success`（`true` 成功、`false` 失败，省略为全部），每条带 `ipMasked`。
+- `GET /api/admin/v1/records/export`：按同一筛选条件导出查询记录 CSV（不含 IP 列），最多 5000 行，响应头 `X-Export-Truncated` 标明是否截断。
+- 全部后台接口统一走 `AdminSessionGuard`，无有效会话返回 401；无效登录同样返回 401。后台请求遇到 401/403 时前端派发会话过期事件，自动回到登录页。
+- 会话 Cookie：HttpOnly、SameSite=Strict、`Secure` 随部署环境；`Path` 为 `/`——平台把业务接口挂在 `/api` 前缀下，设 `Path=/admin` 会让 Cookie 不随接口请求发送，故以 HttpOnly + SameSite=Strict 保证前台脚本读不到后台会话。
 
 ### BTC 业务规则
 
@@ -239,8 +255,10 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ### 后台数据与鉴权
 
-- BTC 查询记录写入 `btc_query_record`，字段为地址、是否成功、累计收到/发出（聪）、交易笔数、查询时间；写入失败只记日志，不影响前台账单响应。失败记录在表格与导出 CSV 中的累计收付、交易笔数显示为「—」，不写成 0。ETH 查询不写查询记录。
-- 管理员账号存 `btc_admin_account`（scrypt 哈希），会话存 `btc_admin_session`（只存 token SHA-256 哈希，12 小时过期）。账号口令不在代码与文档中保存，初始账号由 DDL 初始化。
+- BTC 查询记录写入 `btc_query_record`，字段为地址、是否成功、累计收到/发出（聪）、交易笔数、掩码 IP、查询时间；写入失败只记日志，不影响前台账单响应。失败记录在表格与导出 CSV 中的累计收付、交易笔数显示为「—」，不写成 0。ETH 查询不写查询记录。
+- 管理员账号存 `btc_admin_account`（scrypt 哈希、`must_change_password`），会话存 `btc_admin_session`（只存 token SHA-256 哈希，12 小时过期，带掩码 IP 与最后活动时间），登录失败计数存 `admin_login_attempt`（用户名 / IP 双维度），审计存 `admin_audit_log`，配置存 `admin_config`。账号口令不在代码与文档中保存，初始账号由 DDL 初始化。
+- 配置中心三类键（`chains.availability` / `verdict.thresholds` / `copy.factual`）存 `admin_config`，`AppConfigService` 带 3 秒缓存，写入后立即失效缓存，账单与 verdict 读取实时配置；行缺失或读取异常回落到 `app-config.defaults.ts` 的默认值，不阻断账单。
+- 后台页面：统计概览、查询记录（含 IP 列）、配置中心、审计日志、会话管理、修改口令；初始口令未改时只能进修改口令页。
 - 后台不做注册、找回口令、多角色权限；管理员入口只有 `/admin/login`，登录后进入 `/admin` 与 `/admin/records`。
 - 应用是公开访问，后台登录不依赖平台登录；`anon` 角色保留账号、会话与查询记录的读取策略，仅供服务端后台接口使用，HTTP 层仍由 `AdminSessionGuard` 拦截。不要改成只允许 `authenticated`，否则匿名管理员无法用口令登录。
 

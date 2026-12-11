@@ -22,6 +22,18 @@ const AdminStatsPage = lazy(
 const AdminRecordsPage = lazy(
   () => import('@client/src/pages/Admin/AdminRecordsPage'),
 );
+const AdminPasswordPage = lazy(
+  () => import('@client/src/pages/Admin/AdminPasswordPage'),
+);
+const AdminConfigPage = lazy(
+  () => import('@client/src/pages/Admin/AdminConfigPage'),
+);
+const AdminAuditPage = lazy(
+  () => import('@client/src/pages/Admin/AdminAuditPage'),
+);
+const AdminSessionsPage = lazy(
+  () => import('@client/src/pages/Admin/AdminSessionsPage'),
+);
 
 const PageFallback = () => (
   <div className="space-y-6">
@@ -51,11 +63,27 @@ const RoutesComponent = () => {
       </Route>
       <Route path="admin/login" element={page(<AdminLoginPage />)} />
       <Route path="admin" element={<AdminGuard />}>
+        <Route
+          path="password"
+          element={page(<AdminPasswordPage />)}
+        />
         <Route element={<AdminLayout />}>
           <Route index element={page(<AdminStatsPage />)} />
           <Route
             path="records"
             element={page(<AdminRecordsPage />)}
+          />
+          <Route
+            path="config"
+            element={page(<AdminConfigPage />)}
+          />
+          <Route
+            path="audit"
+            element={page(<AdminAuditPage />)}
+          />
+          <Route
+            path="sessions"
+            element={page(<AdminSessionsPage />)}
           />
         </Route>
       </Route>

@@ -9,7 +9,9 @@ export class ChainController {
   constructor(private readonly chainRegistry: ChainRegistryService) {}
 
   @Get('config')
-  getChainConfig(): ChainConfigList {
-    return { chains: this.chainRegistry.getConfigs() };
+  getChainConfig(): Promise<ChainConfigList> {
+    return this.chainRegistry
+      .getConfigs()
+      .then((chains: ChainConfigList['chains']) => ({ chains }));
   }
 }

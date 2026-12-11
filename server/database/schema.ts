@@ -1,7 +1,7 @@
 /* eslint-disable */
 /** auto generated, do not edit */
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, index, integer, pgTable, uniqueIndex, uuid, varchar, customType } from "drizzle-orm/pg-core"
+import { bigint, boolean, index, integer, jsonb, pgTable, text, uniqueIndex, uuid, varchar, customType } from "drizzle-orm/pg-core"
 
 export const customTimestamptz = customType<{
   data: Date;
@@ -117,11 +117,56 @@ export const fileAttachmentArray = customType<{
   },
 });
 
+export const adminConfig = pgTable("admin_config", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  /**
+   * @type { chains?: { btc: string, eth: string, tron: string, sol: string, bsc: string }, thresholds?: { freshMaxTxCount: number, longIdleDays: number, concentrationRatio: number, unconfirmedRatio: number }, copy?: { disclaimer: string, conclusionScopeLine: string, scopeNote: string, unknownHeadline: string, failureReasonUnavailable: string } }
+   */
+  value: jsonb("value").notNull(),
+  updatedBy: varchar("updated_by", { length: 64 }).notNull(),
+  // System field: Creation time (auto-filled, do not modify)
+  createdAt: customTimestamptz("_created_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  // System field: Update time (auto-filled, do not modify)
+  updatedAt: customTimestamptz("_updated_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const adminAuditLog = pgTable("admin_audit_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  action: varchar("action", { length: 32 }).notNull(),
+  actor: varchar("actor", { length: 64 }).notNull(),
+  ipMasked: varchar("ip_masked", { length: 48 }).notNull(),
+  summary: text("summary").notNull(),
+  createdAt: customTimestamptz("created_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  // System field: Update time (auto-filled, do not modify)
+  updatedAt: customTimestamptz("_updated_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("idx_admin_audit_log_created_at").on(table.createdAt),
+  index("idx_admin_audit_log_action").on(table.action),
+  index("idx_admin_audit_log_actor").on(table.actor),
+]);
+
+export const adminLoginAttempt = pgTable("admin_login_attempt", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  scope: varchar("scope", { length: 16 }).notNull(),
+  attemptKey: varchar("attempt_key", { length: 128 }).notNull(),
+  failCount: integer("fail_count").notNull().default(0),
+  lockedUntil: customTimestamptz("locked_until", { precision: 6 }),
+  lastFailedAt: customTimestamptz("last_failed_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  // System field: Creation time (auto-filled, do not modify)
+  createdAt: customTimestamptz("_created_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  // System field: Update time (auto-filled, do not modify)
+  updatedAt: customTimestamptz("_updated_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  uniqueIndex("admin_login_attempt_scope_key_uq").on(table.scope, table.attemptKey),
+]);
+
 export const btcAdminSession = pgTable("btc_admin_session", {
   id: uuid("id").primaryKey().defaultRandom(),
   adminId: uuid("admin_id").notNull(),
   tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
   expiresAt: customTimestamptz("expires_at", { precision: 6 }).notNull(),
+  ipMasked: varchar("ip_masked", { length: 48 }).notNull(),
+  lastSeenAt: customTimestamptz("last_seen_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
   // System field: Creation time (auto-filled, do not modify)
   createdAt: customTimestamptz("_created_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
   // System field: Creator (auto-filled, do not modify)
@@ -141,6 +186,8 @@ export const btcAdminAccount = pgTable("btc_admin_account", {
   id: uuid("id").primaryKey().defaultRandom(),
   username: varchar("username", { length: 64 }).notNull().unique(),
   passwordHash: varchar("password_hash", { length: 255 }).notNull(),
+  mustChangePassword: boolean("must_change_password").notNull().default(true),
+  passwordUpdatedAt: customTimestamptz("password_updated_at", { precision: 6 }),
   // System field: Creation time (auto-filled, do not modify)
   createdAt: customTimestamptz("_created_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
   // System field: Creator (auto-filled, do not modify)
@@ -163,6 +210,7 @@ export const btcQueryRecord = pgTable("btc_query_record", {
   spentSat: bigint("spent_sat", { mode: 'number' }).notNull().default(0),
   txCount: integer("tx_count").notNull().default(0),
   queriedAt: customTimestamptz("queried_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  ipMasked: varchar("ip_masked", { length: 48 }).notNull(),
   // System field: Creation time (auto-filled, do not modify)
   createdAt: customTimestamptz("_created_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
   // System field: Creator (auto-filled, do not modify)
@@ -179,6 +227,9 @@ export const btcQueryRecord = pgTable("btc_query_record", {
 ]);
 
 // table aliases
+export const adminAuditLogTable = adminAuditLog;
+export const adminConfigTable = adminConfig;
+export const adminLoginAttemptTable = adminLoginAttempt;
 export const btcAdminAccountTable = btcAdminAccount;
 export const btcAdminSessionTable = btcAdminSession;
 export const btcQueryRecordTable = btcQueryRecord;

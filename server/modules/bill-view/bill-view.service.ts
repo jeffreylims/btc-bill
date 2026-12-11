@@ -23,7 +23,10 @@ import {
   BTC_ADDRESS_TYPE_LABELS,
   VERDICT_KIND_LABELS,
 } from '@shared/api.interface';
+import type { AdminVerdictThresholds } from '@shared/api.interface';
 import { ChainRegistryService } from '@server/modules/chain/chain.registry';
+import { AppConfigService } from '@server/modules/app-config/app-config.service';
+import { DEFAULT_VERDICT_THRESHOLDS } from '@server/modules/app-config/app-config.defaults';
 import { VERDICT_RULES_CONFIG } from '@server/modules/verdict/verdict.config';
 import { toVerdictInput } from '@server/modules/verdict/verdict.mapper';
 import {
@@ -39,7 +42,6 @@ import {
   btcFiatText,
 } from './tx-view.builder';
 import {
-  FACTUAL_DISCLAIMER,
   formatAtomic,
   formatGeneratedAt,
   formatMonthLabel,
@@ -86,27 +88,42 @@ interface AccountTotals {
 export class BillViewService {
   constructor(
     private readonly chainRegistry: ChainRegistryService,
+    private readonly configService: AppConfigService,
   ) {}
 
   async getView(
     chain: string,
     address: string,
     bypassCache = false,
+    ipMasked = '',
   ): Promise<ChainBillView> {
-    const adapter = this.chainRegistry.getAdapter(chain);
-    if (adapter.config.available === false) {
+    const { adapter, config } = await this.chainRegistry.resolve(chain);
+    if (config.available === false) {
       throw new ServiceUnavailableException(
-        adapter.config.unavailableMessage || '这条链暂时没有开放',
+        config.unavailableMessage || '这条链暂时没有开放',
       );
     }
     const bill = await adapter.getAddressBill(address, {
       bypassCache,
+      ipMasked,
     });
-    return this.buildView(bill, adapter.config);
+    return this.buildView(bill, config);
   }
 
-  buildView(bill: ChainAddressBillLike, config: ChainConfig): ChainBillView {
-    const verdict = this.buildConclusion(bill);
+  async buildView(
+    bill: ChainAddressBillLike,
+    config: ChainConfig,
+  ): Promise<ChainBillView> {
+    const [thresholds, copy] = await Promise.all([
+      this.configService.getThresholds(),
+      this.configService.getCopy(),
+    ]);
+    const verdict = this.buildConclusion(bill, thresholds);
+    const headline =
+      verdict.verdict === 'unknown' &&
+      verdict.headline === '暂无可核对的交易记录'
+        ? copy.unknownHeadline
+        : verdict.headline;
     const nowMs = Date.now();
     const common = {
       schemaVersion: 1 as const,
@@ -117,18 +134,16 @@ export class BillViewService {
       source: bill.source,
       sourceName: bill.dataSourceName,
       sourceUrl: config.dataSourceUrl ?? '',
-      scopeNote:
-        '基于最近一批可见记录（约最近 50 笔），不等于完整历史；规则只陈述链上特征，不做身份定性。',
+      scopeNote: copy.scopeNote,
       conclusion: {
         verdict: verdict.verdict,
         kindLabel: VERDICT_KIND_LABELS[verdict.verdict],
-        headline: verdict.headline,
+        headline,
         reasons: verdict.reasons,
         dataCompleteness: verdict.dataCompleteness,
         isUnknown: verdict.verdict === 'unknown',
-        disclaimer: FACTUAL_DISCLAIMER,
-        scopeLine:
-          '基于最近一批可见记录（约最近 50 笔），不等于链上完整历史。',
+        disclaimer: copy.disclaimer,
+        scopeLine: copy.conclusionScopeLine,
       },
     };
 
@@ -146,13 +161,25 @@ export class BillViewService {
 
   private buildConclusion(
     bill: ChainAddressBillLike,
+    thresholds: AdminVerdictThresholds,
   ): AddressVerdict {
     const input = toVerdictInput(bill);
     if (input === null) {
       return createUnknownVerdict();
     }
+    const rules = {
+      ...VERDICT_RULES_CONFIG,
+      fresh: { maxTxCount: thresholds.freshMaxTxCount },
+      longIdle: { days: thresholds.longIdleDays },
+      concentration: { ratio: thresholds.concentrationRatio },
+    };
     try {
-      return evaluateVerdict(input, VERDICT_RULES_CONFIG);
+      return evaluateVerdict(
+        input,
+        rules,
+        undefined,
+        thresholds.unconfirmedRatio,
+      );
     } catch {
       return createUnknownVerdict();
     }

@@ -1,4 +1,8 @@
-import { Navigate, Outlet } from 'react-router-dom';
+import {
+  Navigate,
+  Outlet,
+  useLocation,
+} from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 
 import { Button } from '@client/src/components/ui/button';
@@ -35,6 +39,7 @@ const AdminBootSkeleton = () => (
 
 const AdminGuard = () => {
   const { data, isLoading, isError, refetch } = useAdminSession();
+  const location = useLocation();
 
   if (isLoading) {
     return <AdminBootSkeleton />;
@@ -66,6 +71,14 @@ const AdminGuard = () => {
 
   if (!data) {
     return <Navigate to="/admin/login" replace />;
+  }
+
+  const isPasswordRoute =
+    location.pathname === '/admin/password' ||
+    location.pathname.endsWith('/admin/password');
+
+  if (data.mustChangePassword === true && !isPasswordRoute) {
+    return <Navigate to="/admin/password" replace />;
   }
 
   return <Outlet />;

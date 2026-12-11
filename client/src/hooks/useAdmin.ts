@@ -6,15 +6,27 @@ import {
 } from '@tanstack/react-query';
 
 import {
+  changeAdminPassword,
   exportAdminRecords,
+  fetchAdminAudit,
+  fetchAdminConfig,
   fetchAdminRecords,
   fetchAdminSession,
+  fetchAdminSessions,
   fetchAdminStats,
   loginAdmin,
   logoutAdmin,
+  revokeAdminSession,
+  updateAdminConfig,
+  type AdminAuditListParams,
   type AdminRecordListParams,
 } from '@client/src/api/admin';
-import type { AdminLoginRequest } from '@shared/api.interface';
+import type {
+  AdminChangePasswordRequest,
+  AdminConfigKey,
+  AdminConfigUpdateRequest,
+  AdminLoginRequest,
+} from '@shared/api.interface';
 
 const ADMIN_SESSION_KEY = ['admin', 'session'] as const;
 
@@ -48,6 +60,22 @@ export function useAdminLogout() {
       queryClient.setQueryData(ADMIN_SESSION_KEY, null);
       queryClient.removeQueries({ queryKey: ['admin', 'stats'] });
       queryClient.removeQueries({ queryKey: ['admin', 'records'] });
+      queryClient.removeQueries({ queryKey: ['admin', 'config'] });
+      queryClient.removeQueries({ queryKey: ['admin', 'audit'] });
+      queryClient.removeQueries({ queryKey: ['admin', 'sessions'] });
+    },
+  });
+}
+
+export function useAdminChangePassword() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AdminChangePasswordRequest) =>
+      changeAdminPassword(body),
+    retry: false,
+    onSuccess: (session) => {
+      queryClient.setQueryData(ADMIN_SESSION_KEY, session);
+      void queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
   });
 }
@@ -74,5 +102,57 @@ export function useExportAdminRecords() {
   return useMutation({
     mutationFn: exportAdminRecords,
     retry: false,
+  });
+}
+
+export function useAdminAudit(params: AdminAuditListParams) {
+  return useQuery({
+    queryKey: ['admin', 'audit', params],
+    queryFn: () => fetchAdminAudit(params),
+    retry: false,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAdminConfig() {
+  return useQuery({
+    queryKey: ['admin', 'config'],
+    queryFn: fetchAdminConfig,
+    retry: false,
+    staleTime: 5_000,
+  });
+}
+
+export function useUpdateAdminConfig() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { key: AdminConfigKey; body: AdminConfigUpdateRequest }) =>
+      updateAdminConfig(input.key, input.body),
+    retry: false,
+    onSuccess: (snapshot) => {
+      queryClient.setQueryData(['admin', 'config'], snapshot);
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useAdminSessions() {
+  return useQuery({
+    queryKey: ['admin', 'sessions'],
+    queryFn: fetchAdminSessions,
+    retry: false,
+    staleTime: 10_000,
+  });
+}
+
+export function useRevokeAdminSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: revokeAdminSession,
+    retry: false,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
   });
 }

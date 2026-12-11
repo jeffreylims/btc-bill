@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AppConfigModule } from '@server/modules/app-config/app-config.module';
 import { ChainModule } from '@server/modules/chain/chain.module';
 
 import {
@@ -9,7 +10,7 @@ import {
 import { BillViewService } from './bill-view.service';
 
 @Module({
-  imports: [ChainModule],
+  imports: [AppConfigModule, ChainModule],
   controllers: [BillViewController, LegacyChainController],
   providers: [BillViewService],
   exports: [BillViewService],

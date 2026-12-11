@@ -41,6 +41,7 @@ export class BtcChainAdapter implements ChainAdapter {
           fundedSat: bill.chainStats.fundedSat,
           spentSat: bill.chainStats.spentSat,
           txCount: bill.chainStats.txCount,
+          ipMasked: options.ipMasked ?? '',
         });
       }
       return bill;
@@ -52,6 +53,7 @@ export class BtcChainAdapter implements ChainAdapter {
           fundedSat: 0,
           spentSat: 0,
           txCount: 0,
+          ipMasked: options.ipMasked ?? '',
         });
       }
       throw error;

@@ -6,6 +6,8 @@ import type {
 
 export interface ChainQueryOptions {
   bypassCache?: boolean;
+  /** 1.2.x.x 形式的掩码 IP，用于查询记录 */
+  ipMasked?: string;
 }
 
 export interface ChainAdapter {

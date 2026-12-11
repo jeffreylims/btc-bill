@@ -108,10 +108,28 @@ const formatBalance = (
   return `余额 ${formatAtomicAmount(balance, decimals)} ${symbol}`;
 };
 
+function formatPendingText(
+  pendingCount: number,
+  totalCount: number,
+  ratio: number,
+): string {
+  if (pendingCount === 0) {
+    return '未确认 0 笔';
+  }
+  const safeRatio =
+    Number.isFinite(ratio) && ratio > 0 && ratio <= 1 ? ratio : 0.5;
+  const share = totalCount > 0 ? pendingCount / totalCount : 0;
+  if (share >= safeRatio) {
+    return `未确认 ${pendingCount} 笔，占可见记录 ${Math.round(share * 100)}%`;
+  }
+  return `未确认 ${pendingCount} 笔`;
+}
+
 export function evaluateVerdict(
   input: VerdictInput,
   config: VerdictRuleConfig,
   nowSeconds: number = Math.floor(Date.now() / 1000),
+  unconfirmedRatio: number = 0.5,
 ): AddressVerdict {
   const transactions = input?.transactions;
   const pendingCount = input?.pendingCount;
@@ -224,7 +242,7 @@ export function evaluateVerdict(
   const balanceText = formatBalance(balance, symbol, decimals);
   const pendingKnown = input.pendingKnown === true;
   const pendingText = pendingKnown
-    ? `未确认 ${pendingCount} 笔`
+    ? formatPendingText(pendingCount, totalCount, unconfirmedRatio)
     : '';
   const concentrationRatio =
     totalIncome > 0n

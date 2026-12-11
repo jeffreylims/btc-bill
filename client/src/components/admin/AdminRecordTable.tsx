@@ -50,6 +50,16 @@ const columns: TableColumnsType<AdminQueryRecord> = [
     ),
   },
   {
+    title: 'IP',
+    dataIndex: 'ipMasked',
+    width: 128,
+    render: (value: string) => (
+      <span className="tnum text-[12px] text-muted-foreground">
+        {value || '—'}
+      </span>
+    ),
+  },
+  {
     title: '结果',
     dataIndex: 'success',
     width: 88,
@@ -150,7 +160,7 @@ const AdminRecordTable = ({
           dataSource={records}
           rowKey="id"
           loading={false}
-          scroll={{ x: 980, y: 520 }}
+          scroll={{ x: 1108, y: 520 }}
           locale={{
             emptyText: (
               <div className="flex flex-col items-center gap-2 py-12 text-muted-foreground">

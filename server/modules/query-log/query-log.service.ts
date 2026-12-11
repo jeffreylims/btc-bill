@@ -36,6 +36,8 @@ export interface RecordBtcQueryInput {
   fundedSat: number;
   spentSat: number;
   txCount: number;
+  /** 1.2.x.x 形式的掩码 IP，没取到时为空串 */
+  ipMasked?: string;
 }
 
 export interface QueryRecordExportResult {
@@ -61,6 +63,7 @@ export class QueryLogService {
         fundedSat: input.fundedSat,
         spentSat: input.spentSat,
         txCount: input.txCount,
+        ipMasked: (input.ipMasked ?? '').slice(0, 48),
         queriedAt: new Date(),
       });
     } catch (error) {
@@ -212,6 +215,7 @@ export class QueryLogService {
       fundedSat: btcQueryRecord.fundedSat,
       spentSat: btcQueryRecord.spentSat,
       txCount: btcQueryRecord.txCount,
+      ipMasked: btcQueryRecord.ipMasked,
       queriedAt: btcQueryRecord.queriedAt,
     };
   }
@@ -223,6 +227,7 @@ export class QueryLogService {
     fundedSat: number;
     spentSat: number;
     txCount: number;
+    ipMasked: string;
     queriedAt: Date;
   }): AdminQueryRecord {
     return {
@@ -232,6 +237,7 @@ export class QueryLogService {
       fundedSat: row.fundedSat,
       spentSat: row.spentSat,
       txCount: row.txCount,
+      ipMasked: row.ipMasked,
       queriedAt: row.queriedAt.toISOString(),
     };
   }

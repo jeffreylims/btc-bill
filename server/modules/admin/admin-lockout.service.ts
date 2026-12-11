@@ -1,0 +1,156 @@
+import {
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { PG_DATABASE } from '@lark-apaas/fullstack-nestjs-core';
+import type { PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { createHash } from 'crypto';
+
+import { adminLoginAttempt } from '@server/database/schema';
+
+export const MAX_LOGIN_FAILURES = 5;
+export const LOGIN_LOCK_MS = 15 * 60 * 1000;
+
+export type LoginAttemptScope = 'username' | 'ip';
+
+interface AttemptKey {
+  scope: LoginAttemptScope;
+  key: string;
+}
+
+@Injectable()
+export class AdminLockoutService {
+  private readonly logger = new Logger(AdminLockoutService.name);
+
+  constructor(@Inject(PG_DATABASE) private readonly db: PostgresJsDatabase) {}
+
+  /** 锁定期内直接拒绝，不再比对口令 */
+  async assertNotLocked(username: string, rawIp: string): Promise<void> {
+    const keys = this.buildKeys(username, rawIp);
+    try {
+      const rows = await this.db
+        .select({
+          scope: adminLoginAttempt.scope,
+          attemptKey: adminLoginAttempt.attemptKey,
+          failCount: adminLoginAttempt.failCount,
+          lockedUntil: adminLoginAttempt.lockedUntil,
+        })
+        .from(adminLoginAttempt)
+        .where(
+          inArray(
+            adminLoginAttempt.attemptKey,
+            keys.map((item: AttemptKey) => item.key),
+          ),
+        );
+      const now = Date.now();
+      for (const row of rows) {
+        const lockedUntil = row.lockedUntil?.getTime() ?? 0;
+        if (lockedUntil > now) {
+          throw this.lockedError();
+        }
+        if (row.lockedUntil && lockedUntil <= now && row.failCount > 0) {
+          await this.db
+            .update(adminLoginAttempt)
+            .set({
+              failCount: 0,
+              lockedUntil: null,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(adminLoginAttempt.scope, row.scope),
+                eq(adminLoginAttempt.attemptKey, row.attemptKey),
+              ),
+            );
+        }
+      }
+    } catch (error: unknown) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      this.logger.error(
+        '读取登录失败计数失败',
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
+  async registerFailure(username: string, rawIp: string): Promise<void> {
+    const keys = this.buildKeys(username, rawIp);
+    for (const item of keys) {
+      try {
+        await this.db
+          .insert(adminLoginAttempt)
+          .values({
+            scope: item.scope,
+            attemptKey: item.key,
+            failCount: 1,
+            lastFailedAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: [
+              adminLoginAttempt.scope,
+              adminLoginAttempt.attemptKey,
+            ],
+            set: {
+              failCount: sql`${adminLoginAttempt.failCount} + 1`,
+              lockedUntil: sql`CASE WHEN ${adminLoginAttempt.failCount} + 1 >= ${MAX_LOGIN_FAILURES} THEN now() + interval '15 minutes' ELSE ${adminLoginAttempt.lockedUntil} END`,
+              lastFailedAt: new Date(),
+              updatedAt: new Date(),
+            },
+          });
+      } catch (error: unknown) {
+        this.logger.error(
+          '写入登录失败计数失败',
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
+  }
+
+  async clearFailures(username: string, rawIp: string): Promise<void> {
+    const keys = this.buildKeys(username, rawIp);
+    try {
+      await this.db
+        .delete(adminLoginAttempt)
+        .where(
+          inArray(
+            adminLoginAttempt.attemptKey,
+            keys.map((item: AttemptKey) => item.key),
+          ),
+        );
+    } catch (error: unknown) {
+      this.logger.error(
+        '清理登录失败计数失败',
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
+  lockedError(): HttpException {
+    return new HttpException(
+      {
+        error: {
+          code: 'LOGIN_LOCKED',
+          message: '尝试次数过多，该账号或网络已临时锁定，请 15 分钟后再试',
+        },
+      },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
+
+  private buildKeys(username: string, rawIp: string): AttemptKey[] {
+    const normalizedName = username.trim().toLowerCase();
+    const ipKey = rawIp.trim()
+      ? createHash('sha256').update(rawIp.trim()).digest('hex')
+      : 'none';
+    return [
+      { scope: 'username', key: normalizedName.slice(0, 120) },
+      { scope: 'ip', key: `ip:${ipKey}` },
+    ];
+  }
+}

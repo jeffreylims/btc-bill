@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AppConfigModule } from '@server/modules/app-config/app-config.module';
 import { BtcModule } from '@server/modules/btc/btc.module';
 import { EthModule } from '@server/modules/eth/eth.module';
 import { SolanaModule } from '@server/modules/solana/solana.module';
@@ -10,7 +11,7 @@ import { ChainController } from './chain.controller';
 import { ChainRegistryService } from './chain.registry';
 
 @Module({
-  imports: [BtcModule, EthModule, TronModule, SolanaModule],
+  imports: [AppConfigModule, BtcModule, EthModule, TronModule, SolanaModule],
   controllers: [ChainController],
   providers: [BscChainAdapter, ChainRegistryService],
   exports: [ChainRegistryService],

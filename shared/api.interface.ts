@@ -435,6 +435,13 @@ export interface AdminSessionInfo {
   username: string;
   /** ISO 时间 */
   expiresAt: string;
+  /** 初始口令未修改时必须先改密，才能进入后台功能页 */
+  mustChangePassword: boolean;
+}
+
+export interface AdminChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
 }
 
 /** 后台查询记录，金额单位为聪 */
@@ -445,6 +452,8 @@ export interface AdminQueryRecord {
   fundedSat: number;
   spentSat: number;
   txCount: number;
+  /** 1.2.x.x 形式的掩码 IP，空串表示未记录 */
+  ipMasked: string;
   /** ISO 时间 */
   queriedAt: string;
 }
@@ -484,6 +493,140 @@ export interface AdminQueryRecordFilter {
   to?: string;
   /** 仅看成功或失败记录，不传表示全部 */
   success?: boolean;
+}
+
+export const ADMIN_AUDIT_ACTIONS = [
+  'login_success',
+  'login_failed',
+  'export',
+  'config_change',
+  'session_revoke',
+] as const;
+
+export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
+
+export const ADMIN_AUDIT_ACTION_LABELS: Record<AdminAuditAction, string> = {
+  login_success: '登录成功',
+  login_failed: '登录失败',
+  export: '导出记录',
+  config_change: '配置修改',
+  session_revoke: '强制下线',
+};
+
+export const isAdminAuditAction = (
+  value: string,
+): value is AdminAuditAction =>
+  (ADMIN_AUDIT_ACTIONS as readonly string[]).includes(value);
+
+export interface AdminAuditEntry {
+  id: string;
+  action: AdminAuditAction;
+  actionLabel: string;
+  /** 触发动作的账号，登录失败时为尝试的账号，可能为空 */
+  actor: string;
+  /** 1.2.x.x 形式的掩码 IP */
+  ipMasked: string;
+  summary: string;
+  /** ISO 时间 */
+  createdAt: string;
+}
+
+export interface AdminAuditPage {
+  items: AdminAuditEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminAuditFilter {
+  action?: AdminAuditAction;
+  actor?: string;
+  /** YYYY-MM-DD，按 Asia/Shanghai 的起始日 */
+  from?: string;
+  /** YYYY-MM-DD，按 Asia/Shanghai 的结束日，含当天 */
+  to?: string;
+}
+
+export type ChainAvailabilityState = 'open' | 'maintenance';
+
+export const CHAIN_AVAILABILITY_STATES = [
+  'open',
+  'maintenance',
+] as const;
+
+export const CHAIN_AVAILABILITY_LABELS: Record<
+  ChainAvailabilityState,
+  string
+> = {
+  open: '开放',
+  maintenance: '维护中',
+};
+
+export interface AdminChainAvailability {
+  btc: 'open' | 'maintenance';
+  eth: 'open' | 'maintenance';
+  tron: 'open' | 'maintenance';
+  sol: 'open' | 'maintenance';
+  bsc: 'open' | 'maintenance';
+}
+
+export interface AdminVerdictThresholds {
+  /** 可见交易笔数不超过该值视为全新地址 */
+  freshMaxTxCount: number;
+  /** 最近一笔超过该天数视为长期沉默 */
+  longIdleDays: number;
+  /** 最大单笔转入占总收入达到该占比视为集中转入 */
+  concentrationRatio: number;
+  /** 未确认笔数占总笔数达到该占比时的提示阈值 */
+  unconfirmedRatio: number;
+}
+
+export interface AdminCopyConfig {
+  disclaimer: string;
+  conclusionScopeLine: string;
+  scopeNote: string;
+  unknownHeadline: string;
+  failureReasonUnavailable: string;
+}
+
+export const ADMIN_CONFIG_KEYS = [
+  'chains.availability',
+  'verdict.thresholds',
+  'copy.factual',
+] as const;
+
+export type AdminConfigKey = (typeof ADMIN_CONFIG_KEYS)[number];
+
+export const isAdminConfigKey = (value: string): value is AdminConfigKey =>
+  (ADMIN_CONFIG_KEYS as readonly string[]).includes(value);
+
+export interface AdminConfigSnapshot {
+  chains: AdminChainAvailability;
+  thresholds: AdminVerdictThresholds;
+  copy: AdminCopyConfig;
+  /** ISO 时间，最近一次配置修改时间 */
+  updatedAt: string | null;
+  updatedBy: string;
+}
+
+export interface AdminConfigUpdateRequest {
+  value: AdminChainAvailability | AdminVerdictThresholds | AdminCopyConfig;
+}
+
+export interface AdminSessionSummary {
+  id: string;
+  username: string;
+  /** 1.2.x.x 形式的掩码 IP */
+  ipMasked: string;
+  /** ISO 时间 */
+  createdAt: string;
+  /** ISO 时间 */
+  lastSeenAt: string;
+  isCurrent: boolean;
+}
+
+export interface AdminSessionList {
+  items: AdminSessionSummary[];
 }
 
 /* v1 展示模型：服务端算完业务规则，前端只渲染 */
