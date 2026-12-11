@@ -3,12 +3,17 @@ import { http as axiosForBackend } from '@client/src/utils/http';
 import { logger } from '@client/src/utils/logger';
 
 import type {
+  AdminApiKeyList,
   AdminAuditFilter,
   AdminAuditPage,
   AdminChangePasswordRequest,
+  AdminChangePasswordResult,
   AdminConfigSnapshot,
   AdminConfigUpdateRequest,
+  AdminCreateApiKeyRequest,
+  AdminCreateApiKeyResult,
   AdminLoginRequest,
+  AdminLoginResult,
   AdminQueryRecordFilter,
   AdminQueryRecordPage,
   AdminSessionInfo,
@@ -17,6 +22,8 @@ import type {
   UpstreamHealthSnapshot,
   UpstreamSourceId,
 } from '@shared/api.interface';
+
+import { readAdminToken, writeAdminToken } from './token';
 
 interface BackendErrorBody {
   error?: {
@@ -51,13 +58,27 @@ function isProtectedAdminRequest(url?: string): boolean {
 }
 
 function notifyAdminSessionExpired(): void {
+  writeAdminToken(null);
   window.dispatchEvent(new Event(ADMIN_SESSION_EXPIRED_EVENT));
 }
 
+axiosForBackend.interceptors.request.use((config) => {
+  if (isProtectedAdminRequest(config.url)) {
+    const token = readAdminToken();
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+      // 平台预览网关会占用 Authorization，额外带一个专用头做兜底
+      config.headers['X-Admin-Token'] = token;
+    }
+  }
+  return config;
+});
+
 axiosForBackend.interceptors.response.use(
   (response) => {
+    // 403 可能是「初始口令未改」，由 AdminGuard 引导改密，不能当登录过期
     if (
-      (response.status === 401 || response.status === 403) &&
+      response.status === 401 &&
       isProtectedAdminRequest(response.config.url)
     ) {
       notifyAdminSessionExpired();
@@ -67,9 +88,7 @@ axiosForBackend.interceptors.response.use(
   (error: unknown) => {
     if (
       axios.isAxiosError(error) &&
-      error.response &&
-      (error.response.status === 401 ||
-        error.response.status === 403) &&
+      error.response?.status === 401 &&
       isProtectedAdminRequest(error.config?.url)
     ) {
       notifyAdminSessionExpired();
@@ -80,15 +99,19 @@ axiosForBackend.interceptors.response.use(
 
 export async function loginAdmin(
   body: AdminLoginRequest,
-): Promise<AdminSessionInfo> {
-  const response = await axiosForBackend.post<AdminSessionInfo>(
+): Promise<AdminLoginResult> {
+  const response = await axiosForBackend.post<AdminLoginResult>(
     `${ADMIN_API}/auth/login`,
     body,
   );
+  writeAdminToken(response.data.token);
   return response.data;
 }
 
 export async function fetchAdminSession(): Promise<AdminSessionInfo | null> {
+  if (!readAdminToken()) {
+    return null;
+  }
   try {
     const response = await axiosForBackend.get<AdminSessionInfo>(
       `${ADMIN_API}/auth/session`,
@@ -111,17 +134,43 @@ export async function fetchAdminSession(): Promise<AdminSessionInfo | null> {
 }
 
 export async function logoutAdmin(): Promise<void> {
-  await axiosForBackend.post(`${ADMIN_API}/auth/logout`);
+  try {
+    await axiosForBackend.post(`${ADMIN_API}/auth/logout`);
+  } finally {
+    writeAdminToken(null);
+  }
 }
 
 export async function changeAdminPassword(
   body: AdminChangePasswordRequest,
-): Promise<AdminSessionInfo> {
-  const response = await axiosForBackend.post<AdminSessionInfo>(
+): Promise<AdminChangePasswordResult> {
+  const response = await axiosForBackend.post<AdminChangePasswordResult>(
     `${ADMIN_API}/auth/password`,
     body,
   );
+  writeAdminToken(response.data.token);
   return response.data;
+}
+
+export async function fetchAdminApiKeys(): Promise<AdminApiKeyList> {
+  const response = await axiosForBackend.get<AdminApiKeyList>(
+    `${ADMIN_API}/api-keys`,
+  );
+  return response.data;
+}
+
+export async function createAdminApiKey(
+  body: AdminCreateApiKeyRequest,
+): Promise<AdminCreateApiKeyResult> {
+  const response = await axiosForBackend.post<AdminCreateApiKeyResult>(
+    `${ADMIN_API}/api-keys`,
+    body,
+  );
+  return response.data;
+}
+
+export async function revokeAdminApiKey(id: string): Promise<void> {
+  await axiosForBackend.put(`${ADMIN_API}/api-keys/${id}/revoke`);
 }
 
 export async function fetchAdminStats(): Promise<AdminStats> {

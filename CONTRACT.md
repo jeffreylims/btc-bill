@@ -491,3 +491,22 @@ GRAM 为账号链（与 `tron` / `sol` 同构）：金额字段为最小单位 n
 - PDF 内容只读同一份 `ChainBillView`：地址、链、生成时间、三数字、月度汇总、逐笔明细、限制说明，与页面显示一字不差；PDF 层不重算金额、笔数、方向、月度汇总。
 - 禁用词命中（风险 / 可疑 / 谨慎 / 安全 / 建议打钱 / 跑路 / 骗子 / 混币 / 置信度或评级百分比）：`503`，错误体 `SERVICE_UNAVAILABLE`，文案「这份账单里有不适合导出的措辞，暂时不能生成 PDF，请在页面上继续查看。」，不产出半成品文件。
 - 地址非法 `400`，BSC `503 CHAIN_NOT_AVAILABLE`，与账单接口同一错误模型；限流与账单接口共用 `BillRateLimitGuard`（`429` + `Retry-After`）。
+
+## 9. 对外 API key
+
+公开接口（`/chain/config` 之外的 `/chain/:chain/address/:address`、指纹校验、`bill.pdf`、`POST /shares`）都接受可选 API key。
+
+- 鉴权头：`Authorization: Bearer <key>`；平台预览网关会占用 `Authorization` 时可改用 `X-Api-Key: <key>`。
+- Key 格式：`bk_` + 24 字节 base64url（约 46 字符）；明文只在管理后台签发成功那一次返回，服务端只存 SHA-256 哈希与前缀 / 末位。
+- 带 key 请求：计入该 key 的「每分钟配额」（进程内滑动窗口）与「累计配额」（库内原子累加），`usedTotal` / `lastUsedAt` 同步更新；不占公开 `BillRateLimitGuard` 的 IP / 地址额度。
+- 不带 key：完全跳过 key 计量，走既有 IP 30 次/分钟、地址 20 次/小时公开限流，两套计数互不抵扣。
+- 超配额：`429`，错误体 `TOO_MANY_REQUESTS`，带 `Retry-After`，不返回账单内容。每分钟超额文案「这把 API key 每分钟最多调用 N 次，请 X 秒后再试。」；累计超额文案「这把 API key 的累计调用额度（N 次）已用完，请联系管理员调整额度或签发新的 key。」
+- Key 不存在或已吊销：`401`，错误体 `UNAUTHORIZED`；不存在时「API key 无效，请检查 Authorization: Bearer 里的 key」，已吊销时「这把 API key 已失效，请向管理员申请新的 key」。
+
+管理端（`Authorization: Bearer <后台会话 token>`）：
+
+| 方法 | 路径 | 请求 | 响应 |
+|---|---|---|---|
+| GET | `/api/admin/v1/api-keys` | — | `{ items: AdminApiKeySummary[] }`，字段 `id` / `name` / `maskedKey`（前缀…末四位）/ `quotaPerMinute` / `quotaTotal`（0 表示累计不限）/ `usedTotal` / `lastUsedAt` / `revoked` / `revokedAt` / `createdAt` / `createdBy`，不含明文与哈希 |
+| POST | `/api/admin/v1/api-keys` | `{ name, quotaPerMinute?, quotaTotal? }`（缺省 60 / 10000） | `{ key, item }`，`key` 是明文，只此一次；`item` 同上结构 |
+| PUT | `/api/admin/v1/api-keys/:id/revoke` | — | `{ success: true }`，之后用该 key 调用返回 `401` |

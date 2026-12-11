@@ -67,8 +67,15 @@ export class BillRateLimitGuard implements CanActivate {
     if (!env.rateLimit.enabled) {
       return true;
     }
-    const request = context.switchToHttp().getRequest<Request>();
+    const request = context.switchToHttp().getRequest<
+      Request & { apiKey?: { id: string } }
+    >();
     const response = context.switchToHttp().getResponse<Response>();
+
+    // 已经由 ApiKeyGuard 认证并计入该 key 配额，不再重复占公开限流额度
+    if (request.apiKey) {
+      return true;
+    }
 
     const ip = getClientIp(request) || 'unknown';
     // 账单查询的 chain/address 在路由参数里；生成分享接口放在请求体里

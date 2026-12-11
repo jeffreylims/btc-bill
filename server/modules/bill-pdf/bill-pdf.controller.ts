@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 
 import { BillRateLimitGuard } from '@server/common/guards/bill-rate-limit.guard';
 import { getClientIp, maskIp } from '@server/common/utils/client-ip';
+import { ApiKeyGuard } from '@server/modules/api-key/api-key.guard';
 
 import { BillPdfService, type BillPdfResult } from './bill-pdf.service';
 
@@ -36,7 +37,7 @@ const sendPdf = async (
 export class BillPdfController {
   constructor(private readonly billPdfService: BillPdfService) {}
 
-  @UseGuards(BillRateLimitGuard)
+  @UseGuards(ApiKeyGuard, BillRateLimitGuard)
   @Get(':chain/address/:address/bill.pdf')
   async download(
     @Param('chain') chain: string,
@@ -53,7 +54,7 @@ export class BillPdfController {
 export class LegacyBillPdfController {
   constructor(private readonly billPdfService: BillPdfService) {}
 
-  @UseGuards(BillRateLimitGuard)
+  @UseGuards(ApiKeyGuard, BillRateLimitGuard)
   @Get(':chain/address/:address/bill.pdf')
   async download(
     @Param('chain') chain: string,

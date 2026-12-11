@@ -451,6 +451,50 @@ export interface AdminSessionInfo {
   mustChangePassword: boolean;
 }
 
+export interface AdminLoginResult {
+  /** 后台会话 token，只用于 Authorization: Bearer，不写 Cookie */
+  token: string;
+  session: AdminSessionInfo;
+}
+
+/** 改密后旧 token 一律失效，返回重新签发的新 token */
+export type AdminChangePasswordResult = AdminLoginResult;
+
+/** 后台签发的对外 API key 概要，明文 key 只在创建时返回一次 */
+export interface AdminApiKeySummary {
+  id: string;
+  name: string;
+  /** 脱敏展示：前缀…末四位 */
+  maskedKey: string;
+  /** 每分钟调用上限 */
+  quotaPerMinute: number;
+  /** 累计调用上限，0 表示不限 */
+  quotaTotal: number;
+  usedTotal: number;
+  lastUsedAt: string | null;
+  revoked: boolean;
+  revokedAt: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface AdminApiKeyList {
+  items: AdminApiKeySummary[];
+}
+
+export interface AdminCreateApiKeyRequest {
+  name: string;
+  quotaPerMinute: number;
+  /** 0 表示累计不限 */
+  quotaTotal: number;
+}
+
+export interface AdminCreateApiKeyResult {
+  /** 明文 key，只在这一刻返回，之后不可再查 */
+  key: string;
+  item: AdminApiKeySummary;
+}
+
 export interface AdminChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
@@ -682,6 +726,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'export',
   'config_change',
   'session_revoke',
+  'api_key_create',
+  'api_key_revoke',
   'alert_triggered',
   'alert_recovered',
 ] as const;
@@ -694,6 +740,8 @@ export const ADMIN_AUDIT_ACTION_LABELS: Record<AdminAuditAction, string> = {
   export: '导出记录',
   config_change: '配置修改',
   session_revoke: '强制下线',
+  api_key_create: '签发 API key',
+  api_key_revoke: '吊销 API key',
   alert_triggered: '监控告警触发',
   alert_recovered: '监控告警恢复',
 };

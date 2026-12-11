@@ -27,6 +27,7 @@ const NAV_ITEMS = [
   { to: '/admin/config', label: '配置中心', end: false },
   { to: '/admin/audit', label: '审计日志', end: false },
   { to: '/admin/sessions', label: '会话管理', end: false },
+  { to: '/admin/api-keys', label: 'API key', end: false },
   { to: '/admin/password', label: '修改口令', end: false },
 ];
 

@@ -106,8 +106,12 @@ client/src/pages/Admin/AdminConfigPage.tsx / AdminConfigPanels.tsx 配置中心�
 client/src/pages/Admin/AdminAuditPage.tsx     审计日志：按动作 / 账号 / 日期筛选，20 条分页
 client/src/pages/Admin/AdminSessionsPage.tsx 会话管理：列出有效会话，可强制下线
 client/src/pages/Admin/AdminPasswordPage.tsx 修改口令（初始口令未改时唯一可达页面）
+client/src/pages/Admin/AdminApiKeysPage.tsx  API key 管理：列表（脱敏前缀/末位）、签发一次性明文、配额编辑、吊销
 client/src/components/admin/            后台布局、会话守卫、图表、筛选与记录表格
-client/src/api/admin/                   后台请求出口（401/403 触发会话过期事件）
+client/src/api/admin/                   后台请求出口（Bearer token 注入、401 清 token 并触发会话过期事件）
+client/src/api/admin/token.ts           admin token 的 localStorage 读写
+server/modules/api-key/                 API key 签发 / 吊销 / 配额计量：service、guard、管理端控制器、DTO
+server/common/utils/bearer-token.ts     从 Authorization: Bearer 与备用头读取 token
 client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录与导出 hooks
 ```
 
@@ -140,13 +144,17 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 旧 `GET /api/chain/:chain/address/:address/bill.pdf` 同样可用；旧 `GET /api/chain/:chain/address/:address` 兼容转发同一 `ChainBillView`；旧 `GET /api/chain/config` 与 v1 同数据。
 - `GET /api/verdict` 保留兼容，复用 `BillViewService` 从展示模型提取结论；上游失败返回 200 + unknown，非法地址仍 400。
 - 错误模型统一为 `{ error: { code, message, httpStatus, details?, ... } }`：非法地址 400 `BAD_REQUEST`，BSC 未开放 503 `CHAIN_NOT_AVAILABLE`，上游最终失败 503 `SERVICE_UNAVAILABLE`，前台限流超限 429 `TOO_MANY_REQUESTS`（带 `Retry-After`），不返回空账单假装成功。
+
+**对外 API key**：公开接口（账单、指纹、PDF、分享创建）挂 `ApiKeyGuard`，请求带 `Authorization: Bearer <key>`（或备用头 `X-Api-Key`）即按该 key 计量：每 key 有 `quotaPerMinute`（进程内滑动窗口）与 `quotaTotal`（库内原子累加）；超任一配额返回 429 + 人话提示（分钟超额「这把 API key 每分钟最多调用 N 次，请 X 秒后再试。」、累计超额「…累计调用额度已用完，请联系管理员调整额度或签发新的 key」）；key 不存在返回 401「API key 无效」、已吊销返回 401「这把 API key 已失效」。不带 key 的请求完全跳过 key 计量，继续走 `BillRateLimitGuard` 的 IP / 地址限流；带 key 的请求不占公开限流额度，两套计数互不抵扣。
 - 前端只做纯格式化（币种小数位、日期、千分位、地址截断、单位展示）与 tone → 样式映射；方向判定、自转识别、月度汇总、失败原因翻译、结论文案一律在服务端，前端不得出现业务判定分支。
 
 ### 后台接口
 
 所有后台接口统一前缀 `/api/admin/v1/`，旧路径 `/api/admin/...` 由同一控制器继承保留兼容，内部调同一服务。
 
-- `POST /api/admin/v1/auth/login`：账号口令登录，设置会话 Cookie；`GET /api/admin/v1/auth/session` 回读登录态（含 `mustChangePassword`）；`POST /api/admin/v1/auth/logout` 退出；`POST /api/admin/v1/auth/password` 修改口令（校验旧口令，scrypt 重算哈希，成功后其他会话失效）。
+- `POST /api/admin/v1/auth/login` → `{ token, session }`：账号口令登录，返回会话 token（明文只此一次，库里只存 SHA-256 哈希）；`GET /api/admin/v1/auth/session` 回读登录态（含 `mustChangePassword`）；`POST /api/admin/v1/auth/logout` 退出；`POST /api/admin/v1/auth/password` 修改口令（校验旧口令，scrypt 重算哈希，成功后删除全部旧会话并换发新 token，旧 token 立即失效）。
+- 后台鉴权载体是 `Authorization: Bearer <session token>`（备用头 `X-Admin-Token`，用于平台预览网关占用 Authorization 的场景），不再使用网页 Cookie；前端把 token 存 localStorage，由请求拦截器带在两个头上，遇到 401 清 token 并跳登录页。
+- API key 管理：`GET /api/admin/v1/api-keys` 列已签发 key（`name` / `maskedKey`（前缀…末四位）/ `quotaPerMinute`（默认 60）/ `quotaTotal`（默认 10000，0 表示不限）/ `usedTotal` / `lastUsedAt` / `revoked`，不含明文与哈希）；`POST /api/admin/v1/api-keys`（`{ name, quotaPerMinute?, quotaTotal? }`）签发并一次性返回明文 `key` 与 `item`；`PUT /api/admin/v1/api-keys/:id/revoke` 吊销。签发与吊销各写一条 `api_key_create` / `api_key_revoke` 审计。
 - 登录失败锁定：`admin_login_attempt` 按用户名与 IP 两个维度分别计数，任一维度累计 5 次锁定 15 分钟；锁定期内直接拒绝、不再比对口令；错误提示统一为「账号或口令不正确」，不区分账号是否存在；登录成功清零该用户与 IP 的失败计数。
 - 初始口令强制修改：账号带 `must_change_password`，未改密前除 `session` / `password` / `logout` 外的后台接口返回 403 `FORBIDDEN`（提示先改初始口令），前端 `AdminGuard` 同时重定向到 `/admin/password`。
 - 审计：`GET /api/admin/v1/audit`（`page` / `pageSize` ≤100 / `action` / `actor` / `from` / `to`）分页查询，动作取 `login_success` / `login_failed` / `export` / `config_change` / `session_revoke`，每条含时间、账号、掩码 IP、摘要。
@@ -158,8 +166,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - `GET /api/admin/v1/records/export`：按同一筛选条件导出查询记录 CSV（不含 IP 列），最多 5000 行，响应头 `X-Export-Truncated` 标明是否截断。
 - `GET /api/admin/v1/upstream/health` → `UpstreamHealthSnapshot`：四个上游源（BTC 主/备、ETH、TRON、SOL）近 60 分钟样本的成功率、平均耗时、连续失败数、熔断状态（`closed` / `open` / `half-open`）、剩余冷却秒数、最近错误摘要与 `faultInjected`。
 - `POST /api/admin/v1/upstream/fault`（`{ sourceId, down }`）：本地故障演练开关，仅 `NODE_ENV !== 'production'` 可用（生产返回 403），非法源返回 400。
-- 全部后台接口统一走 `AdminSessionGuard`，无有效会话返回 401；无效登录同样返回 401。后台请求遇到 401/403 时前端派发会话过期事件，自动回到登录页。
-- 会话 Cookie：HttpOnly、SameSite=Strict、`Secure` 随部署环境；`Path` 为 `/`——平台把业务接口挂在 `/api` 前缀下，设 `Path=/admin` 会让 Cookie 不随接口请求发送，故以 HttpOnly + SameSite=Strict 保证前台脚本读不到后台会话。
+- 全部后台接口统一走 `AdminSessionGuard`，从 `Authorization: Bearer` / `X-Admin-Token` 解析会话 token 并比对库内哈希，无有效会话返回 401；无效登录同样返回 401。后台请求遇到 401 时前端清 token 并派发会话过期事件，自动回到登录页。
+- 后台会话与公开站网页 Cookie 完全分离：后台不写任何 Cookie，公开站 Cookie 也换不到后台会话；H5 / 小程序嵌入场景下公开首页不依赖后台 token 或 Cookie 即可打开。
 
 ### 上游抗故障与健康监控
 
@@ -262,8 +270,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 ## 上线加固
 
 - 后台独立子域：`ADMIN_BASE_URL`（缺省按 `admin.<SITE_BASE_URL host>` 推导，localhost/IP 不推导）配出来才启用 Host 隔离。启用后主站域（含 `www.`）访问 `/admin`、`/admin/*`、`/api/admin/*`、`/openapi/admin/*` 返回 404（接口回 JSON 错误体，页面回纯文本），不回前台壳；后台子域 `/` 302 到 `/admin/login`，其余路径正常。判定在 `createHostIsolationMiddleware`，注册于 `server/main.selfhost.ts` 控制器路由之前；本地与平台预览不启用。
-- 后台会话 Cookie `btc_admin_session` 的 `Domain` 取 `ADMIN_COOKIE_DOMAIN`（缺省 = admin host），未配置时不发 Domain；`HttpOnly`、`Secure`（production）、`SameSite=Strict`、`Path=/` 保持一致。主站域因此既收不到也读不到这条 Cookie；`clearCookie` 必须带同一 Domain。
-- 主站页面在启用隔离时由服务端注入自检脚本（`</head>` 前），把 `document.cookie` 是否包含 `btc_admin_session` 写进 `window.__ADMIN_COOKIE_ISOLATION__`（预期 `found:false, ok:true`）；后台子域与未隔离环境不注入。
+- 后台会话改为 Bearer token 后不再下发 Cookie，主站域天然拿不到后台凭证；`ADMIN_COOKIE_DOMAIN` / `ADMIN_COOKIE_ISOLATION` 相关逻辑保留兼容但已无会话 Cookie 可隔离，新增后台凭证一律走请求头，不要回退到 Cookie。
+- 主站页面注入的 Cookie 自检脚本（`window.__ADMIN_COOKIE_ISOLATION__`）同样只在启用隔离时注入，用于确认主站读不到后台 Cookie。
 - nginx 分两组 server：主站域 `MAIN_DOMAIN` + `www.`，后台子域 `ADMIN_DOMAIN`，都反代同一上游，域名由 `deploy/conf.d/default.conf.template` 渲染，隔离由应用按 Host 执行。
 - 环境配置统一走 `server/common/config/env.ts`，不许在业务代码里直接读 `process.env.NODE_ENV` 做分支，也不写死阈值与域名。
 - production 下：日志只输出 `log / warn / error`（debug、verbose 静默）；`DEBUG_ENDPOINTS_ENABLED` 被强制按 false 处理，故障注入接口 `POST /api/admin/v1/upstream/fault` 恒 403；异常响应不返回 `stack` / `cause`。
@@ -359,12 +367,13 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 ### 后台数据与鉴权
 
 - BTC 查询记录写入 `btc_query_record`，字段为地址、是否成功、累计收到/发出（聪）、交易笔数、掩码 IP、查询时间；写入失败只记日志，不影响前台账单响应。失败记录在表格与导出 CSV 中的累计收付、交易笔数显示为「—」，不写成 0。ETH 查询不写查询记录。
-- 管理员账号存 `btc_admin_account`（scrypt 哈希、`must_change_password`），会话存 `btc_admin_session`（只存 token SHA-256 哈希，12 小时过期，带掩码 IP 与最后活动时间），登录失败计数存 `admin_login_attempt`（用户名 / IP 双维度），审计存 `admin_audit_log`，配置存 `admin_config`。账号口令不在代码与文档中保存，初始账号由 DDL 初始化。
+- 管理员账号存 `btc_admin_account`（scrypt 哈希、`must_change_password`），会话存 `btc_admin_session`（只存 token SHA-256 哈希，12 小时过期，带掩码 IP 与最后活动时间），登录失败计数存 `admin_login_attempt`（用户名 / IP 双维度），审计存 `admin_audit_log`，配置存 `admin_config`，对外 key 存 `api_key`。账号口令与 API key 明文都不在代码与文档中保存，初始账号由 DDL 初始化。
+- `api_key` 只存 `key_hash`（SHA-256 唯一）与 `key_prefix` / `key_suffix`（脱敏展示），配额列 `quota_per_minute` / `quota_total`、使用列 `used_total` / `last_used_at`、吊销列 `revoked` / `revoked_at`、`created_by`；建表 DDL 幂等，可重复执行。
 - 配置中心三类键（`chains.availability` / `verdict.thresholds` / `copy.factual`）存 `admin_config`，`AppConfigService` 带 3 秒缓存，写入后立即失效缓存，账单与 verdict 读取实时配置；链开关覆盖 btc / eth / bsc / tron / sol / gram，行缺失或读取异常回落到 `app-config.defaults.ts` 的默认值（GRAM 默认开放），不阻断账单。
 - 后台页面：统计概览、查询记录（含 IP 列）、配置中心、审计日志、会话管理、修改口令；初始口令未改时只能进修改口令页。
 - 后台不做注册、找回口令、多角色权限；管理员入口只有 `/admin/login`，登录后进入 `/admin` 与 `/admin/records`。
 - 应用是公开访问，后台登录不依赖平台登录；`anon` 角色保留账号、会话与查询记录的读取策略，仅供服务端后台接口使用，HTTP 层仍由 `AdminSessionGuard` 拦截。不要改成只允许 `authenticated`，否则匿名管理员无法用口令登录。
-- 后台表（`btc_admin_account`、`btc_admin_session`、`btc_query_record`、`admin_login_attempt`、`admin_audit_log`、`admin_config`）必须同时具备 `anon` 与 `authenticated` 策略：只给 `anon` 时，带平台登录身份的请求读不到失败计数、写不进审计（`42501` 被 catch 吞掉），锁定与审计会静默失效。新增后台表时两条策略一起建。
+- 后台表（`btc_admin_account`、`btc_admin_session`、`btc_query_record`、`admin_login_attempt`、`admin_audit_log`、`admin_config`、`api_key`）必须同时具备 `anon` 与 `authenticated` 策略：只给 `anon` 时，带平台登录身份的请求读不到失败计数、写不进审计（`42501` 被 catch 吞掉），锁定与审计会静默失效。新增后台表时两条策略一起建。
 
 ### 账单 PDF 版式
 

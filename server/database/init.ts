@@ -100,6 +100,26 @@ export const SCHEMA_STATEMENTS: string[] = [
     ON bill_share_link (token_hash)`,
   `CREATE INDEX IF NOT EXISTS idx_bill_share_link_expires_at
     ON bill_share_link (expires_at)`,
+  `CREATE TABLE IF NOT EXISTS api_key (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name varchar(64) NOT NULL,
+    key_prefix varchar(24) NOT NULL,
+    key_suffix varchar(8) NOT NULL,
+    key_hash varchar(64) NOT NULL,
+    quota_per_minute integer NOT NULL DEFAULT 60,
+    quota_total integer NOT NULL DEFAULT 10000,
+    used_total bigint NOT NULL DEFAULT 0,
+    last_used_at timestamptz(6),
+    revoked boolean NOT NULL DEFAULT false,
+    revoked_at timestamptz(6),
+    created_by varchar(64) NOT NULL,
+    _created_at timestamptz(6) NOT NULL DEFAULT now(),
+    _updated_at timestamptz(6) NOT NULL DEFAULT now()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS api_key_key_hash_key
+    ON api_key (key_hash)`,
+  `CREATE INDEX IF NOT EXISTS idx_api_key_revoked
+    ON api_key (revoked)`,
 ];
 
 export interface InitResult {

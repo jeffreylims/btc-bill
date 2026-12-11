@@ -6,22 +6,20 @@ import {
   HttpStatus,
   Post,
   Req,
-  Res,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { Request } from 'express';
 
-import type { AdminSessionInfo } from '@shared/api.interface';
+import type {
+  AdminChangePasswordResult,
+  AdminLoginResult,
+  AdminSessionInfo,
+} from '@shared/api.interface';
 import { getClientIp, maskIp } from '@server/common/utils/client-ip';
+import { readRequestToken } from '@server/common/utils/bearer-token';
 
 import { AdminAuthService, type AdminLoginMeta } from './admin-auth.service';
-import {
-  ADMIN_COOKIE_OPTIONS,
-  ADMIN_SESSION_COOKIE,
-  ADMIN_SESSION_TTL_MS,
-  readCookie,
-} from './admin-cookie';
 import { AllowPendingPassword } from './admin-guard.decorators';
 import type {
   AdminRequest,
@@ -48,23 +46,18 @@ function requireSession(request: AdminRequest): AdminSessionContext {
 export class AdminAuthV1Controller {
   constructor(protected readonly adminAuthService: AdminAuthService) {}
 
+  /** 登录成功后返回会话 token，之后所有后台请求带 Authorization: Bearer */
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: AdminLoginDto,
     @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<AdminSessionInfo> {
-    const result = await this.adminAuthService.login(
+  ): Promise<AdminLoginResult> {
+    return this.adminAuthService.login(
       dto.username,
       dto.password,
       loginMeta(req),
     );
-    res.cookie(ADMIN_SESSION_COOKIE, result.token, {
-      ...ADMIN_COOKIE_OPTIONS,
-      maxAge: ADMIN_SESSION_TTL_MS,
-    });
-    return result.session;
   }
 
   @Get('session')
@@ -83,20 +76,16 @@ export class AdminAuthV1Controller {
   @HttpCode(HttpStatus.OK)
   @UseGuards(AdminSessionGuard)
   @AllowPendingPassword()
-  async logout(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ): Promise<{ success: boolean }> {
-    const token = readCookie(req.headers.cookie, ADMIN_SESSION_COOKIE);
+  async logout(@Req() req: Request): Promise<{ success: boolean }> {
+    const token = readRequestToken(
+      req.headers.authorization,
+      req.headers['x-admin-token'],
+    );
     await this.adminAuthService.logout(token);
-    // 清理时必须带同一个 Domain，否则浏览器删不掉子域那份 Cookie
-    res.clearCookie(ADMIN_SESSION_COOKIE, {
-      path: ADMIN_COOKIE_OPTIONS.path,
-      domain: ADMIN_COOKIE_OPTIONS.domain,
-    });
     return { success: true };
   }
 
+  /** 改密后旧 token 全部失效，返回重新签发的 token */
   @Post('password')
   @HttpCode(HttpStatus.OK)
   @UseGuards(AdminSessionGuard)
@@ -104,11 +93,12 @@ export class AdminAuthV1Controller {
   async changePassword(
     @Req() req: AdminRequest,
     @Body() dto: AdminChangePasswordDto,
-  ): Promise<AdminSessionInfo> {
+  ): Promise<AdminChangePasswordResult> {
     return this.adminAuthService.changePassword(
       requireSession(req),
       dto.currentPassword,
       dto.newPassword,
+      loginMeta(req),
     );
   }
 }

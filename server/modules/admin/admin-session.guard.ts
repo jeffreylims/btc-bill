@@ -7,14 +7,13 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import { readRequestToken } from '@server/common/utils/bearer-token';
+
 import { AdminAuthService } from './admin-auth.service';
-import {
-  ADMIN_SESSION_COOKIE,
-  readCookie,
-} from './admin-cookie';
 import { ALLOW_PENDING_PASSWORD_KEY } from './admin-guard.decorators';
 import type { AdminRequest } from './admin-request.type';
 
+/** 后台鉴权只认 Authorization: Bearer <token>，不读网页 Cookie */
 @Injectable()
 export class AdminSessionGuard implements CanActivate {
   constructor(
@@ -24,9 +23,9 @@ export class AdminSessionGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AdminRequest>();
-    const token = readCookie(
-      request.headers.cookie,
-      ADMIN_SESSION_COOKIE,
+    const token = readRequestToken(
+      request.headers.authorization,
+      request.headers['x-admin-token'],
     );
     if (!token) {
       throw new UnauthorizedException('请先登录管理后台');

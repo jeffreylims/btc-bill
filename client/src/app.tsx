@@ -34,6 +34,9 @@ const AdminAuditPage = lazy(
 const AdminSessionsPage = lazy(
   () => import('@client/src/pages/Admin/AdminSessionsPage'),
 );
+const AdminApiKeysPage = lazy(
+  () => import('@client/src/pages/Admin/AdminApiKeysPage'),
+);
 const PrivacyPage = lazy(() => import('@client/src/pages/Legal/PrivacyPage'));
 const TermsPage = lazy(() => import('@client/src/pages/Legal/TermsPage'));
 const DisclaimerPage = lazy(
@@ -96,6 +99,10 @@ const RoutesComponent = () => {
           <Route
             path="sessions"
             element={page(<AdminSessionsPage />)}
+          />
+          <Route
+            path="api-keys"
+            element={page(<AdminApiKeysPage />)}
           />
         </Route>
       </Route>

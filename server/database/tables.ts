@@ -120,6 +120,30 @@ export const btcQueryRecord = pgTable(
   ],
 );
 
+export const apiKey = pgTable(
+  'api_key',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: varchar('name', { length: 64 }).notNull(),
+    keyPrefix: varchar('key_prefix', { length: 24 }).notNull(),
+    keySuffix: varchar('key_suffix', { length: 8 }).notNull(),
+    keyHash: varchar('key_hash', { length: 64 }).notNull(),
+    quotaPerMinute: integer('quota_per_minute').notNull().default(60),
+    quotaTotal: integer('quota_total').notNull().default(10000),
+    usedTotal: bigint('used_total', { mode: 'number' }).notNull().default(0),
+    lastUsedAt: timestamptz('last_used_at'),
+    revoked: boolean('revoked').notNull().default(false),
+    revokedAt: timestamptz('revoked_at'),
+    createdBy: varchar('created_by', { length: 64 }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex('api_key_key_hash_key').on(table.keyHash),
+    index('idx_api_key_revoked').on(table.revoked),
+  ],
+);
+
 export const billShareLink = pgTable(
   'bill_share_link',
   {

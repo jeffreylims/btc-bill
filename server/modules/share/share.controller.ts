@@ -16,6 +16,7 @@ import type {
 } from '@shared/api.interface';
 import { BillRateLimitGuard } from '@server/common/guards/bill-rate-limit.guard';
 import { getClientIp, maskIp } from '@server/common/utils/client-ip';
+import { ApiKeyGuard } from '@server/modules/api-key/api-key.guard';
 
 import { CreateBillShareDto } from './dto/create-bill-share.dto';
 import { BillShareService } from './share.service';
@@ -24,7 +25,7 @@ import { BillShareService } from './share.service';
 export class BillShareController {
   constructor(private readonly shareService: BillShareService) {}
 
-  @UseGuards(BillRateLimitGuard)
+  @UseGuards(ApiKeyGuard, BillRateLimitGuard)
   @Post()
   async createShare(
     @Body() dto: CreateBillShareDto,

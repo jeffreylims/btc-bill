@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/db.module';
 // 使用标准 Nest 启动；沙箱预览仍由平台 Module 提供日志、静态资源与视图能力。
 const isSelfHosted = process.env.SELF_HOSTED === '1';
 import { AdminModule } from './modules/admin/admin.module';
+import { ApiKeyModule } from './modules/api-key/api-key.module';
 import { BillViewModule } from './modules/bill-view/bill-view.module';
 import { BillPdfModule } from './modules/bill-pdf/bill-pdf.module';
 import { BtcModule } from './modules/btc/btc.module';
@@ -45,6 +46,7 @@ import { ViewModule } from './modules/view/view.module';
     BillPdfModule,
     VerdictModule,
     AdminModule,
+    ApiKeyModule,
     SiteModule,
     // ====== @route-section: business-modules END ======
 

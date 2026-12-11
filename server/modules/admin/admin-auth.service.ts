@@ -8,7 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
-import { and, desc, eq, gt, lt, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, lt } from 'drizzle-orm';
 
 import {
   btcAdminAccount,
@@ -185,7 +185,8 @@ export class AdminAuthService {
     context: AdminSessionContext,
     currentPassword: string,
     nextPassword: string,
-  ): Promise<AdminSessionInfo> {
+    meta: AdminLoginMeta,
+  ): Promise<AdminLoginResult> {
     const next = nextPassword.trim();
     if (
       next.length < PASSWORD_MIN_LENGTH ||
@@ -224,16 +225,24 @@ export class AdminAuthService {
       .where(eq(btcAdminAccount.id, context.adminId));
     await this.db
       .delete(btcAdminSession)
-      .where(
-        and(
-          eq(btcAdminSession.adminId, context.adminId),
-          ne(btcAdminSession.id, context.sessionId),
-        ),
-      );
+      .where(eq(btcAdminSession.adminId, context.adminId));
+
+    // 旧 token 全部失效，给当前浏览器换发一把新 token
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + ADMIN_SESSION_TTL_MS);
+    await this.db.insert(btcAdminSession).values({
+      adminId: context.adminId,
+      tokenHash: this.hashToken(token),
+      expiresAt,
+      ipMasked: meta.ipMasked,
+    });
     return {
-      username: context.username,
-      expiresAt: context.expiresAt.toISOString(),
-      mustChangePassword: false,
+      token,
+      session: {
+        username: context.username,
+        expiresAt: expiresAt.toISOString(),
+        mustChangePassword: false,
+      },
     };
   }
 

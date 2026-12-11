@@ -7,7 +7,9 @@ import {
 
 import {
   changeAdminPassword,
+  createAdminApiKey,
   exportAdminRecords,
+  fetchAdminApiKeys,
   fetchAdminAudit,
   fetchAdminConfig,
   fetchAdminRecords,
@@ -17,6 +19,7 @@ import {
   getUpstreamHealth,
   loginAdmin,
   logoutAdmin,
+  revokeAdminApiKey,
   revokeAdminSession,
   updateAdminConfig,
   type AdminAuditListParams,
@@ -26,6 +29,7 @@ import type {
   AdminChangePasswordRequest,
   AdminConfigKey,
   AdminConfigUpdateRequest,
+  AdminCreateApiKeyRequest,
   AdminLoginRequest,
 } from '@shared/api.interface';
 
@@ -45,8 +49,8 @@ export function useAdminLogin() {
   return useMutation({
     mutationFn: (body: AdminLoginRequest) => loginAdmin(body),
     retry: false,
-    onSuccess: (session) => {
-      queryClient.setQueryData(ADMIN_SESSION_KEY, session);
+    onSuccess: (result) => {
+      queryClient.setQueryData(ADMIN_SESSION_KEY, result.session);
       void queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
   });
@@ -74,8 +78,8 @@ export function useAdminChangePassword() {
     mutationFn: (body: AdminChangePasswordRequest) =>
       changeAdminPassword(body),
     retry: false,
-    onSuccess: (session) => {
-      queryClient.setQueryData(ADMIN_SESSION_KEY, session);
+    onSuccess: (result) => {
+      queryClient.setQueryData(ADMIN_SESSION_KEY, result.session);
       void queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
   });
@@ -163,6 +167,40 @@ export function useRevokeAdminSession() {
     retry: false,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'sessions'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useAdminApiKeys() {
+  return useQuery({
+    queryKey: ['admin', 'api-keys'],
+    queryFn: fetchAdminApiKeys,
+    retry: false,
+    staleTime: 10_000,
+  });
+}
+
+export function useCreateAdminApiKey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AdminCreateApiKeyRequest) =>
+      createAdminApiKey(body),
+    retry: false,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'api-keys'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
+    },
+  });
+}
+
+export function useRevokeAdminApiKey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: revokeAdminApiKey,
+    retry: false,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'api-keys'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'audit'] });
     },
   });

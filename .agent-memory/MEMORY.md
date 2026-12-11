@@ -105,3 +105,12 @@
 - 校验接口 `GET /api/v1/chain/:chain/address/:address/fingerprint?fingerprint=<64hex>`（v1 与旧路径都挂 `BillRateLimitGuard`），指纹格式错 400「指纹格式不正确：应为 64 位十六进制字符」，地址非法沿用 400。
 - 单测 `node --test server/modules/bill-view/bill-fingerprint.spec.ts` 覆盖：两次一致、改地址/金额/方向即变、generatedAt+法币+tipHeight+confirmations 变化不变、明细顺序打乱不变。spec 里 `addressType` 取值是 `segwit`（不是 nativeSegwit）。
 - 页面底部指纹在 `BillPaper` 末尾（`BillFingerprint`），viewport 截图（1440×900）拍不到纸面最底部，验页面层只能靠代码或 PDF 文本抽取；PDF 用 pypdf 抽 `账单指纹` 行可作三处一致的证据。
+
+## 对外 API key 与后台 token 鉴权
+
+- `api_key` 表只存 `key_hash`（SHA-256 唯一）+ `key_prefix` / `key_suffix`（拼成 `前缀…末四位` 展示），明文 `bk_` + 24 字节 base64url 只在 `POST /api/admin/v1/api-keys` 返回一次；配额分「每分钟」（进程内滑动窗口）与「累计」（DB 原子累加），`quotaTotal=0` 表示不限。
+- 公开接口挂 `ApiKeyGuard`：带 key 走 key 配额并跳过 `BillRateLimitGuard`；不带 key 完全不计 key 配额、仍走 IP 30/分钟 + 地址 20/小时。超配额 429 分「分钟超额（带 X 秒后重试）」与「累计额度用完」两句；key 不存在 401「API key 无效」、吊销 401「这把 API key 已失效」。
+- 平台预览网关会占用/复写 `Authorization`，所以后台与 API key 都额外接受 `X-Admin-Token` / `X-Api-Key` 备用头；前端后台请求同时带 `Authorization: Bearer` 与 `X-Admin-Token`，只靠 Bearer 在预览里会被网关打断。
+- 后台鉴权已从 Cookie 改为 Bearer 会话 token（localStorage 存储，守卫比对 `btc_admin_session.token_hash`）；改密会删除全部旧会话并换发新 token，强制改密期间旧 token 立即失效。后台不再写 Cookie，与公开站 Cookie 体系无关。
+- 新增业务表 RLS 必须同时给 `anon` 与 `authenticated`（`api_key` 五条策略：service_role bypass + authenticated ALL + anon SELECT/INSERT/UPDATE），否则带平台身份的请求会 42501。
+- 预览态首页偶发「链配置加载失败」而 `/api/v1/chain/config` 本身正常、服务端日志无该请求：多为短时间密集自测把预览网关的 IP 限流打满，等 60–90 秒重开即恢复，不是前端 bug。

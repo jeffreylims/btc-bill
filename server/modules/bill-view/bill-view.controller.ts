@@ -8,6 +8,7 @@ import type {
 } from '@shared/api.interface';
 import { BillRateLimitGuard } from '@server/common/guards/bill-rate-limit.guard';
 import { getClientIp, maskIp } from '@server/common/utils/client-ip';
+import { ApiKeyGuard } from '@server/modules/api-key/api-key.guard';
 import { ChainRegistryService } from '@server/modules/chain/chain.registry';
 
 import { BillViewService } from './bill-view.service';
@@ -25,7 +26,7 @@ export class BillViewController {
     return { chains };
   }
 
-  @UseGuards(BillRateLimitGuard)
+  @UseGuards(ApiKeyGuard, BillRateLimitGuard)
   @Get(':chain/address/:address')
   async getAddressBill(
     @Param('chain') chain: string,
@@ -42,7 +43,7 @@ export class BillViewController {
   }
 
   /** 指纹校验：传指纹 + 链 + 地址，服务端按同一口径复算并返回是否一致 */
-  @UseGuards(BillRateLimitGuard)
+  @UseGuards(ApiKeyGuard, BillRateLimitGuard)
   @Get(':chain/address/:address/fingerprint')
   async verifyFingerprint(
     @Param('chain') chain: string,
@@ -73,7 +74,7 @@ export class LegacyChainController {
     return { chains };
   }
 
-  @UseGuards(BillRateLimitGuard)
+  @UseGuards(ApiKeyGuard, BillRateLimitGuard)
   @Get(':chain/address/:address')
   async getAddressBill(
     @Param('chain') chain: string,
@@ -89,7 +90,7 @@ export class LegacyChainController {
     );
   }
 
-  @UseGuards(BillRateLimitGuard)
+  @UseGuards(ApiKeyGuard, BillRateLimitGuard)
   @Get(':chain/address/:address/fingerprint')
   async verifyFingerprint(
     @Param('chain') chain: string,
