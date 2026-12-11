@@ -21,8 +21,7 @@ import { UpstreamModule } from './modules/upstream/upstream.module';
 import { VerdictModule } from './modules/verdict/verdict.module';
 
 /**
- * 业务模块清单：平台预览（app.module）与自建入口（app.selfhost.module）共用，
- * 两边都不含平台包，平台专属能力只在 app.module 里追加。
+ * 业务模块清单：由根模块 AppSelfHostModule 装载，纯 NestJS 装配，不含平台包。
  */
 export const BUSINESS_MODULES = [
   DatabaseModule,

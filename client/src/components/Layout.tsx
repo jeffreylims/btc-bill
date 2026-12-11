@@ -65,6 +65,9 @@ const Layout = () => {
             <Link className="hover:text-foreground" to="/disclaimer">
               免责声明
             </Link>
+            <Link className="hover:text-foreground" to="/donate">
+              请喝咖啡
+            </Link>
             <span>只陈述链上已发生的记录</span>
           </nav>
         </div>

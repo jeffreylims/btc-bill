@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { env } from './common/config/env';
 import { injectIsolationCheck } from './common/host-routing/cookie-isolation-check';
 import { createHostIsolationMiddleware } from './common/host-routing/host-isolation';
+import { requestLogMiddleware } from './common/middleware/request-log.middleware';
 import { AppSelfHostModule } from './app.selfhost.module';
 
 const logger = new Logger('Bootstrap');
@@ -69,6 +70,9 @@ async function bootstrap(): Promise<void> {
     limit: process.env.BODY_SIZE_LIMIT || '1mb',
     extended: true,
   });
+
+  // 请求日志：traceId + 方法 + 掩码路径 + 耗时，最先挂载以便覆盖全部请求
+  app.use(requestLogMiddleware);
 
   // Host 分流：主站域不暴露后台页面与后台接口，必须先于控制器路由注册
   app.use(createHostIsolationMiddleware());

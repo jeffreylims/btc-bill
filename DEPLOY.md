@@ -168,7 +168,7 @@ docker run --rm -v <项目名>_backups:/backups alpine ls -lh /backups          
 | `/api/v1/*`、`/openapi/*` | 正常 | 正常 |
 
 - 判定代码：`server/common/host-routing/host-isolation.ts`（`isAdminPath` + `createHostIsolationMiddleware`），在 `server/main.selfhost.ts` 里注册于控制器路由之前。
-- 开关：只有配出后台 host（`ADMIN_BASE_URL` / `ADMIN_HOST` / 公网域名推导）时才启用；本地 `localhost`、IP、平台预览不启用，后台照旧同域可访问。
+- 开关：只有配出后台 host（`ADMIN_BASE_URL` / `ADMIN_HOST` / 公网域名推导）时才启用；本地 `localhost`、IP 未配 host 时不启用，后台照旧同域可访问。
 - 会话 Cookie：名 `btc_admin_session`，属性 `HttpOnly; Secure(production); SameSite=Strict; Path=/; Domain=<ADMIN_COOKIE_DOMAIN>`，有效期 12 小时。Domain 是后台子域，浏览器不会把这条 Cookie 发给主站域，主站 `document.cookie` 读不到。退出时 `clearCookie` 带同一 Domain，否则删不掉子域那份。
 
 ### 隔离自检脚本（可复验）
@@ -304,7 +304,7 @@ docker compose -f deploy/docker-compose.yml exec app sh -c 'grep -rE "([0-9]{1,3
 | 环节 | 沙箱状态 | 结论 |
 |---|---|---|
 | 服务端标准构建 `npx nest build` | 已执行 | 通过，产出 `dist/server/main.selfhost.js`、`dist/server/database/init.cli.js` |
-| 前端自建构建 `npx vite build --config vite.config.selfhost.ts` | 已执行 | 通过，产出 `dist/client`，无平台 SDK 依赖 |
+| 前端构建 `npx vite build --config vite.config.ts` | 已执行 | 通过，产出 `dist/client`，无平台 SDK 依赖 |
 | 前后端类型检查 `npm run type:check` | 已执行 | 见本轮回报 |
 | docker / docker compose | 沙箱无 docker | 未实跑，`deploy/Dockerfile`、`deploy/docker-compose.yml`、`deploy/nginx.conf` + `deploy/conf.d/default.conf.template` 仅做到代码就绪 |
 | 本地 PostgreSQL | 沙箱无 postgres/psql | 空库建表脚本未在真实 PG 上执行过；已做的是脚本可重复执行的代码复核 |

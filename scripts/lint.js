@@ -98,14 +98,12 @@ const STYLELINT_CONFIG_FILES = [
 ];
 
 /**
- * 老模板（fullstack-nestjs-template 1.x 时代）的应用跑不了 stylelint，跑了就挂、把 pre-commit
- * 卡死。两种形态都实测过：
+ * 缺 stylelint 脚本或配置时跑了就挂、把 pre-commit 卡死。两种形态都实测过：
  *
  * - 缺 scripts.stylelint → `npm error Missing script: "stylelint"`
  * - 缺 .stylelintrc.*    → `ConfigurationError: No configuration provided`
  *
- * 注意光判断 stylelint 装没装拦不住：@lark-apaas/fullstack-presets 的 dependencies 里有
- * stylelint，只要 dep 了 presets 二进制就在。缺任一件就跳过这一步。
+ * 只判断 stylelint 二进制装没装不够：脚本与配置缺任一件就跳过这一步。
  */
 function canRunStylelint() {
   let pkg;

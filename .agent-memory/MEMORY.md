@@ -1,5 +1,13 @@
 # 项目记忆
 
+## 最新状态（去平台化已完成，覆盖下文过时条目）
+
+- 平台骨架文件已从仓库删除：`server/main.ts`、`server/app.module.ts`、`server/modules/view/`、`client/src/index.tsx`、`client/index.selfhost.html`、`client/src/entry.selfhost.tsx`、`vite.config.selfhost.ts`。
+- 平台包已从 `package.json` 移除并重生成 lock：`@lark-apaas/fullstack-nestjs-core`、`client-toolkit`、`coding-preset-vite-react`、`fullstack-presets`，连带 `hbs`、`@types/hbs`、未被引用的 `@larksuiteoapi/node-sdk` 及死文件 `server/common/lark-openapi.ts`。
+- 唯一后端入口 `server/main.selfhost.ts` + 根模块 `app.selfhost.module.ts`；唯一前端入口 `client/index.html` → `client/src/main.tsx`；唯一 Vite 配置根 `vite.config.ts`。运行链路不含任何平台包。
+- 请求日志中间件 `server/common/middleware/request-log.middleware.ts`：traceId / method / 掩码 path（前 6 后 4）/ durationMs，不记 body 与身份头。
+- 下文历史条目里「受保护文件不可写」「平台预览仍需 fullstack-nestjs-core」「平台/自建双轨共用」「入口改名 mv」等描述已失效，以本段为准。
+
 ## 接口与业务边界
 
 - 对外统一 `/api/v1/`：主接口 `GET /api/v1/chain/:chain/address/:address` 返回 `ChainBillView` 展示模型（结论 / 余额 / 月度 / 逐笔 / 限制 / 文档），字段定义见根目录 `CONTRACT.md`。
@@ -133,3 +141,12 @@
 - 浏览器与账单完全隔离：`server/modules/explorer/` + `client/src/pages/Explorer/`，接口 `/api/v1/explorer/*`，不落库、不自建索引器；凭证型上游失败只切备源（404/400 不切）。
 - Esplora 区块交易列表不返回 `fee`，客户端用 `总输入 − 总输出` 兜底计算手续费；coinbase 无 prevout 时保留 0，不要当成异常。
 - 地址交易分页只用 `last_seen_txid` 游标（已确认）加 mempool 单取，未做 offset 分页；前端用 `useInfiniteQuery` 的 `nextCursor` 追加。
+
+## 去平台化（原生 vite + 自建 Nest 入口）
+
+- 唯一前端入口 `client/index.html` → `client/src/main.tsx`；唯一 vite 配置根 `vite.config.ts`（root=client、base 取 `CLIENT_BASE_PATH`、dev 代理 `/api` 与 `/app/<id>/api` 到 `http://localhost:3000`）。代理目标必须写 `localhost`，Nest 在 `[::1]` 上，写 `127.0.0.1` 会 502。
+- 原生 vite 下样式入口必须自带 `@import 'tailwindcss' source(none); @source "./**/*.{ts,tsx}";`，否则没有任何 tailwind 类；不要 `@import '@lark-apaas/client-toolkit/lib/index.css'`，它引用不存在的 `@/inspector.dev.css` 让 build 直接失败。
+- 平台预览打开 `/app/<appId>`（无尾斜杠），vite 设了 base 后回 404「did you mean」；`vite.config.ts` 里的 `app-base-redirect` 插件把它 302 到带斜杠 base。
+- `nest-cli.json` 的 `entryFile: main.selfhost` 让 dev 与 build 都跑自建入口；改这个字段后 `nest start --watch` 不会自动切换，必须 kill 掉 nest 进程让 dev.js 重新拉起，否则仍在跑旧的 `dist/server/main.js`。
+- 平台预览的会话准备要打平台 runtime 的 `/api/v1/account/session/setCookie`（由 PlatformModule 提供），自建入口下该路由不存在；沙箱预览会话准备失败时先确认跑的是哪个入口，不要盲改业务代码。页面本身可用无头 Chrome `--dump-dom --virtual-time-budget` 导出 DOM 做渲染验证（playwright 未安装时最省事）。
+- 提交时的平台自动修复会把 `<a href={外部链接}>` 改写成 `UniversalLink`（来自 client-toolkit）；在去平台化的文件里避免直接写 `<a href>`，改用按钮 + `window.open`，否则每次提交都会被改写回来。

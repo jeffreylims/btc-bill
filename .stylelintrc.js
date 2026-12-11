@@ -1,7 +1,5 @@
-const { stylelintPresetsOfSimple } = require('@lark-apaas/fullstack-presets');
-
 module.exports = {
-  extends: [ stylelintPresetsOfSimple ],
+  rules: {},
   ignoreFiles: [
     'node_modules/**',
     'dist/**',

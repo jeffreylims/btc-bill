@@ -45,6 +45,7 @@ const TermsPage = lazy(() => import('@client/src/pages/Legal/TermsPage'));
 const DisclaimerPage = lazy(
   () => import('@client/src/pages/Legal/DisclaimerPage'),
 );
+const DonatePage = lazy(() => import('@client/src/pages/Legal/DonatePage'));
 const ShareBillPage = lazy(
   () => import('@client/src/pages/Share/ShareBillPage'),
 );
@@ -99,6 +100,7 @@ const RoutesComponent = () => {
         <Route path="privacy" element={page(<PrivacyPage />)} />
         <Route path="terms" element={page(<TermsPage />)} />
         <Route path="disclaimer" element={page(<DisclaimerPage />)} />
+        <Route path="donate" element={page(<DonatePage />)} />
       </Route>
       <Route path="share/:token" element={page(<ShareBillPage />)} />
       <Route path="admin/login" element={page(<AdminLoginPage />)} />

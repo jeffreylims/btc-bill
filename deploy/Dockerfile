@@ -10,14 +10,12 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 # 服务端：标准 Nest 构建（产物 dist/server）
 RUN npx nest build
-# 前端：不依赖平台 vite 预设的自建构建（产物 dist/client）
-RUN npx vite build --config vite.config.selfhost.ts \
- && mv dist/client/index.selfhost.html dist/client/index.html
+# 前端：原生 vite 构建（产物 dist/client，入口 client/index.html）
+RUN npx vite build --config vite.config.ts
 
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
-    SELF_HOSTED=1 \
     SERVER_PORT=3000 \
     SERVER_HOST=0.0.0.0
 

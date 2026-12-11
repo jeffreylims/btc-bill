@@ -39,7 +39,6 @@ services:
       ADMIN_INITIAL_USERNAME: ${ADMIN_INITIAL_USERNAME:-admin}
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?请在 deploy/.env 中设置 ADMIN_INITIAL_PASSWORD}
       LOG_DIR: ${LOG_DIR:-/var/log/chain-bill}
-      SELF_HOSTED: '1'
       NODE_ENV: production
       TZ: Asia/Shanghai
       BTC_PRIMARY_BASE_URL: ${BTC_PRIMARY_BASE_URL:-https://mempool.space/api}

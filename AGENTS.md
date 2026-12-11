@@ -138,8 +138,8 @@ client/src/pages/Admin/AdminConfigPage.tsx / AdminConfigPanels.tsx 配置中心�
 client/src/pages/Admin/AdminAuditPage.tsx     审计日志：按动作 / 账号 / 日期筛选，20 条分页
 client/src/pages/Admin/AdminSessionsPage.tsx 会话管理：列出有效会话，可强制下线
 client/src/pages/Admin/AdminPasswordPage.tsx 修改口令（初始口令未改时唯一可达页面）
-server/business.module.ts                业务模块清单与全局过滤器（平台与自建两个入口共用，零平台包）
-server/app.selfhost.module.ts            自建部署根模块：只装载业务模块
+server/business.module.ts                业务模块清单与全局过滤器（纯 NestJS 装配，零平台包）
+server/app.selfhost.module.ts            唯一根模块：只装载业务模块
 server/modules/share/share-admin.controller.ts 后台分享管理：列表与手动撤销（Bearer 会话守卫）
 client/src/pages/Admin/AdminSharesPage.tsx 后台分享管理页：状态统计、撤销确认、骨架屏
 client/src/pages/Admin/AdminApiKeysPage.tsx  API key 管理：列表（脱敏前缀/末位）、签发一次性明文、配额编辑、吊销
@@ -189,7 +189,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 所有后台接口统一前缀 `/api/admin/v1/`，旧路径 `/api/admin/...` 由同一控制器继承保留兼容，内部调同一服务。
 
 - `POST /api/admin/v1/auth/login` → `{ token, session }`：账号口令登录，返回会话 token（明文只此一次，库里只存 SHA-256 哈希）；`GET /api/admin/v1/auth/session` 回读登录态（含 `mustChangePassword`）；`POST /api/admin/v1/auth/logout` 退出；`POST /api/admin/v1/auth/password` 修改口令（校验旧口令，scrypt 重算哈希，成功后删除全部旧会话并换发新 token，旧 token 立即失效）。
-- 后台鉴权载体是 `Authorization: Bearer <session token>`（备用头 `X-Admin-Token`，用于平台预览网关占用 Authorization 的场景），不再使用网页 Cookie；前端把 token 存 localStorage，由请求拦截器带在两个头上，遇到 401 清 token 并跳登录页。
+- 后台鉴权载体是 `Authorization: Bearer <session token>`（备用头 `X-Admin-Token`，用于 Authorization 头受限/被占用的场景），不再使用网页 Cookie；前端把 token 存 localStorage，由请求拦截器带在两个头上，遇到 401 清 token 并跳登录页。
 - 分享链接管理：`GET /api/admin/v1/shares` 列出分享链接（`code` 为 token 哈希前 8 位脱敏标识、`addressShort`、`expiresAt` / `expiresAtText`、`viewCount` / `maxViews` / `remainingViews`、`status`（`active` / `expired` / `used_up` / `revoked`）、`createdAt`，不含明文 token 与完整地址）；`PUT /api/admin/v1/shares/:id/revoke` 手动撤销（置 `revoked=true`），写 `share_revoke` 审计。鉴权沿用 `AdminSessionGuard`。
 - API key 管理：`GET /api/admin/v1/api-keys` 列已签发 key（`name` / `maskedKey`（前缀…末四位）/ `quotaPerMinute`（默认 60）/ `quotaTotal`（默认 10000，0 表示不限）/ `usedTotal` / `lastUsedAt` / `revoked`，不含明文与哈希）；`POST /api/admin/v1/api-keys`（`{ name, quotaPerMinute?, quotaTotal? }`）签发并一次性返回明文 `key` 与 `item`；`PUT /api/admin/v1/api-keys/:id/revoke` 吊销。签发与吊销各写一条 `api_key_create` / `api_key_revoke` 审计。
 - 登录失败锁定：`admin_login_attempt` 按用户名与 IP 两个维度分别计数，任一维度累计 5 次锁定 15 分钟；锁定期内直接拒绝、不再比对口令；错误提示统一为「账号或口令不正确」，不区分账号是否存在；登录成功清零该用户与 IP 的失败计数。
@@ -300,12 +300,13 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ## 自建部署（去平台化）
 
-应用可脱离平台运行：同一份业务代码既能在平台预览，也能用标准 Nest + 自建 PG 起在自有服务器。
+应用已与平台框架解耦：运行时只走标准 Nest + 自建 PG，`nest-cli.json` 的 `entryFile` 指向 `main.selfhost`，dev 与构建都跑这一条链路。
 
-- 启动：`server/main.selfhost.ts` 是自建入口（平台 `server/main.ts` 仍保留给预览），标准 `NestFactory` + Express，负责 JSON body 限制、可选 CORS、`trust proxy`、同源静态托管 `dist/client` 与 SPA 兜底。根模块分三处：`server/business.module.ts` 只列业务模块与全局过滤器（零平台包），`app.selfhost.module.ts` 直接装载它，`app.module.ts` 额外加 `PlatformModule` 与 `ViewModule` 供平台预览；自建链路不加载任何 `@lark-apaas/*` 运行时包。
+- 启动：`server/main.selfhost.ts` 是唯一后端入口，标准 `NestFactory` + Express，负责 JSON body 限制、可选 CORS、`trust proxy`、同源静态托管 `dist/client`、SPA 兜底与请求日志。根模块：`server/business.module.ts` 只列业务模块与全局过滤器，`server/app.selfhost.module.ts` 直接装载它。旧平台骨架文件（`server/main.ts`、`server/app.module.ts`、`server/modules/view/`、`client/src/index.tsx`）已从仓库移除，运行链路不含任何平台包。
+- 请求日志：`server/common/middleware/request-log.middleware.ts` 挂在 `main.selfhost.ts` 最前面，生成或沿用 `x-request-id` 并写回响应头；每条只记 `traceId` / `method` / 掩码后 `path`（含 query）/ `durationMs`，链上地址按前 6 后 4 掩码（`bc1qgd***vw97`），不记请求体与身份信息。
 - 数据库：`server/database/db.module.ts` 提供全局 `DatabaseModule` 与 `APP_DB` token，连接串取 `DATABASE_URL`（缺失回落 `SUDA_DATABASE_URL`，便于沙箱调试）；表定义在 `server/database/tables.ts`，只保留 6 张业务表，不含平台复合类型。5 个 service 一律注入 `APP_DB`，不直接用平台 `PG_DATABASE`。
-- 初始化：`server/database/init.ts` 的 DDL 全部 `IF NOT EXISTS`、可重复执行；`init.cli.ts` 供容器入口调用，用 `ADMIN_INITIAL_PASSWORD` 写入初始管理员（只存 scrypt 哈希）；二次执行分开报告「初始账号已创建」「初始账号已存在（口令未改动）」「未设置 ADMIN_INITIAL_PASSWORD」，不覆盖已有口令。
-- 前端：`client/src/entry.selfhost.tsx` + `client/index.selfhost.html` + `vite.config.selfhost.ts` 组成自建构建（产物 `dist/client`，入口改名 `index.html`）；请求层 `client/src/utils/http.ts`（同源 axios，相对 `/api`）、日志 `client/src/utils/logger.ts`、表格 `client/src/components/ui/antd-table.ts` 替代原平台 toolkit 同名能力。平台预览仍走 `client/src/index.tsx`。
+- 初始化：`server/database/init.ts` 的 DDL 全部 `IF NOT EXISTS`、可重复执行；`init.cli.ts` 供容器入口调用，用 `ADMIN_INITIAL_PASSWORD` 写入初始管理员（只存 scrypt 哈希）。三态文案分开：已创建 / 「账号已存在，保留原口令未改动」/「还没有初始账号，但未设置 ADMIN_INITIAL_PASSWORD，跳过创建，设置后重跑即可创建」，不覆盖已有口令。
+- 前端：唯一入口是 `client/index.html` → `client/src/main.tsx`（`QueryClientProvider` + `BrowserRouter` + `ErrorBoundary`），唯一 Vite 配置是根 `vite.config.ts`（`root=client`、`base` 取 `VITE_BASE_PATH`/`CLIENT_BASE_PATH`、dev 代理 `/api` 与 `/app/<id>/api` 到 Nest、产物落 `dist/client`）。请求层 `client/src/utils/http.ts`（同源 axios，相对 `/api`）、日志 `client/src/utils/logger.ts`、表格 `client/src/components/ui/antd-table.ts` 都是本地实现。样式入口 `client/src/index.css` 自带 `@import 'tailwindcss'`，不依赖平台样式包。
 - 上游基址：`BTC_PRIMARY_BASE_URL` / `BTC_BACKUP_BASE_URL` / `ETH_BASE_URL` / `TRON_BASE_URL` / `SOL_BASE_URL` / `GRAM_BASE_URL` 覆盖各源，未设置时用公开免 key 节点；代码里不写死。
 - 部署包：`deploy/docker-compose.yml`（nginx + app + postgres + backup，数据卷 `pgdata` / `applogs` / `backups`）、`deploy/Dockerfile`、`deploy/entrypoint.sh`（先建表再起服务）、`deploy/nginx.conf`（80/443 反代）、`deploy/backup.sh`（每日 pg_dump + 保留 7 天）、根 `.env.development.example` 与 `.env.production.example` 两份环境模板；步骤与验证边界见根 `DEPLOY.md`。
 - 静态目录可用 `CLIENT_DIST_DIR` 覆盖（默认在 `main.selfhost.ts` 旁按 `dist/client` 解析）。
@@ -313,7 +314,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ## 上线加固
 
-- 后台独立子域：`ADMIN_BASE_URL`（缺省按 `admin.<SITE_BASE_URL host>` 推导，localhost/IP 不推导）配出来才启用 Host 隔离。启用后主站域（含 `www.`）访问 `/admin`、`/admin/*`、`/api/admin/*`、`/openapi/admin/*` 返回 404（接口回 JSON 错误体，页面回纯文本），不回前台壳；后台子域 `/` 302 到 `/admin/login`，其余路径正常。判定在 `createHostIsolationMiddleware`，注册于 `server/main.selfhost.ts` 控制器路由之前；本地与平台预览不启用。
+- 后台独立子域：`ADMIN_BASE_URL`（缺省按 `admin.<SITE_BASE_URL host>` 推导，localhost/IP 不推导）配出来才启用 Host 隔离。启用后主站域（含 `www.`）访问 `/admin`、`/admin/*`、`/api/admin/*`、`/openapi/admin/*` 返回 404（接口回 JSON 错误体，页面回纯文本），不回前台壳；后台子域 `/` 302 到 `/admin/login`，其余路径正常。判定在 `createHostIsolationMiddleware`，注册于 `server/main.selfhost.ts` 控制器路由之前；未配置 `ADMIN_BASE_URL` 时不启用。
 - 后台会话改为 Bearer token 后不再下发 Cookie，主站域天然拿不到后台凭证；`ADMIN_COOKIE_DOMAIN` / `ADMIN_COOKIE_ISOLATION` 相关逻辑保留兼容但已无会话 Cookie 可隔离，新增后台凭证一律走请求头，不要回退到 Cookie。
 - 主站页面注入的 Cookie 自检脚本（`window.__ADMIN_COOKIE_ISOLATION__`）同样只在启用隔离时注入，用于确认主站读不到后台 Cookie。
 - nginx 分两组 server：主站域 `MAIN_DOMAIN` + `www.`，后台子域 `ADMIN_DOMAIN`，都反代同一上游，域名由 `deploy/conf.d/default.conf.template` 渲染，隔离由应用按 Host 执行。

@@ -1,18 +1,34 @@
 {
-  "extends": "@lark-apaas/fullstack-presets/lib/simple/tsconfig/tsconfig.app.json",
   "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noImplicitAny": false,
+    "noFallthroughCasesInSwitch": false,
+    "strictNullChecks": false,
+    "sourceMap": true,
+    "allowJs": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "types": ["node", "react", "react-dom", "styled-jsx"],
     "paths": {
       "@client/*": ["./client/*"],
       "@shared/*": ["./shared/*"],
-      "@/*": ["./client/src/*"],
-      "@lark-apaas/client-toolkit/tools/*": [
-        "./node_modules/@lark-apaas/client-toolkit/lib/apis/tools/*"
-      ]
+      "@/*": ["./client/src/*"]
     },
     "incremental": true,
-    "composite": true,
-    "tsBuildInfoFile": "./.cache/tsconfig.app.tsbuildinfo",
-    "types": ["node", "react", "react-dom", "styled-jsx"]
+    "tsBuildInfoFile": "./.cache/tsconfig.app.tsbuildinfo"
   },
   "include": ["client/**/*", "shared/**/*"],
   "exclude": [

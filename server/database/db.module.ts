@@ -1,7 +1,5 @@
 import { Global, Logger, Module } from '@nestjs/common';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-// postgres 由平台运行时预装、镜像内随 node_modules 打包，平台禁止把它写进 dependencies
-// oxlint-disable-next-line import-js/no-extraneous-dependencies
 import postgres from 'postgres';
 
 import * as tables from './tables';
@@ -12,15 +10,9 @@ export type AppDatabase = PostgresJsDatabase<typeof tables>;
 
 const logger = new Logger('DatabaseModule');
 
-/**
- * 自建部署优先读 DATABASE_URL；沙箱预览环境平台仍把连接串注入为
- * SUDA_DATABASE_URL，作为兜底，避免本地调试必须手填。
- */
+/** 连接串只取 DATABASE_URL；缺失则直接报错，不回退任何平台注入变量。 */
 export function resolveDatabaseUrl(): string {
-  const url =
-    process.env.DATABASE_URL?.trim() ||
-    process.env.SUDA_DATABASE_URL?.trim() ||
-    '';
+  const url = process.env.DATABASE_URL?.trim() || '';
   if (!url) {
     throw new Error(
       'DATABASE_URL 未配置：请在 .env 中提供 PostgreSQL 连接串，例如 postgres://user:pass@postgres:5432/chain_bill',

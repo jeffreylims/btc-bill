@@ -11,8 +11,7 @@ const LEVEL_METHOD: Record<LogLevel, 'debug' | 'info' | 'warn' | 'error'> = {
 const PREFIX = '[chain-bill]';
 
 /**
- * 本地轻量日志：替代平台 @lark-apaas/client-toolkit/logger，
- * 只在浏览器控制台输出，不向外发送。
+ * 本地轻量日志：只在浏览器控制台输出，不向外发送。
  */
 function write(level: LogLevel, message: unknown, args: unknown[]): void {
   const target = console[LEVEL_METHOD[level]];

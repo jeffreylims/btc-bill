@@ -1,5 +1,4 @@
 import { defineConfig } from 'oxlint';
-import { oxlintPresetsOfSimple } from '@lark-apaas/fullstack-presets';
 
 export default defineConfig({
   categories: {
@@ -50,16 +49,5 @@ export default defineConfig({
     '**/__tests__/**',
     '**/*.test.{js,jsx,ts,tsx}',
     '**/*.spec.{js,jsx,ts,tsx}',
-  ],
-  overrides: [
-    {
-      ...oxlintPresetsOfSimple.client,
-      files: ['client/**/*.{ts,tsx}', 'shared/**/*.{ts,tsx}'],
-    },
-    oxlintPresetsOfSimple.appTsx,
-    {
-      ...oxlintPresetsOfSimple.server,
-      files: ['server/**/*.{ts,tsx}', 'shared/**/*.{ts,tsx}'],
-    },
   ],
 });

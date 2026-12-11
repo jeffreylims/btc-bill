@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { BrowserRouter } from 'react-router-dom';
@@ -6,12 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from 'react-error-boundary';
 
 import RoutesComponent from './app.tsx';
-import './index.selfhost.css';
+import './index.css';
 import { Toaster } from '@client/src/components/ui/sonner';
 import { Button } from '@client/src/components/ui/button';
 
-// 自建部署挂在站点根路径；反向代理到子路径时用 VITE_BASE_PATH 覆盖
-const BASENAME = (import.meta.env.VITE_BASE_PATH ?? '/').trim() || '/';
+// 与 vite base 一致：平台预览是 /app/<appId>/，自建部署是 /
+const BASENAME = import.meta.env.BASE_URL || '/';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,7 +25,7 @@ function AppErrorFallback({
 }: {
   error: Error;
   resetErrorBoundary: () => void;
-}): React.ReactElement {
+}): ReactElement {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="sheet w-full max-w-md p-6 text-center">
