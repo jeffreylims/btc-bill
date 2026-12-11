@@ -63,6 +63,30 @@ const ChainIcon = ({ chain, className }: ChainIconProps) => {
     );
   }
 
+  if (chain === 'gram') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+        className={className}
+      >
+        <path
+          d="M12 3 21 9.5 12 21 3 9.5 12 3Z"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M3.6 9.5h16.8M12 3v18"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
   if (chain === 'tron') {
     return (
       <svg

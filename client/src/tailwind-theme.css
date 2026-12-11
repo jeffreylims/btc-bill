@@ -47,6 +47,10 @@
   --status-pending-soft: hsl(32 12% 92%);
   --status-self: hsl(28 8% 45%);
   --status-self-soft: hsl(34 14% 92%);
+  /* 上游健康：正常 / 熔断 / 探测中 */
+  --status-up: hsl(150 46% 31%);
+  --status-down: hsl(6 62% 40%);
+  --status-warn: hsl(38 82% 36%);
   --sidebar: hsl(38 26% 95%);
   --sidebar-foreground: hsl(26 12% 15%);
   --sidebar-primary: hsl(22 64% 37%);

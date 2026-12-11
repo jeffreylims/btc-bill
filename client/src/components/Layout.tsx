@@ -38,7 +38,21 @@ const Layout = () => {
             数据来源：mempool.space / blockstream.info / Routescan / TronGrid /
             Solana 公共 RPC
           </p>
-          <p>只陈述链上已发生的记录</p>
+          <nav
+            aria-label="站点信息"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1"
+          >
+            <Link className="hover:text-foreground" to="/privacy">
+              隐私政策
+            </Link>
+            <Link className="hover:text-foreground" to="/terms">
+              服务条款
+            </Link>
+            <Link className="hover:text-foreground" to="/disclaimer">
+              免责声明
+            </Link>
+            <span>只陈述链上已发生的记录</span>
+          </nav>
         </div>
       </footer>
     </div>

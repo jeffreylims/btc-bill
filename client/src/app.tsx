@@ -34,6 +34,14 @@ const AdminAuditPage = lazy(
 const AdminSessionsPage = lazy(
   () => import('@client/src/pages/Admin/AdminSessionsPage'),
 );
+const PrivacyPage = lazy(() => import('@client/src/pages/Legal/PrivacyPage'));
+const TermsPage = lazy(() => import('@client/src/pages/Legal/TermsPage'));
+const DisclaimerPage = lazy(
+  () => import('@client/src/pages/Legal/DisclaimerPage'),
+);
+const ShareBillPage = lazy(
+  () => import('@client/src/pages/Share/ShareBillPage'),
+);
 
 const PageFallback = () => (
   <div className="space-y-6">
@@ -60,7 +68,11 @@ const RoutesComponent = () => {
         <Route path="bill/eth/:address" element={page(<EthBillPage />)} />
         <Route path="bill/:chain/:address" element={page(<AccountBillPage />)} />
         <Route path="bill/:address" element={page(<BillPage />)} />
+        <Route path="privacy" element={page(<PrivacyPage />)} />
+        <Route path="terms" element={page(<TermsPage />)} />
+        <Route path="disclaimer" element={page(<DisclaimerPage />)} />
       </Route>
+      <Route path="share/:token" element={page(<ShareBillPage />)} />
       <Route path="admin/login" element={page(<AdminLoginPage />)} />
       <Route path="admin" element={<AdminGuard />}>
         <Route

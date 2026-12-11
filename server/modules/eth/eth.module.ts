@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
-import { HttpModule } from '@nestjs/axios';
+
+import { UpstreamModule } from '@server/modules/upstream/upstream.module';
 
 import { EthChainAdapter } from './eth-chain.adapter';
 import { EthService } from './eth.service';
 
 @Module({
-  imports: [HttpModule.register({ timeout: 15_000 })],
+  imports: [UpstreamModule],
   providers: [EthService, EthChainAdapter],
   exports: [EthChainAdapter],
 })

@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { PG_DATABASE } from '@lark-apaas/fullstack-nestjs-core';
-import type { PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
 import { and, count, desc, eq, gte, ilike, lt } from 'drizzle-orm';
 
-import { adminAuditLog } from '@server/database/schema';
+import { adminAuditLog } from '@server/database/tables';
+import { APP_DB } from '@server/database/db.module';
+import type { AppDatabase } from '@server/database/db.module';
 import { parseQueryDateRange } from '@server/modules/query-log/query-date';
 import type {
   AdminAuditAction,
@@ -26,7 +26,7 @@ const MAX_PAGE_SIZE = 100;
 export class AdminAuditService {
   private readonly logger = new Logger(AdminAuditService.name);
 
-  constructor(@Inject(PG_DATABASE) private readonly db: PostgresJsDatabase) {}
+  constructor(@Inject(APP_DB) private readonly db: AppDatabase) {}
 
   async record(input: AdminAuditInput): Promise<void> {
     try {

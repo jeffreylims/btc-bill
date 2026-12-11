@@ -18,8 +18,18 @@ import type {
   BtcMonthlySummary,
   BtcTxAddress,
   BtcTxItem,
+  UpstreamSourceId,
 } from '@shared/api.interface';
 import { checkBtcAddress } from '@shared/btc-address';
+
+import {
+  UpstreamContextService,
+  maskAddress,
+} from '@server/modules/upstream/upstream-context.service';
+import {
+  UpstreamRequestService,
+  UpstreamUnavailableError,
+} from '@server/modules/upstream/upstream-request.service';
 
 import {
   ESPLORA_SOURCES,
@@ -30,19 +40,29 @@ import {
 } from './esplora.types';
 
 const CACHE_TTL_MS = 60_000;
+/** 上游最终失败时，写入后 30 分钟内的缓存仍可兜底 */
+const STALE_TTL_MS = 30 * 60 * 1000;
 const CACHE_LIMIT = 50;
 const FIAT_PRICE_CACHE_TTL_MS = 60_000;
 const FIAT_PRICE_FAILURE_TTL_MS = 30_000;
 const FIAT_PRICE_TIMEOUT_MS = 4_000;
 const SATS_PER_BTC = 100_000_000;
-const MEMPOOL_PRICES_URL = 'https://mempool.space/api/v1/prices';
+const MEMPOOL_PRICES_URL = `${process.env.BTC_PRIMARY_BASE_URL?.trim() || 'https://mempool.space/api'}/v1/prices`;
 const USD_CNY_URL = 'https://open.er-api.com/v6/latest/USD';
 const SHANGHAI_OFFSET_SECONDS = 8 * 60 * 60;
 /** BIP125：输入 sequence 小于 0xfffffffe 即发出可替换信号 */
 const RBF_SEQUENCE_THRESHOLD = 0xfffffffe;
 
+/** Esplora 双节点与上游源 id 的对应关系，主备顺序仍由 ESPLORA_SOURCES 决定 */
+const SOURCE_ID_BY_NAME: Record<EsploraSource['name'], UpstreamSourceId> = {
+  'mempool.space': 'btc-primary',
+  'blockstream.info': 'btc-backup',
+};
+
 interface CachedBill {
   expiresAt: number;
+  /** 缓存写入时间，用于过期兜底时算出数据有多旧 */
+  storedAt: number;
   bill: BtcAddressBill;
 }
 
@@ -83,7 +103,11 @@ export class BtcService {
   private fiatPriceCache: CachedFiatPrice | null = null;
   private fiatPriceInFlight: Promise<FiatPriceQuote | null> | null = null;
 
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly httpService: HttpService,
+    private readonly upstream: UpstreamRequestService,
+    private readonly upstreamContext: UpstreamContextService,
+  ) {}
 
   async getAddressBill(
     rawAddress: string,
@@ -95,20 +119,69 @@ export class BtcService {
     }
 
     const { normalized, type } = check.parsed;
-    if (!bypassCache) {
+
+    return this.upstreamContext.run(async () => {
+      const startedAt = Date.now();
       const cached = this.cache.get(normalized);
-      if (cached && cached.expiresAt > Date.now()) {
+
+      if (!bypassCache && cached && cached.expiresAt > Date.now()) {
+        this.upstreamContext.logQuery({
+          chain: 'btc',
+          address: normalized,
+          durationMs: Date.now() - startedAt,
+          cacheHit: true,
+          stale: false,
+        });
         return cached.bill;
       }
-    }
 
-    const [snapshot, fiatQuote] = await Promise.all([
-      this.fetchSnapshot(normalized),
-      this.getFiatPriceQuote(),
-    ]);
-    const bill = this.buildBill(normalized, type, snapshot, fiatQuote);
-    this.remember(normalized, bill);
-    return bill;
+      try {
+        const [snapshot, fiatQuote] = await Promise.all([
+          this.fetchSnapshot(normalized),
+          this.getFiatPriceQuote(),
+        ]);
+        const bill = this.buildBill(normalized, type, snapshot, fiatQuote);
+        this.remember(normalized, bill);
+        this.upstreamContext.logQuery({
+          chain: 'btc',
+          address: normalized,
+          durationMs: Date.now() - startedAt,
+          cacheHit: false,
+          stale: false,
+        });
+        return bill;
+      } catch (error: unknown) {
+        const staleBill =
+          error instanceof BadRequestException
+            ? null
+            : this.readStaleBill(normalized);
+        if (staleBill !== null) {
+          this.upstreamContext.logQuery({
+            chain: 'btc',
+            address: normalized,
+            durationMs: Date.now() - startedAt,
+            cacheHit: false,
+            stale: true,
+          });
+          return staleBill;
+        }
+
+        this.upstreamContext.logQuery({
+          chain: 'btc',
+          address: normalized,
+          durationMs: Date.now() - startedAt,
+          cacheHit: false,
+          stale: false,
+        });
+        if (error instanceof BadRequestException) {
+          throw error;
+        }
+        if (error instanceof ServiceUnavailableException) {
+          throw error;
+        }
+        throw this.toServiceUnavailable(error);
+      }
+    });
   }
 
   async getMempoolSnapshot(rawAddress: string): Promise<BtcMempoolSnapshot> {
@@ -122,17 +195,18 @@ export class BtcService {
 
     for (const source of ESPLORA_SOURCES) {
       try {
+        const sourceId = SOURCE_ID_BY_NAME[source.name];
         const [addressResponse, txResponse] = await Promise.all([
-          firstValueFrom(
-            this.httpService.get<EsploraAddressInfo>(
-              `${source.baseUrl}/address/${normalized}`,
-            ),
-          ),
-          firstValueFrom(
-            this.httpService.get<EsploraTx[]>(
-              `${source.baseUrl}/address/${normalized}/txs/mempool`,
-            ),
-          ),
+          this.upstream.request<EsploraAddressInfo>({
+            sourceId,
+            path: `/address/${normalized}`,
+            label: 'address',
+          }),
+          this.upstream.request<EsploraTx[]>({
+            sourceId,
+            path: `/address/${normalized}/txs/mempool`,
+            label: 'mempool-txs',
+          }),
         ]);
 
         const txs = Array.isArray(txResponse.data) ? txResponse.data : [];
@@ -150,14 +224,17 @@ export class BtcService {
           source: source.name,
         };
       } catch (error: unknown) {
-        if (isAxiosError(error) && error.response?.status === 400) {
+        if (
+          error instanceof UpstreamUnavailableError &&
+          error.upstreamStatus === 400
+        ) {
           throw new BadRequestException(
-            '链上浏览器无法识别这个地址，请检查后重试',
+            '地址格式不对，请检查后重试',
           );
         }
         lastError = error;
         this.logger.warn(
-          `${source.name} 拉取 ${normalized} 待打包交易失败：${this.describeError(error)}`,
+          `${source.name} 拉取 ${maskAddress(normalized)} 待打包交易失败：${this.describeError(error)}`,
         );
       }
     }
@@ -165,7 +242,7 @@ export class BtcService {
     this.logger.error(
       `所有公开节点均不可用，最后错误：${this.describeError(lastError)}`,
     );
-    throw new ServiceUnavailableException('链上数据服务暂时不可用，请稍后重试');
+    throw this.toServiceUnavailable(lastError);
   }
 
   private async getFiatPriceQuote(): Promise<FiatPriceQuote | null> {
@@ -259,23 +336,25 @@ export class BtcService {
 
     for (const source of ESPLORA_SOURCES) {
       try {
+        const sourceId = SOURCE_ID_BY_NAME[source.name];
         const [addressResponse, txResponse, tipResponse] = await Promise.all([
-          firstValueFrom(
-            this.httpService.get<EsploraAddressInfo>(
-              `${source.baseUrl}/address/${address}`,
-            ),
-          ),
-          firstValueFrom(
-            this.httpService.get<EsploraTx[]>(
-              `${source.baseUrl}/address/${address}/txs`,
-            ),
-          ),
-          firstValueFrom(
-            this.httpService.get<string>(
-              `${source.baseUrl}/blocks/tip/height`,
-              { responseType: 'text' },
-            ),
-          ).catch(() => null),
+          this.upstream.request<EsploraAddressInfo>({
+            sourceId,
+            path: `/address/${address}`,
+            label: 'address',
+          }),
+          this.upstream.request<EsploraTx[]>({
+            sourceId,
+            path: `/address/${address}/txs`,
+            label: 'txs',
+          }),
+          this.upstream
+            .request<string>({
+              sourceId,
+              path: '/blocks/tip/height',
+              label: 'tip-height',
+            })
+            .catch(() => null),
         ]);
 
         const txs = Array.isArray(txResponse.data) ? txResponse.data : [];
@@ -283,7 +362,7 @@ export class BtcService {
           .filter((tx: EsploraTx) => tx.status?.confirmed !== true)
           .map((tx: EsploraTx) => tx.txid);
         const mempoolTimes = await this.fetchMempoolTimes(
-          source,
+          sourceId,
           pendingTxids,
         );
         return {
@@ -294,14 +373,17 @@ export class BtcService {
           mempoolTimes,
         };
       } catch (error: unknown) {
-        if (isAxiosError(error) && error.response?.status === 400) {
+        if (
+          error instanceof UpstreamUnavailableError &&
+          error.upstreamStatus === 400
+        ) {
           throw new BadRequestException(
-            '链上浏览器无法识别这个地址，请检查后重试',
+            '地址格式不对，请检查后重试',
           );
         }
         lastError = error;
         this.logger.warn(
-          `${source.name} 拉取 ${address} 失败：${this.describeError(error)}`,
+          `${source.name} 拉取 ${maskAddress(address)} 失败：${this.describeError(error)}`,
         );
       }
     }
@@ -309,7 +391,7 @@ export class BtcService {
     this.logger.error(
       `所有公开节点均不可用，最后错误：${this.describeError(lastError)}`,
     );
-    throw new ServiceUnavailableException('链上数据服务暂时不可用，请稍后重试');
+    throw this.toServiceUnavailable(lastError);
   }
 
   private buildBill(
@@ -551,10 +633,10 @@ export class BtcService {
   }
 
   private async fetchMempoolTimes(
-    source: EsploraSource,
+    sourceId: UpstreamSourceId,
     txids: string[],
   ): Promise<Record<string, number>> {
-    if (source.name !== 'mempool.space' || txids.length === 0) {
+    if (sourceId !== 'btc-primary' || txids.length === 0) {
       return {};
     }
 
@@ -563,12 +645,11 @@ export class BtcService {
       for (const txid of txids) {
         params.append('txId[]', txid);
       }
-      const response = await firstValueFrom(
-        this.httpService.get<number[]>(
-          `${source.baseUrl}/v1/transaction-times?${params.toString()}`,
-          { timeout: 5_000 },
-        ),
-      );
+      const response = await this.upstream.request<number[]>({
+        sourceId,
+        path: `/v1/transaction-times?${params.toString()}`,
+        label: 'mempool-tx-times',
+      });
       const times = Array.isArray(response.data) ? response.data : [];
       if (times.length !== txids.length) {
         return {};
@@ -583,13 +664,16 @@ export class BtcService {
       return result;
     } catch (error: unknown) {
       this.logger.debug(
-        `${source.name} 拉取待打包时间失败：${this.describeError(error)}`,
+        `${sourceId} 拉取待打包时间失败：${this.describeError(error)}`,
       );
       return {};
     }
   }
 
   private resolveTipHeight(rawTip: unknown, txs: EsploraTx[]): number {
+    if (typeof rawTip === 'number' && Number.isFinite(rawTip) && rawTip > 0) {
+      return Math.round(rawTip);
+    }
     const parsed = Number.parseInt(
       typeof rawTip === 'string' ? rawTip.trim() : '',
       10,
@@ -669,10 +753,39 @@ export class BtcService {
         this.cache.delete(oldest.value);
       }
     }
+    const storedAt = Date.now();
     this.cache.set(address, {
-      expiresAt: Date.now() + CACHE_TTL_MS,
+      storedAt,
+      expiresAt: storedAt + CACHE_TTL_MS,
       bill,
     });
+  }
+
+  /** 上游最终失败时用 30 分钟内的缓存兜底：深拷贝旧账单，不污染缓存对象 */
+  private readStaleBill(address: string): BtcAddressBill | null {
+    const cached = this.cache.get(address);
+    if (!cached) {
+      return null;
+    }
+    const ageMs = Date.now() - cached.storedAt;
+    if (ageMs > STALE_TTL_MS) {
+      return null;
+    }
+    return {
+      ...structuredClone(cached.bill),
+      stale: true,
+      cachedAgeSeconds: Math.max(0, Math.round(ageMs / 1000)),
+    };
+  }
+
+  /** 上游失败统一转成一句人话，不暴露技术栈与状态码 */
+  private toServiceUnavailable(error: unknown): ServiceUnavailableException {
+    if (error instanceof UpstreamUnavailableError) {
+      return new ServiceUnavailableException(error.userMessage);
+    }
+    return new ServiceUnavailableException(
+      '链上数据服务暂时不可用，请稍后重试',
+    );
   }
 
   private describeError(error: unknown): string {

@@ -1,0 +1,78 @@
+# 站点分组：主站域一组、后台子域一组。
+# nginx 官方镜像启动时会用环境变量渲染 /etc/nginx/templates/*.template 到 /etc/nginx/conf.d/，
+# 域名来自 deploy/.env 的 MAIN_DOMAIN / ADMIN_DOMAIN，不在配置里写死。
+# 两个域都指向同一个上游，真正的隔离由应用按 Host 头执行（主站域的后台路径返回 404）。
+
+# ── 主站域：只允许前台页面与前台接口 ──────────────────
+server {
+  listen 80;
+  server_name ${MAIN_DOMAIN} www.${MAIN_DOMAIN};
+
+  # 配好证书后打开跳转
+  # return 301 https://$host$request_uri;
+
+  location / {
+    proxy_pass http://chain_bill_app;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+    proxy_read_timeout 60s;
+    proxy_connect_timeout 10s;
+  }
+}
+
+# ── 后台子域：唯一能访问 /admin 与 /api/admin/v1 的入口 ──
+server {
+  listen 80;
+  server_name ${ADMIN_DOMAIN};
+
+  # return 301 https://$host$request_uri;
+
+  location / {
+    proxy_pass http://chain_bill_app;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+    proxy_read_timeout 60s;
+    proxy_connect_timeout 10s;
+  }
+}
+
+# ── HTTPS（证书需同时覆盖两个域，或各配一份）───────────
+# server {
+#   listen 443 ssl;
+#   http2 on;
+#   server_name ${MAIN_DOMAIN} www.${MAIN_DOMAIN};
+#   ssl_certificate     /etc/nginx/certs/fullchain.pem;
+#   ssl_certificate_key /etc/nginx/certs/privkey.pem;
+#   ssl_protocols TLSv1.2 TLSv1.3;
+#   location / {
+#     proxy_pass http://chain_bill_app;
+#     proxy_set_header Host $host;
+#     proxy_set_header X-Real-IP $remote_addr;
+#     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#     proxy_set_header X-Forwarded-Proto $scheme;
+#   }
+# }
+#
+# server {
+#   listen 443 ssl;
+#   http2 on;
+#   server_name ${ADMIN_DOMAIN};
+#   ssl_certificate     /etc/nginx/certs/admin-fullchain.pem;
+#   ssl_certificate_key /etc/nginx/certs/admin-privkey.pem;
+#   ssl_protocols TLSv1.2 TLSv1.3;
+#   location / {
+#     proxy_pass http://chain_bill_app;
+#     proxy_set_header Host $host;
+#     proxy_set_header X-Real-IP $remote_addr;
+#     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#     proxy_set_header X-Forwarded-Proto $scheme;
+#   }
+# }

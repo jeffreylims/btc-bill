@@ -1,12 +1,9 @@
-import { HttpService } from '@nestjs/axios';
 import {
   BadRequestException,
   Injectable,
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { isAxiosError } from 'axios';
-import { firstValueFrom } from 'rxjs';
 
 import type {
   BtcDirection,
@@ -16,6 +13,11 @@ import type {
 } from '@shared/api.interface';
 import { checkEthAddress } from '@shared/eth-address';
 import { ETH_CHAIN_CONFIG } from '@server/modules/chain/chain.config';
+import { UpstreamContextService } from '@server/modules/upstream/upstream-context.service';
+import {
+  UpstreamRequestService,
+  UpstreamUnavailableError,
+} from '@server/modules/upstream/upstream-request.service';
 
 import type {
   RoutescanProxyResponse,
@@ -24,15 +26,16 @@ import type {
 } from './routescan.types';
 
 const CACHE_TTL_MS = 60_000;
+/** 上游最终失败时，写入后该时间内的旧账单可兜底返回 */
+const STALE_TTL_MS = 30 * 60 * 1000;
 const CACHE_LIMIT = 50;
 const TX_LIMIT = 50;
 const TX_PROBE_LIMIT = 51;
-const REQUEST_TIMEOUT_MS = 15_000;
-const MAX_RETRIES = 2;
-const RETRY_BASE_MS = 500;
 
 interface CacheEntry {
   bill: EthAddressBill;
+  /** 写入时间，用于计算过期缓存的年龄 */
+  storedAt: number;
   expiresAt: number;
 }
 
@@ -62,18 +65,15 @@ function formatShanghaiMonth(unixSeconds: number): string {
   return `${year}-${month}`;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
-
 @Injectable()
 export class EthService {
   private readonly logger = new Logger(EthService.name);
   private readonly cache = new Map<string, CacheEntry>();
 
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly upstream: UpstreamRequestService,
+    private readonly upstreamContext: UpstreamContextService,
+  ) {}
 
   async getAddressBill(
     rawAddress: string,
@@ -84,43 +84,92 @@ export class EthService {
       throw new BadRequestException(check.message);
     }
     const address = check.address;
-    const cached = this.cache.get(address);
-    if (!bypassCache && cached && cached.expiresAt > Date.now()) {
-      return cached.bill;
-    }
 
-    try {
-      const [balanceWei, rawTxs, tipHeight] = await Promise.all([
-        this.fetchBalance(address),
-        this.fetchTransactions(address),
-        this.fetchTipHeight(),
-      ]);
-      const bill = this.buildBill(address, balanceWei, rawTxs, tipHeight);
-      this.writeCache(address, bill);
-      return bill;
-    } catch (error) {
-      this.logger.error(
-        `ETH 账单查询失败：${address}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-      if (
-        error instanceof BadRequestException ||
-        error instanceof ServiceUnavailableException
-      ) {
-        throw error;
+    return this.upstreamContext.run(async () => {
+      const startedAt = Date.now();
+      let cacheHit = false;
+      let stale = false;
+      try {
+        const cached = this.cache.get(address);
+        if (!bypassCache && cached && cached.expiresAt > Date.now()) {
+          cacheHit = true;
+          return cached.bill;
+        }
+        const [balanceWei, rawTxs, tipHeight] = await Promise.all([
+          this.fetchBalance(address),
+          this.fetchTransactions(address),
+          this.fetchTipHeight(),
+        ]);
+        const bill = this.buildBill(address, balanceWei, rawTxs, tipHeight);
+        this.writeCache(address, bill);
+        return bill;
+      } catch (error) {
+        const staleBill = this.readStaleBill(address);
+        if (staleBill !== null) {
+          stale = true;
+          return staleBill;
+        }
+        this.logger.error(
+          'ETH 账单查询失败',
+          error instanceof Error ? error.stack : String(error),
+        );
+        if (error instanceof UpstreamUnavailableError) {
+          throw new ServiceUnavailableException(error.userMessage);
+        }
+        if (
+          error instanceof BadRequestException ||
+          error instanceof ServiceUnavailableException
+        ) {
+          throw error;
+        }
+        throw new ServiceUnavailableException(
+          '以太坊数据服务暂时不可用，请稍后重试',
+        );
+      } finally {
+        this.upstreamContext.logQuery({
+          chain: 'eth',
+          address,
+          durationMs: Date.now() - startedAt,
+          cacheHit,
+          stale,
+        });
       }
-      throw new ServiceUnavailableException(
-        '以太坊数据服务暂时不可用，请稍后重试',
-      );
+    });
+  }
+
+  /** 上游最终失败时，30 分钟内的旧账单可兜底返回；不改动缓存里的原对象 */
+  private readStaleBill(address: string): EthAddressBill | null {
+    const cached = this.cache.get(address);
+    if (!cached) {
+      return null;
     }
+    const ageMs = Date.now() - cached.storedAt;
+    if (ageMs > STALE_TTL_MS) {
+      return null;
+    }
+    return {
+      ...cached.bill,
+      stale: true,
+      cachedAgeSeconds: Math.round(ageMs / 1000),
+      confirmedTxs: cached.bill.confirmedTxs.map((tx: EthTxItem) => ({
+        ...tx,
+      })),
+      monthlySummaries: cached.bill.monthlySummaries.map(
+        (summary: EthMonthlySummary) => ({ ...summary }),
+      ),
+    };
   }
 
   private async fetchBalance(address: string): Promise<string> {
-    const data = await this.request<RoutescanResponse<string>>({
-      module: 'account',
-      action: 'balance',
-      address,
-      tag: 'latest',
+    const { data } = await this.upstream.request<RoutescanResponse<string>>({
+      sourceId: 'eth',
+      params: {
+        module: 'account',
+        action: 'balance',
+        address,
+        tag: 'latest',
+      },
+      label: 'balance',
     });
     this.assertAccountStatus(data, '以太坊余额');
     if (typeof data.result !== 'string') {
@@ -134,13 +183,19 @@ export class EthService {
   }
 
   private async fetchTransactions(address: string): Promise<RoutescanTx[]> {
-    const data = await this.request<RoutescanResponse<RoutescanTx[] | string>>({
-      module: 'account',
-      action: 'txlist',
-      address,
-      page: 1,
-      offset: TX_PROBE_LIMIT,
-      sort: 'desc',
+    const { data } = await this.upstream.request<
+      RoutescanResponse<RoutescanTx[] | string>
+    >({
+      sourceId: 'eth',
+      params: {
+        module: 'account',
+        action: 'txlist',
+        address,
+        page: 1,
+        offset: TX_PROBE_LIMIT,
+        sort: 'desc',
+      },
+      label: 'txlist',
     });
     if (data.status === '0') {
       if (data.message?.toLowerCase().includes('no transactions')) {
@@ -158,9 +213,10 @@ export class EthService {
   }
 
   private async fetchTipHeight(): Promise<number> {
-    const data = await this.request<RoutescanProxyResponse>({
-      module: 'proxy',
-      action: 'eth_blockNumber',
+    const { data } = await this.upstream.request<RoutescanProxyResponse>({
+      sourceId: 'eth',
+      params: { module: 'proxy', action: 'eth_blockNumber' },
+      label: 'block-number',
     });
     if (data.error) {
       throw new ServiceUnavailableException(
@@ -176,48 +232,6 @@ export class EthService {
       throw new ServiceUnavailableException('以太坊链顶返回格式异常');
     }
     return height;
-  }
-
-  private async request<T>(
-    params: Record<string, string | number>,
-  ): Promise<T> {
-    const baseUrl = ETH_CHAIN_CONFIG.dataSourceUrl;
-    if (!baseUrl) {
-      throw new ServiceUnavailableException('以太坊数据源未配置');
-    }
-
-    let lastError: unknown;
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
-      try {
-        const response = await firstValueFrom(
-          this.httpService.get<T>(baseUrl, {
-            params,
-            timeout: REQUEST_TIMEOUT_MS,
-          }),
-        );
-        return response.data;
-      } catch (error) {
-        lastError = error;
-        const status = isAxiosError(error)
-          ? error.response?.status
-          : undefined;
-        const retryable =
-          status === 429 ||
-          status === undefined ||
-          (status >= 500 && status <= 599);
-        if (!retryable || attempt === MAX_RETRIES) {
-          break;
-        }
-        await sleep(RETRY_BASE_MS * 2 ** attempt);
-      }
-    }
-
-    if (lastError instanceof Error) {
-      throw lastError;
-    }
-    throw new ServiceUnavailableException(
-      '以太坊数据服务暂时不可用，请稍后重试',
-    );
   }
 
   private assertAccountStatus<T>(
@@ -416,9 +430,11 @@ export class EthService {
 
   private writeCache(address: string, bill: EthAddressBill): void {
     this.cache.delete(address);
+    const storedAt = Date.now();
     this.cache.set(address, {
       bill,
-      expiresAt: Date.now() + CACHE_TTL_MS,
+      storedAt,
+      expiresAt: storedAt + CACHE_TTL_MS,
     });
     while (this.cache.size > CACHE_LIMIT) {
       const oldest = this.cache.keys().next().value;

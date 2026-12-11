@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import {
   Table,
   type TableColumnsType,
-} from '@lark-apaas/client-toolkit/antd-table';
+} from '@client/src/components/ui/antd-table';
 
 import { Button } from '@client/src/components/ui/button';
 import {

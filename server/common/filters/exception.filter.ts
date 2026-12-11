@@ -1,5 +1,6 @@
 import { ExceptionFilter, Catch, ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
 import type { Response } from 'express';
+import { env } from '../config/env';
 import { BusinessException } from '../interfaces/exception.interface';
 import { HTTP_STATUS_TO_RESPONSE_CODE_MAP, ResponseCode } from '../constants/api_response_code';
 import { ApiErrorResponse } from '../interfaces/api_response.interface';
@@ -92,10 +93,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         error: {
           code: ResponseCode.INTERNAL_ERROR,
           message: '服务器内部错误',
-          stack: (exception as Error).stack,
+          // production 不下发堆栈与内部错误正文，避免暴露调试信息
+          stack: env.isProduction ? undefined : (exception as Error).stack,
           // 开发态显式保留不可枚举的 message；发布态保持原有序列化，避免暴露内部响应正文。
           cause:
-            cause instanceof Error && process.env.NODE_ENV === 'development'
+            cause instanceof Error && !env.isProduction
               ? { ...cause, message: cause.message }
               : cause,
           timestamp: Date.now(),

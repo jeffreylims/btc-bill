@@ -2,8 +2,10 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
+  Post,
   Put,
   Query,
   Req,
@@ -18,6 +20,7 @@ import { buildQueryRecordCsv } from '@server/modules/query-log/query-record-csv'
 import { formatShanghaiDate } from '@server/modules/query-log/query-date';
 import { AdminAuditService } from '@server/modules/admin-audit/admin-audit.service';
 import { AppConfigService } from '@server/modules/app-config/app-config.service';
+import { UpstreamHealthService } from '@server/modules/upstream/upstream-health.service';
 import type {
   AdminAuditFilter,
   AdminAuditPage,
@@ -26,8 +29,12 @@ import type {
   AdminQueryRecordPage,
   AdminSessionList,
   AdminStats,
+  UpstreamHealthSnapshot,
 } from '@shared/api.interface';
-import { isAdminConfigKey } from '@shared/api.interface';
+import {
+  isAdminConfigKey,
+  isUpstreamSourceId,
+} from '@shared/api.interface';
 
 import { AdminAuthService } from './admin-auth.service';
 import type { AdminRequest } from './admin-request.type';
@@ -35,6 +42,7 @@ import { AdminSessionGuard } from './admin-session.guard';
 import { AdminAuditQueryDto } from './dto/admin-audit-query.dto';
 import { AdminConfigUpdateDto } from './dto/admin-config-update.dto';
 import { AdminRecordsQueryDto } from './dto/admin-records-query.dto';
+import { AdminUpstreamFaultDto } from './dto/admin-upstream-fault.dto';
 
 const EXPORT_LIMIT = 5000;
 
@@ -75,6 +83,7 @@ export class AdminConsoleV1Controller {
     protected readonly adminAuthService: AdminAuthService,
     protected readonly auditService: AdminAuditService,
     protected readonly configService: AppConfigService,
+    protected readonly upstreamHealthService: UpstreamHealthService,
   ) {}
 
   @Get('stats')
@@ -157,6 +166,30 @@ export class AdminConsoleV1Controller {
     );
   }
 
+  /** 上游健康快照：近 1 小时成功率、平均耗时与熔断状态 */
+  @Get('upstream/health')
+  getUpstreamHealth(): UpstreamHealthSnapshot {
+    return this.upstreamHealthService.snapshot();
+  }
+
+  /**
+   * 本地故障演练开关：把某个上游源在本进程内标记为不可用，用于验证熔断与降级。
+   * 只允许在非生产环境使用；生产环境 faultInjectEnabled 为 false，直接拒绝。
+   */
+  @Post('upstream/fault')
+  setUpstreamFault(
+    @Body() dto: AdminUpstreamFaultDto,
+  ): UpstreamHealthSnapshot {
+    if (!isUpstreamSourceId(dto.sourceId)) {
+      throw new BadRequestException('未知的上游源');
+    }
+    if (!this.upstreamHealthService.faultInjectEnabled) {
+      throw new ForbiddenException('当前环境不支持故障注入');
+    }
+    this.upstreamHealthService.setFault(dto.sourceId, dto.down);
+    return this.upstreamHealthService.snapshot();
+  }
+
   @Get('sessions')
   listSessions(@Req() req: AdminRequest): Promise<AdminSessionList> {
     return this.adminAuthService.listSessions(
@@ -186,7 +219,14 @@ export class AdminConsoleController extends AdminConsoleV1Controller {
     adminAuthService: AdminAuthService,
     auditService: AdminAuditService,
     configService: AppConfigService,
+    upstreamHealthService: UpstreamHealthService,
   ) {
-    super(queryLogService, adminAuthService, auditService, configService);
+    super(
+      queryLogService,
+      adminAuthService,
+      auditService,
+      configService,
+      upstreamHealthService,
+    );
   }
 }

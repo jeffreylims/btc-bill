@@ -20,7 +20,7 @@ interface ChainConfigList {
 }
 
 interface ChainConfig {
-  key: 'btc' | 'eth' | 'bsc' | 'tron' | 'sol';
+  key: 'btc' | 'eth' | 'bsc' | 'tron' | 'sol' | 'gram';
   name: string;
   symbol: string;
   fullName: string;
@@ -73,7 +73,7 @@ interface ChainConfig {
 
 | 参数 | 位置 | 必填 | 说明 |
 |---|---|---|---|
-| `chain` | path | 是 | `btc` / `eth` / `tron` / `sol`；`bsc` 返回 503 未开放 |
+| `chain` | path | 是 | `btc` / `eth` / `tron` / `sol` / `gram`；`bsc` 返回 503 未开放 |
 | `address` | path | 是 | 链地址，需 URL 编码 |
 | `refresh` | query | 否 | `1` 绕过服务端 60 秒缓存；其他值等同不传 |
 
@@ -82,7 +82,7 @@ interface ChainConfig {
 ```ts
 interface ChainBillView {
   schemaVersion: 1;
-  chain: 'btc' | 'eth' | 'tron' | 'sol';
+  chain: 'btc' | 'eth' | 'tron' | 'sol' | 'gram';
   chainName: string;
   symbol: string;
   decimals: number;
@@ -120,6 +120,10 @@ interface ChainBillView {
   document: ViewDocument;
   truncated: boolean;
   hasAnyTx: boolean;
+  /** 账单指纹：事实字段规范化后的 SHA-256，64 位小写 hex */
+  fingerprint: string;
+  /** 指纹前 16 位，页面与 PDF 明文展示 */
+  fingerprintShort: string;
 }
 ```
 
@@ -150,6 +154,28 @@ interface ChainBillView {
 | `document` | 可复制 / 可导出账单文档 | 不会为空 |
 | `truncated` | 上游还有更早记录未返回 | `false` 表示本批已覆盖可见全部 |
 | `hasAnyTx` | 是否存在任意可见交易 | `false` 时渲染空态 |
+| `fingerprint` | 账单指纹：链、地址、余额、三数字、月度汇总、逐笔明细按固定字段顺序规范化后的 SHA-256 | 固定 64 位小写 hex；生成时间、法币、来源、缓存标记、限制文案不纳入 |
+| `fingerprintShort` | 指纹前 16 位 | 等于 `fingerprint.slice(0, 16)`，供页面与 PDF 页脚明文展示 |
+
+### 指纹校验接口
+
+`GET /api/v1/chain/:chain/address/:address/fingerprint?fingerprint=<64 位 hex>`（旧 `/api/chain/...` 同样可用）挂同一前台限流守卫，服务端按同一口径复算该地址账单并比对。
+
+```ts
+interface BillFingerprintCheck {
+  chain: BillViewChain;
+  address: string;
+  expected: string;        // 归一化为小写后的传入值
+  fingerprint: string;     // 服务端复算结果
+  fingerprintShort: string;
+  match: boolean;
+}
+```
+
+- 指纹格式不合法（非 64 位十六进制）返回 `400 BAD_REQUEST` + 「指纹格式不正确：应为 64 位十六进制字符」；地址非法沿用现有 `400` 口径。
+- 指纹纳入的事实：链、地址、余额（最小单位）、三数字对应的合计、月度汇总（最小单位）、逐笔明细（哈希 / 方向 / 最小单位金额 / 费用 / 失败与特殊标记 / 区块与时间）。
+- 不纳入指纹：生成时间与展示串、法币估值、来源名称与 URL、新鲜度与缓存标记、限制与范围文案、待打包交易、确认数、链顶高度。
+- 明细与月度行按稳定键排序后参与计算，同一批数据即使上游返回顺序不同，指纹仍一致。
 
 ### ViewAmount
 
@@ -387,9 +413,11 @@ interface ApiErrorBody {
 ### 链
 
 ```ts
-type ChainKey = 'btc' | 'eth' | 'bsc' | 'tron' | 'sol';
-type BillViewChain = 'btc' | 'eth' | 'tron' | 'sol';
+type ChainKey = 'btc' | 'eth' | 'bsc' | 'tron' | 'sol' | 'gram';
+type BillViewChain = 'btc' | 'eth' | 'tron' | 'sol' | 'gram';
 ```
+
+GRAM 为账号链（与 `tron` / `sol` 同构）：金额字段为最小单位 nanogram 字符串，`decimals` 为 9；地址只接受 `EQ` / `UQ` 开头的 48 位友好格式或 `0:` / `-1:` 开头 66 位原始格式；扣款与费用含本地址为每笔交易支付的网络费；contract/代币消息 `amount.tone` 为 `neutral`、`amountLabel` 为「合约/代币转账，金额未纳入」；失败交易 `status.label` 为「交易失败」，不计到账，费用照扣。
 
 ### 行为分类（`conclusion.verdict`）
 
@@ -454,3 +482,12 @@ type BillViewChain = 'btc' | 'eth' | 'tron' | 'sol';
 4. 账单文档弹窗：渲染 `document.sections`，复制 `document.text`，下载 `document.csvContent`（文件名 `csvFileName`）。
 
 前端不需要、也不允许根据方向、金额、月份、失败字段再做计算或分类。
+
+## 8. 账单 PDF
+
+`GET /api/v1/chain/:chain/address/:address/bill.pdf`（旧路径 `/api/chain/:chain/address/:address/bill.pdf` 等价），`?refresh=1` 语义与账单接口一致。
+
+- 成功：`200`，`Content-Type: application/pdf`，`Content-Disposition: attachment`，响应头 `X-Bill-Pdf-Pages`（1–3）、`X-Bill-Pdf-Truncated`（`true` 表示因 3 页上限截断明细）、`Cache-Control: no-store`。
+- PDF 内容只读同一份 `ChainBillView`：地址、链、生成时间、三数字、月度汇总、逐笔明细、限制说明，与页面显示一字不差；PDF 层不重算金额、笔数、方向、月度汇总。
+- 禁用词命中（风险 / 可疑 / 谨慎 / 安全 / 建议打钱 / 跑路 / 骗子 / 混币 / 置信度或评级百分比）：`503`，错误体 `SERVICE_UNAVAILABLE`，文案「这份账单里有不适合导出的措辞，暂时不能生成 PDF，请在页面上继续查看。」，不产出半成品文件。
+- 地址非法 `400`，BSC `503 CHAIN_NOT_AVAILABLE`，与账单接口同一错误模型；限流与账单接口共用 `BillRateLimitGuard`（`429` + `Retry-After`）。

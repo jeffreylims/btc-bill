@@ -5,12 +5,16 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { PG_DATABASE } from '@lark-apaas/fullstack-nestjs-core';
-import type { PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { createHash } from 'crypto';
 
-import { adminLoginAttempt } from '@server/database/schema';
+import { adminLoginAttempt } from '@server/database/tables';
+import {
+  LOGIN_LOCKOUT_COUNTER,
+  runtimeCounters,
+} from '@server/common/utils/runtime-counters';
+import { APP_DB } from '@server/database/db.module';
+import type { AppDatabase } from '@server/database/db.module';
 
 export const MAX_LOGIN_FAILURES = 5;
 export const LOGIN_LOCK_MS = 15 * 60 * 1000;
@@ -26,7 +30,7 @@ interface AttemptKey {
 export class AdminLockoutService {
   private readonly logger = new Logger(AdminLockoutService.name);
 
-  constructor(@Inject(PG_DATABASE) private readonly db: PostgresJsDatabase) {}
+  constructor(@Inject(APP_DB) private readonly db: AppDatabase) {}
 
   /** 锁定期内直接拒绝，不再比对口令 */
   async assertNotLocked(username: string, rawIp: string): Promise<void> {
@@ -83,7 +87,7 @@ export class AdminLockoutService {
     const keys = this.buildKeys(username, rawIp);
     for (const item of keys) {
       try {
-        await this.db
+        const rows = await this.db
           .insert(adminLoginAttempt)
           .values({
             scope: item.scope,
@@ -102,7 +106,15 @@ export class AdminLockoutService {
               lastFailedAt: new Date(),
               updatedAt: new Date(),
             },
-          });
+          })
+          .returning({ failCount: adminLoginAttempt.failCount });
+        // 只有刚好跨过阈值那一次记一次锁定，供监控告警统计
+        if (
+          item.scope === 'username' &&
+          rows[0]?.failCount === MAX_LOGIN_FAILURES
+        ) {
+          runtimeCounters.record(LOGIN_LOCKOUT_COUNTER);
+        }
       } catch (error: unknown) {
         this.logger.error(
           '写入登录失败计数失败',

@@ -18,6 +18,11 @@
         "include": "capabilities/**/*.json",
         "outDir": "dist/server",
         "watchAssets": true
+      },
+      {
+        "include": "assets/fonts/**/*",
+        "outDir": "dist/server",
+        "watchAssets": true
       }
     ]
   }

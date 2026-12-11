@@ -1,6 +1,6 @@
 import axios, { isAxiosError } from 'axios';
-import { axiosForBackend } from '@lark-apaas/client-toolkit/utils/getAxiosForBackend';
-import { logger } from '@lark-apaas/client-toolkit/logger';
+import { http as axiosForBackend } from '@client/src/utils/http';
+import { logger } from '@client/src/utils/logger';
 
 import type {
   AdminAuditFilter,
@@ -14,6 +14,8 @@ import type {
   AdminSessionInfo,
   AdminSessionList,
   AdminStats,
+  UpstreamHealthSnapshot,
+  UpstreamSourceId,
 } from '@shared/api.interface';
 
 interface BackendErrorBody {
@@ -201,6 +203,25 @@ export async function fetchAdminSessions(): Promise<AdminSessionList> {
 
 export async function revokeAdminSession(id: string): Promise<void> {
   await axiosForBackend.put(`${ADMIN_API}/sessions/${id}/revoke`);
+}
+
+export async function getUpstreamHealth(): Promise<UpstreamHealthSnapshot> {
+  const response = await axiosForBackend.get<UpstreamHealthSnapshot>(
+    `${ADMIN_API}/upstream/health`,
+  );
+  return response.data;
+}
+
+/** 本地故障演练开关，仅非生产环境可用 */
+export async function setUpstreamFault(
+  sourceId: UpstreamSourceId,
+  down: boolean,
+): Promise<UpstreamHealthSnapshot> {
+  const response = await axiosForBackend.post<UpstreamHealthSnapshot>(
+    `${ADMIN_API}/upstream/fault`,
+    { sourceId, down },
+  );
+  return response.data;
 }
 
 export function getAdminErrorMessage(

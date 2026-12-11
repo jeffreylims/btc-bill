@@ -10,6 +10,7 @@ import { AppConfigService } from '@server/modules/app-config/app-config.service'
 
 import { BtcChainAdapter } from '@server/modules/btc/btc-chain.adapter';
 import { EthChainAdapter } from '@server/modules/eth/eth-chain.adapter';
+import { GramChainAdapter } from '@server/modules/gram/gram-chain.adapter';
 import { SolanaChainAdapter } from '@server/modules/solana/solana-chain.adapter';
 import { TronChainAdapter } from '@server/modules/tron/tron-chain.adapter';
 
@@ -34,6 +35,7 @@ export class ChainRegistryService {
     bscChainAdapter: BscChainAdapter,
     tronChainAdapter: TronChainAdapter,
     solanaChainAdapter: SolanaChainAdapter,
+    gramChainAdapter: GramChainAdapter,
     private readonly configService: AppConfigService,
   ) {
     this.adapters = [
@@ -42,6 +44,7 @@ export class ChainRegistryService {
       bscChainAdapter,
       tronChainAdapter,
       solanaChainAdapter,
+      gramChainAdapter,
     ];
     for (const adapter of this.adapters) {
       this.adaptersByKey.set(adapter.key, adapter);

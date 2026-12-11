@@ -1,6 +1,4 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { PG_DATABASE } from '@lark-apaas/fullstack-nestjs-core';
-import type { PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
 import {
   and,
   count,
@@ -14,7 +12,9 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import { btcQueryRecord } from '@server/database/schema';
+import { btcQueryRecord } from '@server/database/tables';
+import { APP_DB } from '@server/database/db.module';
+import type { AppDatabase } from '@server/database/db.module';
 import type {
   AdminQueryRecord,
   AdminQueryRecordFilter,
@@ -51,7 +51,7 @@ export class QueryLogService {
   private readonly logger = new Logger(QueryLogService.name);
 
   constructor(
-    @Inject(PG_DATABASE) private readonly db: PostgresJsDatabase,
+    @Inject(APP_DB) private readonly db: AppDatabase,
   ) {}
 
   async recordQuery(input: RecordBtcQueryInput): Promise<void> {

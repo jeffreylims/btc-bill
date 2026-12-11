@@ -4,11 +4,8 @@ import { AlertTriangle, ArrowLeft, RotateCw } from 'lucide-react';
 import { Button } from '@client/src/components/ui/button';
 import { Skeleton } from '@client/src/components/ui/skeleton';
 import BillActions from '@client/src/components/bill/BillActions';
-import BillHeadline from '@client/src/components/bill/BillHeadline';
-import BillSummaryStrip from '@client/src/components/bill/BillSummaryStrip';
-import BillViewLimits from '@client/src/components/bill/BillViewLimits';
-import BillViewMonthly from '@client/src/components/bill/BillViewMonthly';
-import BillViewTransactions from '@client/src/components/bill/BillViewTransactions';
+import BillPaper from '@client/src/components/bill/BillPaper';
+import BillShareDialog from '@client/src/components/bill/BillShareDialog';
 import CopyButton from '@client/src/components/bill/CopyButton';
 import { useBillView } from '@client/src/hooks/useBillView';
 import { getChainErrorMessage } from '@client/src/api/btc';
@@ -70,7 +67,17 @@ const ChainBillPage = ({ chain, address }: ChainBillPageProps) => {
             换一个地址
           </Link>
           <div className="flex flex-wrap items-center gap-2">
-            {view ? <BillActions document={view.document} compact /> : null}
+            {view ? (
+              <BillActions
+                document={view.document}
+                chain={view.chain}
+                address={view.address}
+                compact
+              />
+            ) : null}
+            {view ? (
+              <BillShareDialog chain={view.chain} address={view.address} />
+            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -147,16 +154,7 @@ const ChainBillPage = ({ chain, address }: ChainBillPageProps) => {
         </section>
       ) : null}
 
-      {view ? (
-        <article className="sheet mt-5 px-4 pb-6 pt-1 md:px-7 md:pb-8">
-          <BillSummaryStrip view={view} />
-          <div className="rule" />
-          <BillHeadline conclusion={view.conclusion} />
-          <BillViewTransactions view={view} />
-          <BillViewMonthly view={view} />
-          <BillViewLimits view={view} />
-        </article>
-      ) : null}
+      {view ? <BillPaper view={view} /> : null}
     </div>
   );
 };

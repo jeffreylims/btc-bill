@@ -1,0 +1,111 @@
+# 自建部署编排：nginx + app + postgres + backup
+# 用法（仓库根目录）：
+#   cp .env.production.example deploy/.env   # 生产；本地开发见根 .env.development.example
+#   docker compose -f deploy/docker-compose.yml up -d --build
+# compose 默认读取本文件同目录的 .env，即 deploy/.env
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-chain_bill}
+      POSTGRES_USER: ${POSTGRES_USER:-chain_bill}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 deploy/.env 中设置 POSTGRES_PASSWORD}
+      TZ: Asia/Shanghai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-chain_bill} -d ${POSTGRES_DB:-chain_bill}
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?请在 deploy/.env 中设置 DATABASE_URL}
+      SERVER_PORT: ${SERVER_PORT:-3000}
+      SERVER_HOST: ${SERVER_HOST:-0.0.0.0}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      ADMIN_INITIAL_USERNAME: ${ADMIN_INITIAL_USERNAME:-admin}
+      ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?请在 deploy/.env 中设置 ADMIN_INITIAL_PASSWORD}
+      LOG_DIR: ${LOG_DIR:-/var/log/chain-bill}
+      SELF_HOSTED: '1'
+      NODE_ENV: production
+      TZ: Asia/Shanghai
+      BTC_PRIMARY_BASE_URL: ${BTC_PRIMARY_BASE_URL:-https://mempool.space/api}
+      BTC_BACKUP_BASE_URL: ${BTC_BACKUP_BASE_URL:-https://blockstream.info/api}
+      ETH_BASE_URL: ${ETH_BASE_URL:-https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api}
+      TRON_BASE_URL: ${TRON_BASE_URL:-https://api.trongrid.io}
+      SOL_BASE_URL: ${SOL_BASE_URL:-https://solana-rpc.publicnode.com}
+      GRAM_BASE_URL: ${GRAM_BASE_URL:-https://toncenter.com/api/v3}
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      SITE_BASE_URL: ${SITE_BASE_URL:-}
+      ADMIN_BASE_URL: ${ADMIN_BASE_URL:-}
+      ADMIN_COOKIE_DOMAIN: ${ADMIN_COOKIE_DOMAIN:-}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_IP_PER_MINUTE: ${RATE_LIMIT_IP_PER_MINUTE:-30}
+      RATE_LIMIT_ADDRESS_PER_HOUR: ${RATE_LIMIT_ADDRESS_PER_HOUR:-20}
+      DEBUG_ENDPOINTS_ENABLED: ${DEBUG_ENDPOINTS_ENABLED:-false}
+    volumes:
+      - applogs:${LOG_DIR:-/var/log/chain-bill}
+    expose:
+      - '${SERVER_PORT:-3000}'
+
+  # 每日逻辑备份：pg_dump 落到 backups 卷，自动清理超过保留天数的旧文件
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?请在 deploy/.env 中设置 DATABASE_URL}
+      POSTGRES_DB: ${POSTGRES_DB:-chain_bill}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./backup.sh:/usr/local/bin/backup.sh:ro
+      - backups:/backups
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'while true; do /usr/local/bin/backup.sh || echo "[backup] 本次备份失败，保留旧备份"; sleep ${BACKUP_INTERVAL_SECONDS:-86400}; done'
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    environment:
+      # nginx 镜像启动时用这两个值渲染 conf.d/default.conf 的 server_name
+      MAIN_DOMAIN: ${MAIN_DOMAIN:?请在 deploy/.env 中设置 MAIN_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:?请在 deploy/.env 中设置 ADMIN_DOMAIN}
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./conf.d:/etc/nginx/templates:ro
+      - ./certs:/etc/nginx/certs:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q --spider http://127.0.0.1/ || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  pgdata:
+  applogs:
+  backups:

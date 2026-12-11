@@ -10,6 +10,7 @@ export const DEFAULT_CHAIN_AVAILABILITY: AdminChainAvailability = {
   eth: 'open',
   tron: 'open',
   sol: 'open',
+  gram: 'open',
   bsc: 'maintenance',
 };
 

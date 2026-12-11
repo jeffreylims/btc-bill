@@ -117,6 +117,30 @@ export const fileAttachmentArray = customType<{
   },
 });
 
+export const billShareLink = pgTable("bill_share_link", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  chain: varchar("chain", { length: 16 }).notNull(),
+  address: varchar("address", { length: 120 }).notNull(),
+  expiresAt: customTimestamptz("expires_at", { precision: 6 }).notNull(),
+  maxViews: integer("max_views").notNull().default(100),
+  viewCount: integer("view_count").notNull().default(0),
+  revoked: boolean("revoked").notNull().default(false),
+  // System field: Creation time (auto-filled, do not modify)
+  createdAt: customTimestamptz("_created_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  // System field: Creator (auto-filled, do not modify)
+  createdBy: userProfile("_created_by").default(sql`CASE
+    WHEN (current_setting('app.user_id'::text, true) = ''::text) THEN NULL`),
+  // System field: Update time (auto-filled, do not modify)
+  updatedAt: customTimestamptz("_updated_at", { precision: 6 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+  // System field: Updater (auto-filled, do not modify)
+  updatedBy: userProfile("_updated_by").default(sql`CASE
+    WHEN (current_setting('app.user_id'::text, true) = ''::text) THEN NULL`),
+}, (table) => [
+  uniqueIndex("bill_share_link_token_hash_key").on(table.tokenHash),
+  index("idx_bill_share_link_expires_at").on(table.expiresAt),
+]);
+
 export const adminConfig = pgTable("admin_config", {
   key: varchar("key", { length: 64 }).primaryKey(),
   /**
@@ -230,6 +254,7 @@ export const btcQueryRecord = pgTable("btc_query_record", {
 export const adminAuditLogTable = adminAuditLog;
 export const adminConfigTable = adminConfig;
 export const adminLoginAttemptTable = adminLoginAttempt;
+export const billShareLinkTable = billShareLink;
 export const btcAdminAccountTable = btcAdminAccount;
 export const btcAdminSessionTable = btcAdminSession;
 export const btcQueryRecordTable = btcQueryRecord;

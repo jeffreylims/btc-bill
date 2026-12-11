@@ -94,6 +94,20 @@ export const createUnknownVerdict = (
     missingFieldCount,
   );
 
+export const createTokenOnlyVerdict = (
+  contractTransferCount: number,
+): AddressVerdict =>
+  buildVerdict(
+    'unknown',
+    '这些是代币转账，未计入主币账单',
+    [
+      `可见 ${contractTransferCount} 笔记录全部是代币或合约转账`,
+      '本版只统计原生主币收付，代币金额不折算',
+      '余额和主币转账仍照实展示',
+    ],
+    0,
+  );
+
 const formatDays = (days: number): string =>
   days === 0 ? '最近一笔就在今天' : `最近一笔在 ${days} 天前`;
 

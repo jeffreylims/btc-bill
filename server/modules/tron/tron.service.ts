@@ -1,18 +1,16 @@
 import { createHash } from 'node:crypto';
 
-import { HttpService } from '@nestjs/axios';
 import {
   BadRequestException,
   Injectable,
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { isAxiosError } from 'axios';
-import { firstValueFrom } from 'rxjs';
 
 import type {
   AccountAddressBill,
   AccountFeePart,
+  AccountMonthlySummary,
   AccountTxItem,
   BtcDirection,
   BtcFeeBearer,
@@ -24,6 +22,11 @@ import {
 } from '@shared/tron-address';
 import { TRON_CHAIN_CONFIG } from '@server/modules/chain/chain.config';
 import { summarizeAccountMonths } from '@server/common/utils/account-summary';
+import { UpstreamContextService } from '@server/modules/upstream/upstream-context.service';
+import {
+  UpstreamRequestService,
+  UpstreamUnavailableError,
+} from '@server/modules/upstream/upstream-request.service';
 
 import type {
   TronAccountResponse,
@@ -33,14 +36,15 @@ import type {
 } from './tron.types';
 
 const CACHE_TTL_MS = 60_000;
+/** 上游最终失败时，缓存仍可用于兜底的时长（写入后 30 分钟） */
+const STALE_TTL_MS = 30 * 60 * 1000;
 const CACHE_LIMIT = 50;
 const TX_LIMIT = 50;
-const REQUEST_TIMEOUT_MS = 45_000;
-const MAX_RETRIES = 2;
-const RETRY_BASE_MS = 500;
 
 interface CacheEntry {
   bill: AccountAddressBill;
+  /** 缓存写入时间，用于算过期缓存的年龄 */
+  storedAt: number;
   expiresAt: number;
 }
 
@@ -49,10 +53,21 @@ interface TipCacheEntry {
   expiresAt: number;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+/** 深拷贝账单，交给调用方标记过期状态时不改动缓存里的原对象 */
+function cloneBill(bill: AccountAddressBill): AccountAddressBill {
+  return {
+    ...bill,
+    confirmedTxs: bill.confirmedTxs.map((tx: AccountTxItem) => ({
+      ...tx,
+      feeParts: tx.feeParts
+        ? tx.feeParts.map((part: AccountFeePart) => ({ ...part }))
+        : null,
+    })),
+    monthlySummaries: bill.monthlySummaries.map(
+      (month: AccountMonthlySummary) => ({ ...month }),
+    ),
+    scopeNotes: [...bill.scopeNotes],
+  };
 }
 
 @Injectable()
@@ -61,59 +76,121 @@ export class TronService {
   private readonly cache = new Map<string, CacheEntry>();
   private tipCache: TipCacheEntry | null = null;
 
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly upstream: UpstreamRequestService,
+    private readonly upstreamContext: UpstreamContextService,
+  ) {}
 
   async getAddressBill(
     rawAddress: string,
     bypassCache = false,
   ): Promise<AccountAddressBill> {
+    const startedAt = Date.now();
     const check = checkTronAddress(rawAddress);
     if (check.ok === false) {
       throw new BadRequestException(check.message);
     }
     const address = check.address;
-    const cached = this.cache.get(address);
-    if (!bypassCache && cached && cached.expiresAt > Date.now()) {
-      return cached.bill;
-    }
-
-    try {
-      const [balanceAtomic, rawTxs, tipHeight] = await Promise.all([
-        this.fetchBalance(address),
-        this.fetchTransactions(address),
-        this.fetchTipHeight(bypassCache),
-      ]);
-      const bill = this.buildBill(
-        address,
-        check.hex,
-        balanceAtomic,
-        rawTxs,
-        tipHeight,
-      );
-      this.writeCache(address, bill);
-      return bill;
-    } catch (error) {
-      this.logger.error(
-        `TRON 账单查询失败：${address}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-      if (
-        error instanceof BadRequestException ||
-        error instanceof ServiceUnavailableException
-      ) {
-        throw error;
+    return this.upstreamContext.run(async () => {
+      const cached = this.cache.get(address);
+      if (!bypassCache && cached && cached.expiresAt > Date.now()) {
+        this.upstreamContext.logQuery({
+          chain: 'tron',
+          address,
+          durationMs: Date.now() - startedAt,
+          cacheHit: true,
+          stale: false,
+        });
+        return cached.bill;
       }
-      throw new ServiceUnavailableException(
-        'TRON 数据服务暂时不可用，请稍后重试',
-      );
+
+      try {
+        const [balanceAtomic, rawTxs, tipHeight] = await Promise.all([
+          this.fetchBalance(address),
+          this.fetchTransactions(address),
+          this.fetchTipHeight(bypassCache),
+        ]);
+        const bill = this.buildBill(
+          address,
+          check.hex,
+          balanceAtomic,
+          rawTxs,
+          tipHeight,
+        );
+        this.writeCache(address, bill);
+        this.upstreamContext.logQuery({
+          chain: 'tron',
+          address,
+          durationMs: Date.now() - startedAt,
+          cacheHit: false,
+          stale: false,
+        });
+        return bill;
+      } catch (error) {
+        this.logger.error(
+          `TRON 账单查询失败：${address}`,
+          error instanceof Error ? error.stack : String(error),
+        );
+
+        const fallback = this.readStaleCache(address);
+        if (fallback) {
+          this.upstreamContext.logQuery({
+            chain: 'tron',
+            address,
+            durationMs: Date.now() - startedAt,
+            cacheHit: true,
+            stale: true,
+          });
+          return fallback;
+        }
+
+        this.upstreamContext.logQuery({
+          chain: 'tron',
+          address,
+          durationMs: Date.now() - startedAt,
+          cacheHit: false,
+          stale: false,
+        });
+
+        if (error instanceof BadRequestException) {
+          throw error;
+        }
+        if (error instanceof UpstreamUnavailableError) {
+          throw new ServiceUnavailableException(error.userMessage);
+        }
+        if (error instanceof ServiceUnavailableException) {
+          throw error;
+        }
+        throw new ServiceUnavailableException(
+          'TRON 数据服务暂时不可用，请稍后重试',
+        );
+      }
+    });
+  }
+
+  /** 上游最终失败时用 30 分钟内的缓存兜底，返回深拷贝，不改动缓存原对象 */
+  private readStaleCache(address: string): AccountAddressBill | null {
+    const cached = this.cache.get(address);
+    if (!cached) {
+      return null;
     }
+    const ageMs = Date.now() - cached.storedAt;
+    if (ageMs > STALE_TTL_MS) {
+      return null;
+    }
+    const bill = cloneBill(cached.bill);
+    bill.stale = true;
+    bill.cachedAgeSeconds = Math.round(ageMs / 1000);
+    return bill;
   }
 
   private async fetchBalance(address: string): Promise<string> {
-    const data = await this.request<TronAccountResponse>(
-      'get',
-      `/v1/accounts/${encodeURIComponent(address)}`,
-    );
+    const { data } = await this.upstream.request<TronAccountResponse>({
+      sourceId: 'tron',
+      method: 'GET',
+      path: `/v1/accounts/${encodeURIComponent(address)}`,
+      label: 'account',
+    });
     this.assertResponse(data, 'TRON 余额');
     if (!Array.isArray(data.data)) {
       throw new ServiceUnavailableException('TRON 余额返回格式异常');
@@ -125,11 +202,13 @@ export class TronService {
   private async fetchTransactions(
     address: string,
   ): Promise<TronTransaction[]> {
-    const data = await this.request<TronTxListResponse>(
-      'get',
-      `/v1/accounts/${encodeURIComponent(address)}/transactions`,
-      { limit: TX_LIMIT, only_confirmed: 'true' },
-    );
+    const { data } = await this.upstream.request<TronTxListResponse>({
+      sourceId: 'tron',
+      method: 'GET',
+      path: `/v1/accounts/${encodeURIComponent(address)}/transactions`,
+      params: { limit: TX_LIMIT, only_confirmed: 'true' },
+      label: 'transactions',
+    });
     this.assertResponse(data, 'TRON 交易列表');
     if (!Array.isArray(data.data)) {
       throw new ServiceUnavailableException('TRON 交易列表返回格式异常');
@@ -145,10 +224,13 @@ export class TronService {
     ) {
       return this.tipCache.value;
     }
-    const data = await this.request<TronBlockResponse>(
-      'post',
-      '/wallet/getnowblock',
-    );
+    const { data } = await this.upstream.request<TronBlockResponse>({
+      sourceId: 'tron',
+      method: 'POST',
+      path: '/wallet/getnowblock',
+      data: {},
+      label: 'now-block',
+    });
     const height = Number(data.block_header?.raw_data?.number);
     if (!Number.isSafeInteger(height) || height <= 0) {
       throw new ServiceUnavailableException('TRON 链顶返回格式异常');
@@ -158,58 +240,6 @@ export class TronService {
       expiresAt: Date.now() + CACHE_TTL_MS,
     };
     return height;
-  }
-
-  private async request<T>(
-    method: 'get' | 'post',
-    path: string,
-    params?: Record<string, string | number>,
-  ): Promise<T> {
-    const baseUrl = TRON_CHAIN_CONFIG.dataSourceUrl;
-    if (!baseUrl) {
-      throw new ServiceUnavailableException('TRON 数据源未配置');
-    }
-    const url = `${baseUrl.replace(/\/$/, '')}${path}`;
-    let lastError: unknown;
-
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
-      try {
-        const response =
-          method === 'get'
-            ? await firstValueFrom(
-                this.httpService.get<T>(url, {
-                  params,
-                  timeout: REQUEST_TIMEOUT_MS,
-                }),
-              )
-            : await firstValueFrom(
-                this.httpService.post<T>(url, {}, {
-                  timeout: REQUEST_TIMEOUT_MS,
-                }),
-              );
-        return response.data;
-      } catch (error) {
-        lastError = error;
-        const status = isAxiosError(error)
-          ? error.response?.status
-          : undefined;
-        const retryable =
-          status === 429 ||
-          status === undefined ||
-          (status >= 500 && status <= 599);
-        if (!retryable || attempt === MAX_RETRIES) {
-          break;
-        }
-        await sleep(RETRY_BASE_MS * 2 ** attempt);
-      }
-    }
-
-    if (lastError instanceof Error) {
-      throw lastError;
-    }
-    throw new ServiceUnavailableException(
-      'TRON 数据服务暂时不可用，请稍后重试',
-    );
   }
 
   private assertResponse(
@@ -437,10 +467,12 @@ export class TronService {
   }
 
   private writeCache(address: string, bill: AccountAddressBill): void {
+    const now = Date.now();
     this.cache.delete(address);
     this.cache.set(address, {
       bill,
-      expiresAt: Date.now() + CACHE_TTL_MS,
+      storedAt: now,
+      expiresAt: now + CACHE_TTL_MS,
     });
     while (this.cache.size > CACHE_LIMIT) {
       const oldest = this.cache.keys().next().value;

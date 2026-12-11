@@ -4,10 +4,10 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { PG_DATABASE } from '@lark-apaas/fullstack-nestjs-core';
-import type { PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
 
-import { adminConfig } from '@server/database/schema';
+import { adminConfig } from '@server/database/tables';
+import { APP_DB } from '@server/database/db.module';
+import type { AppDatabase } from '@server/database/db.module';
 import type {
   AdminChainAvailability,
   AdminConfigKey,
@@ -32,6 +32,7 @@ const CHAIN_ORDER: Array<keyof AdminChainAvailability> = [
   'eth',
   'tron',
   'sol',
+  'gram',
   'bsc',
 ];
 const SUMMARY_LIMIT = 600;
@@ -50,7 +51,7 @@ export class AppConfigService {
     null;
 
   constructor(
-    @Inject(PG_DATABASE) private readonly db: PostgresJsDatabase,
+    @Inject(APP_DB) private readonly db: AppDatabase,
     private readonly auditService: AdminAuditService,
   ) {}
 

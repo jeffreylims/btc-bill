@@ -2,15 +2,18 @@
 
 ## 应用概览
 
-输入 BTC、ETH、TRON 或 Solana 主网地址，服务端通过公开链上接口拉取记录，前端把流水翻译成小白能看懂的账单：对账抬头（本批到账 / 本批扣款 / 地址余额三个大数字 + 一句 headline）、月度汇总（笔数 / 收入 / 支出 / 自转 / 费用 / 净额）、逐笔明细（方向 / 金额 / 手续费或费用 / 确认状态 / 交易哈希，可展开看地址），并生成可复制、可导出 CSV 的账单文档。
+输入 BTC、ETH、TRON、Solana 或 GRAM（TON）主网地址，服务端通过公开链上接口拉取记录，前端把流水翻译成小白能看懂的账单：对账抬头（本批到账 / 本批扣款 / 地址余额三个大数字 + 一句 headline）、月度汇总（笔数 / 收入 / 支出 / 自转 / 费用 / 净额）、逐笔明细（方向 / 金额 / 手续费或费用 / 确认状态 / 交易哈希，可展开看地址），并生成可复制、可导出 CSV 的账单文档。
 
 - 只客观呈现链上已发生的事实，不做身份定性，不荐币。
 - 账单页首屏是一张对账单票据，自上而下固定四段：地址行（地址 + 地址类型徽标 + 账单生成时间）→ 三个大数字（本批到账 / 本批扣款 / 地址余额）→ headline 结论与两三条事实理由 → 逐笔明细表格；月度汇总排在明细表之后，口径与限制说明收在最末。首屏不折叠、不收进卡片，三个大数字任何屏宽都要首屏可见。
 - BTC 金额内部统一用聪（sat）计算，展示时除以 1e8 换算 BTC；ETH 金额内部统一用 wei 字符串计算，展示时除以 1e18 换算 ETH；TRON 用 sun（6 位小数），Solana 用 lamports（9 位小数），均以最小单位字符串计算后格式化展示。
 - 地址账单本身不持久化：地址在路由里，每次进入实时拉取，服务端带 60s 内存缓存。
-- 首页链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH、TRON、Solana 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
-- 后端按链适配器组织：BTC 适配器复用 Esplora 能力，ETH 适配器使用 Routescan，TRON 适配器使用 TronGrid，Solana 适配器使用公共 RPC，BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
-- TRON / Solana 共用一套通用账单页与组件，只统计原生主币；遇到合约/代币转账或程序调用，明细里标注「合约/代币转账，本版未纳入金额」，不把代币金额硬算成主币收付。
+- 账单可导出 PDF：服务端用 pdfkit 直接排版渲染（不靠浏览器/headless），中文用随包 Noto Sans CJK SC 子集字体嵌入，产物最多 3 页。
+- 账单可生成只读分享链接：可选 24 小时 / 7 天 / 30 天有效期与访问次数上限（默认 100），库里只存 token 哈希；分享页复用同一份展示模型，只看不写，过期、用完或被撤销一律 404。
+- 账单带指纹：服务端把链、地址、余额（最小单位）、三数字对应合计、月度汇总与逐笔明细按固定字段顺序、稳定键序规范化后算 SHA-256，输出 64 位 hex；账单页底部与 PDF 页脚展示前 16 位，页面可复制完整 64 位；`GET /api/v1/chain/:chain/address/:address/fingerprint?fingerprint=` 按同一口径复算并返回是否一致。生成时间、法币估值、来源、新鲜度、限制文案等易变字段一律不纳入。
+- 首页链选择、输入框标签、地址格式说明、占位与未开放文案全部来自后端 `GET /api/chain/config`。当前 BTC、ETH、TRON、Solana、GRAM 可查询；BSC 提交查询会显示后端返回的明确未开放错误，不生成空账单，也不发起链上解析。
+- 后端按链适配器组织：BTC 适配器复用 Esplora 能力，ETH 适配器使用 Routescan，TRON 适配器使用 TronGrid，Solana 适配器使用公共 RPC，GRAM 适配器使用 TonCenter v3，BSC 适配器只返回明确未开放错误；新增链改适配器与配置，不改页面结构。
+- TRON / Solana / GRAM 共用一套通用账单页与组件，只统计原生主币；遇到合约/代币转账或程序调用，明细里标注「合约/代币转账，本版未纳入金额」，不把代币金额硬算成主币收付。
 - 另有一套管理员后台（驾驶舱）：每次 BTC 地址查询落一条匿名查询记录（不含查询人身份），后台可看统计、按时间/地址/结果筛选记录、导出查询记录 CSV、改配置、查审计日志、管理会话。前台无需登录，后台需账号口令；连续 5 次口令错误锁定 15 分钟，初始口令未修改前只能进改密页。
 
 ## 已接入链共用账单口径
@@ -28,17 +31,17 @@ BTC、ETH、TRON、Solana 使用同一套现金流口径；BSC 本轮尚未接�
 | 失败交易 | 转账金额不计到账，本地址实际支付的费用仍计入扣款 | BTC 不返回失败交易；ETH 保留失败明细；TRON 保留 `ret[0].contractRet` 非 SUCCESS 的明细；Solana 保留 `meta.err` 非空的明细；三者均把本地址作为发送方时实际支付的费用计入支出 |
 | 待打包 | 不计入已确认合计 | BTC `pendingTxs` 只展示预计变化；ETH / TRON / Solana 只取已确认交易，不轮询待打包 |
 
-净额按各笔实际净变化相加：`收入 + 特殊转入 − 支出 − 自转支付的费用`。BTC 对应 `incomeSat + coinbaseSat − expenseSat`；TRON / Solana 对应 `incomeAtomic − expenseAtomic`，自转只留费用差额。逐笔明细的 `netAtomic` 是每笔 `inflowAtomic − outflowAtomic` 的实际净变化，月度 `netAtomic` 为这些净变化之和。
+净额按各笔实际净变化相加：`收入 + 特殊转入 − 支出 − 自转支付的费用`。BTC 对应 `incomeSat + coinbaseSat − expenseSat`；TRON / Solana / GRAM 对应 `incomeAtomic − expenseAtomic`，自转只留费用差额。GRAM 与 TRON / Solana 同为账号链，口径一致（内部按 nanogram 计），差异只在费用归属：TON 每笔交易都由本地址付网络费，因此费用与扣款覆盖全部交易行，包括纯入账行和合约/代币行。逐笔明细的 `netAtomic` 是每笔 `inflowAtomic − outflowAtomic` 的实际净变化，月度 `netAtomic` 为这些净变化之和。
 
 ## 链上事实结论卡（verdict）
 
-- 纯本地规则，不接 AI；`GET /api/verdict?chain=btc|eth|tron|sol&address=...` 复用链适配器已取的账单，不重新请求第三方。
+- 纯本地规则，不接 AI；`GET /api/verdict?chain=btc|eth|tron|sol|gram&address=...` 复用链适配器已取的账单，不重新请求第三方。
 - 只输出可核对的行为事实，不输出风险等级、置信度、身份判断或转账建议。
 - 规则自上而下命中即止：接口失败 / 核心字段缺失 / 原生转账方向解析失败 → `unknown`；可见交易 0 笔 → `fresh_address`；收 ≥1 支 0 → `receiving_only`；支 ≥1 收 0 → `sending_only`；最近一笔 ≥180 天 → `long_idle`；最大单笔转入 ÷ 总收入 ≥ 0.8 → `concentrated_inflow`；其余 → `active_recent`。
 - 集中转入只作为中性行为记录，headline 与 reasons 只写「最大单笔转入占总收入 X%」等客观比例，不出现可疑、风险、谨慎等定性词。
 - `dataCompleteness` 只描述必填字段是否齐全：`字段齐全` 或 `缺 N 项字段`；统计方向、流入、流出、时间与余额字段的缺失项数量。
 - `headline` ≤40 字、`reasons` ≤3 条，只包含进账/转出笔数、最近一笔时间、余额、最大单笔占比、未确认笔数等可核对事实。
-- TRON / Solana 只用原生主币转账参与判断，跳过 `isContractTransfer=true` 的合约/代币行；如果可见记录全是合约行，返回 `unknown`，不把代币活动硬算成主币收付。
+- TRON / Solana / GRAM 只用原生主币转账参与判断，跳过 `isContractTransfer=true` 的合约/代币行；如果可见记录全是合约行，返回 `unknown`，不把代币活动硬算成主币收付。
 - 地址非法仍抛 400；上游失败降级为 200 + `unknown`；BSC 不进入 verdict DTO，仍按原链入口返回 503 未开放。
 - 单元测试：`node --test server/modules/verdict/verdict.rules.spec.ts server/modules/verdict/verdict.copy.spec.ts`，覆盖全新、活跃、只收、只出、长期沉默、集中转入、字段缺失，并断言四类 fixture 与全项目可见文案不含禁用定性词。
 
@@ -46,7 +49,7 @@ BTC、ETH、TRON、Solana 使用同一套现金流口径；BSC 本轮尚未接�
 
 ```
 client/src/pages/Home/HomePage.tsx      首页容器：加载链配置，失败给重试
-client/src/pages/Home/HomeContent.tsx    首页主体：五链选择、地址输入、自动认链、说明
+client/src/pages/Home/HomeContent.tsx    首页主体：六链选择、地址输入、自动认链、说明
 client/src/pages/Home/ChainSelector.tsx  链选择控件（由后端链配置驱动，2/3/5 列响应式）
 client/src/pages/Home/HomePageSkeleton.tsx 首页链配置加载骨架
 client/src/hooks/useChainConfigs.ts      链配置 react-query hook
@@ -57,25 +60,46 @@ client/src/pages/Account/AccountBillPage.tsx TRON / Solana 账单页薄包装（
 client/src/components/bill/*            通用账单组件：三数字条、结论段、逐笔表格与明细、月度表格、限制、文档、复制/导出
 client/src/components/bill/BillSummaryStrip.tsx 首屏三数字条（大屏三栏并排，小屏三行右对齐）
 client/src/components/bill/BillHeadline.tsx      headline + reasons + 数据完整度 + 固定说明
+client/src/components/bill/BillFreshnessNotice.tsx 缓存兜底提示（仅 freshness.stale 为 true 时出现）
 client/src/hooks/useBillView.ts          统一账单查询 hook（60s staleTime，路由变化重新拉取）
 client/src/api/btc/index.ts              前端链账单与链配置请求出口（/api/v1）
 client/src/utils/btc.ts                  前端仅保留的 BTC 展示格式化与地址校验重导出
-server/modules/bill-view/                v1 展示模型：视图服务、逐笔构建器、服务端格式化、v1 控制器与旧接口兼容转发
+server/modules/bill-view/                v1 展示模型：视图服务、逐笔构建器、服务端格式化、账单指纹、v1 控制器与旧接口兼容转发
 server/modules/btc/                     BTC 账单与 BtcChainAdapter（双节点备用），返回账单时写入查询记录
 server/modules/eth/                     ETH 账单服务、Routescan 客户端与 EthChainAdapter
 server/modules/tron/                    TRON 账单服务、TronGrid 客户端与 TronChainAdapter
 server/modules/solana/                  Solana 账单服务、RPC 客户端与 SolanaChainAdapter
+server/modules/gram/                    GRAM（TON）账单服务、TonCenter v3 客户端与 GramChainAdapter
+server/modules/upstream/               上游韧性层：健康统计与熔断、统一请求封装（8s 超时 + 一次退避重试 + 故障注入）、查询 trace 与结构化日志
 server/common/utils/account-summary.ts  TRON / Solana 通用月度汇总
 server/modules/chain/                  链适配器接口、BTC/ETH/BSC/TRON/Solana 配置、注册表与 /api/chain 配置入口
 server/modules/verdict/                结论规则配置、纯规则引擎、账单→规则输入映射、单测；接口复用 BillViewService
+server/modules/bill-pdf/               账单 PDF：内容守卫（禁用词）、版式层、渲染器、服务、控制器
+server/modules/share/                  账单只读分享：生成带哈希与有效期/次数上限的链接、按 token 原子计数并复用 BillViewService 取数
+client/src/pages/Share/ShareBillPage.tsx 只读分享页：无查询框、无后台入口、无写操作，页面挂 noindex
+client/src/components/bill/BillShareDialog.tsx 分享入口弹窗（有效期档位 + 次数上限 + 一次性链接）
+client/src/components/bill/BillFingerprint.tsx 账单指纹行：前 16 位明文 + 复制完整 64 位
+client/src/components/bill/BillPaper.tsx  账单纸面：账单页与分享页共用的版式
+server/assets/fonts/NotoSansCJKsc-Regular.otf  PDF 用中文字体（OFL，随 dist/server/assets 打包）
 server/modules/app-config/             配置中心：链开关 / 口径阈值 / 文案模板存库、3s 缓存热生效、缺失回落默认值、改动写审计
 server/modules/admin-audit/            审计日志写入与分页查询（登录成功 / 登录失败 / 导出 / 配置修改 / 强制下线）
+server/modules/admin/                  后台控制器：上游健康快照与本地故障注入（仅非生产）
+server/modules/monitoring/             监控告警：逐源指标汇总、阈值状态机、企微/SMTP 推送、只读指标接口
+server/common/utils/runtime-counters.ts 进程内事件计数器（本站限流 429、后台登录锁定）
 server/common/utils/client-ip.ts       取客户端 IP 与掩码成 1.2.x.x
+server/common/config/env.ts            dev / prod 统一配置：日志级别、调试开关、限流阈值、SITE_BASE_URL、后台子域与 Cookie 域
+server/common/host-routing/host-isolation.ts    按 Host 头分流：主站域的后台页面与后台接口一律 404
+server/common/host-routing/cookie-isolation-check.ts 主站页面注入的 Cookie 隔离自检脚本
+server/common/utils/rate-limit.ts      进程内滑动窗口限流器（IP 与地址两个维度共用）
+server/common/guards/bill-rate-limit.guard.ts 前台账单查询限流守卫（429 + Retry-After + 人话提示）
+server/modules/site/                   robots.txt 与 sitemap.xml 生成（域名取 SITE_BASE_URL）
+client/src/pages/Legal/                隐私政策 / 服务条款 / 免责声明三页（共用 LegalDocument 排版）
 shared/api.interface.ts                 前后端共享类型与固定取值
 shared/eth-address.ts                   ETH 地址校验
 shared/base58.ts                        base58 编解码
 shared/tron-address.ts                  TRON 地址校验与 41 开头 hex 归一化
 shared/solana-address.ts                Solana 32 字节 base58 公钥校验
+shared/ton-address.ts                   TON / GRAM 地址校验（友好 EQ/UQ + 0:hex 原始 + CRC16）
 client/src/pages/Admin/                 后台登录、统计概览、查询记录
 client/src/pages/NotFound/NotFound.tsx  应用自有 404 页
 client/src/pages/Admin/AdminConfigPage.tsx / AdminConfigPanels.tsx 配置中心：链开关、口径阈值、文案模板三块独立保存
@@ -91,6 +115,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - ETH 数据源：`https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api`，免 key；余额走 `module=account&action=balance`，交易走 `module=account&action=txlist&sort=desc&offset=51`，链顶走 `module=proxy&action=eth_blockNumber`。每个请求 10s 超时，服务端缓存 60s；429 或 5xx 退避重试 2 次，最终失败抛 503，不返回空账单。
 - TRON 数据源：`https://api.trongrid.io`（TronGrid，免 key）；余额走 `/v1/accounts/{address}`，交易走 `/v1/accounts/{address}/transactions?only_confirmed=true&limit=50&order_by=block_timestamp,desc`，链顶走 `POST /wallet/getnowblock`。单请求 45s 超时，服务端缓存 60s；429 或 5xx 退避重试 2 次；HTTP 200 但 `success=false` / `Error` 也存在时按上游失败抛 503。
 - Solana 数据源：`https://solana-rpc.publicnode.com`（公共 RPC，免 key）；`getBalance` 取余额，`getSignaturesForAddress(limit=51)` 取签名，再逐笔 `getTransaction`（必须带 `maxSupportedTransactionVersion: 1`）。并发读取 5 笔，单请求 30s 超时，服务端缓存 60s；429 或 5xx 退避重试 2 次，最终失败抛 503，不返回空账单。
+- GRAM 数据源：TonCenter v3（`https://toncenter.com/api/v3`，免 key，无 key 约 1 RPS）；余额走 `/accountStates?address=0:hex`，交易走 `/transactions?account=0:hex&limit=51`（含 `in_msg` / `out_msgs` / `total_fees` / `description`），确认数用 `/masterchainInfo` 最新主链 seqno，取不到时用本批最高块高兜底。服务端缓存 60 秒，429 或 5xx 退避重试 2 次，最终失败抛 503，不返回空账单。
 - BTC 法币估值：BTC/USD 取 `https://mempool.space/api/v1/prices`，USD/CNY 取 `https://open.er-api.com/v6/latest/USD`，均免 key、公开可访问；服务端缓存 60s，失败结果缓存 30s 避免连续打外部接口；价格失败只隐藏估值，不影响账单响应。ETH 暂不做法币估值。
 - BTC 状态字段：coinbase 用 `vin[].is_coinbase === true`；RBF 信号用未确认交易任一 `vin[].sequence < 0xfffffffe`；未确认只用 `status.confirmed === false`。Esplora 不返回"已被替换 / 被丢弃 / 冲突"字段，界面不猜测这些状态。
 - ETH 状态字段：失败交易用 `isError === '1'` 或 `txreceipt_status === '0'` 判断；失败交易保留在明细里并标注，转账金额不计到账，但本地址支付的 gas 计入扣款。
@@ -103,11 +128,18 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 `GET /api/v1/chain/config` → `ChainConfigList`：返回 btc / eth / bsc / tron / sol 的链 key、显示名、地址标签、地址格式说明、占位与未开放文案、是否可用、示例地址、自动识别前缀、账单路由模板和数据源名称/基址。前端所有链文案都从这里读取。
 
-`GET /api/v1/chain/:chain/address/:address` → `ChainBillView`：唯一的账单接口，`chain` 取 `btc` / `eth` / `tron` / `sol`，`bsc` 返回 503 `CHAIN_NOT_AVAILABLE`。返回已经翻译好的展示模型：`conclusion`（行为分类 / headline / reasons / 数据完整度）、`balance` 与 `fiatText`、`metrics`、`latest`、`monthly`（列定义 + 行 + 合计）、`txs` / `pendingTxs`（方向徽标、金额人话、费用、状态、失败原因 / 怎么办 / 原始证据、哈希、时间、区块与确认数、是否待打包、是否特殊转入）、`limits`、`scopeNote`、`document`。带 `?refresh=1` 绕过 60 秒缓存。
+`GET /api/v1/chain/:chain/address/:address` → `ChainBillView`：唯一的账单接口，`chain` 取 `btc` / `eth` / `tron` / `sol` / `gram`，`bsc` 返回 503 `CHAIN_NOT_AVAILABLE`。返回已经翻译好的展示模型：`conclusion`（行为分类 / headline / reasons / 数据完整度）、`balance` 与 `fiatText`、`metrics`、`latest`、`monthly`（列定义 + 行 + 合计）、`txs` / `pendingTxs`（方向徽标、金额人话、费用、状态、失败原因 / 怎么办 / 原始证据、哈希、时间、区块与确认数、是否待打包、是否特殊转入）、`limits`、`scopeNote`、`document`、`freshness`（`stale` / `cacheAgeSeconds` / `staleText`）。带 `?refresh=1` 绕过 60 秒新鲜缓存，但仍允许上游失败时回退过期缓存。
+- 上游最终失败且存在 30 分钟内缓存时，接口仍返回 200，`freshness.stale=true` 并给出「数据为 X 分钟前缓存的一份，数据源暂时不可用，稍后会自动重试」；无可用缓存才 503，文案为「<链名>数据服务暂时不可用，请稍后重试」，不出现技术栈名与 HTTP 状态码。
 
-- 旧 `GET /api/chain/:chain/address/:address` 兼容转发同一 `ChainBillView`；旧 `GET /api/chain/config` 与 v1 同数据。
+- `GET /api/v1/chain/:chain/address/:address/fingerprint?fingerprint=<64 位 hex>` → `BillFingerprintCheck`（`{ chain, address, expected, fingerprint, fingerprintShort, match }`）：按账单指纹同一口径复算并比对，挂同一 `BillRateLimitGuard`；指纹不是 64 位十六进制返回 400，地址非法沿用现有 400 口径。旧 `/api/chain/...` 路径同样可用。
+
+- `POST /api/v1/shares` → `CreateBillShareResult`：`{ chain, address, expiresInHours(24|168|720), maxViews? }`，返回 32 位 URL 安全 token 与站内路径 `sharePath`，明文 token 只返回这一次；挂同一 `BillRateLimitGuard`（按请求体链/地址计数）。
+- `GET /api/v1/shares/:token` → `BillShareView`：`{ view: ChainBillView, share: { expiresAtText, maxViews, viewCount, remainingViews } }`；每次打开计数 +1，过期/用完/撤销返回 404 + 「这个分享链接已过期或已被用完」，不带账单内容；响应头 `X-Robots-Tag: noindex` 与 `Cache-Control: no-store`。
+
+- `GET /api/v1/chain/:chain/address/:address/bill.pdf` → PDF 文件：只读同一份 `ChainBillView` 排版，禁止重新计算金额 / 笔数 / 月度 / 方向；响应头 `X-Bill-Pdf-Pages`（页数）、`X-Bill-Pdf-Truncated`（是否因 3 页上限截断）；地址非法沿用 400、BSC 沿用 503，禁用词命中返回 503 + 「这份账单里有不适合导出的措辞…」；`refresh=1` 语义与账单接口一致；挂同一 `BillRateLimitGuard`。
+- 旧 `GET /api/chain/:chain/address/:address/bill.pdf` 同样可用；旧 `GET /api/chain/:chain/address/:address` 兼容转发同一 `ChainBillView`；旧 `GET /api/chain/config` 与 v1 同数据。
 - `GET /api/verdict` 保留兼容，复用 `BillViewService` 从展示模型提取结论；上游失败返回 200 + unknown，非法地址仍 400。
-- 错误模型统一为 `{ error: { code, message, httpStatus, details?, ... } }`：非法地址 400 `BAD_REQUEST`，BSC 未开放 503 `CHAIN_NOT_AVAILABLE`，上游最终失败 503 `SERVICE_UNAVAILABLE`，不返回空账单假装成功。
+- 错误模型统一为 `{ error: { code, message, httpStatus, details?, ... } }`：非法地址 400 `BAD_REQUEST`，BSC 未开放 503 `CHAIN_NOT_AVAILABLE`，上游最终失败 503 `SERVICE_UNAVAILABLE`，前台限流超限 429 `TOO_MANY_REQUESTS`（带 `Retry-After`），不返回空账单假装成功。
 - 前端只做纯格式化（币种小数位、日期、千分位、地址截断、单位展示）与 tone → 样式映射；方向判定、自转识别、月度汇总、失败原因翻译、结论文案一律在服务端，前端不得出现业务判定分支。
 
 ### 后台接口
@@ -124,8 +156,24 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - `GET /api/admin/v1/stats` → `AdminStats`：总查询次数、不重复地址数、热门地址 Top 8、最近 8 条记录、近 30 天查询趋势。
 - `GET /api/admin/v1/records` → `AdminQueryRecordPage`：`page` / `pageSize`（≤100）/ `address`（模糊）/ `from` / `to`（北京时间自然日）/ `success`（`true` 成功、`false` 失败，省略为全部），每条带 `ipMasked`。
 - `GET /api/admin/v1/records/export`：按同一筛选条件导出查询记录 CSV（不含 IP 列），最多 5000 行，响应头 `X-Export-Truncated` 标明是否截断。
+- `GET /api/admin/v1/upstream/health` → `UpstreamHealthSnapshot`：四个上游源（BTC 主/备、ETH、TRON、SOL）近 60 分钟样本的成功率、平均耗时、连续失败数、熔断状态（`closed` / `open` / `half-open`）、剩余冷却秒数、最近错误摘要与 `faultInjected`。
+- `POST /api/admin/v1/upstream/fault`（`{ sourceId, down }`）：本地故障演练开关，仅 `NODE_ENV !== 'production'` 可用（生产返回 403），非法源返回 400。
 - 全部后台接口统一走 `AdminSessionGuard`，无有效会话返回 401；无效登录同样返回 401。后台请求遇到 401/403 时前端派发会话过期事件，自动回到登录页。
 - 会话 Cookie：HttpOnly、SameSite=Strict、`Secure` 随部署环境；`Path` 为 `/`——平台把业务接口挂在 `/api` 前缀下，设 `Path=/admin` 会让 Cookie 不随接口请求发送，故以 HttpOnly + SameSite=Strict 保证前台脚本读不到后台会话。
+
+### 上游抗故障与健康监控
+
+全部上游请求统一经 `server/modules/upstream/upstream-request.service.ts`，各链 service 不再自建超时与重试。
+
+- 源 id：`btc-primary`（mempool.space）、`btc-backup`（blockstream.info）、`eth`（Routescan）、`tron`（TronGrid）、`sol`（publicnode）、`gram`（TonCenter v3）；BTC 仍按主备顺序，两个源都失败才算失败。
+- 超时：单次请求 8 秒，超时按失败处理。
+- 重试：失败后指数退避重试一次（400ms），两次都失败才算该源失败；只对网络错误、429、5xx 重试，其它 4xx 不重试。
+- 熔断：同一源连续失败 5 次后熔断 60 秒，期间不再发请求（有缓存走缓存、无缓存走降级文案）；60 秒后允许一次半开探测，成功关闭熔断并记 `upstream.circuit_recover`，失败重新计时并记 `upstream.circuit_probe_failed`。
+- 缓存：新鲜 TTL 60 秒；条目保留到写入后 30 分钟，上游最终失败时回退这份旧账单并标 `stale` / `cacheAgeSeconds`，到 `ChainBillView.freshness`。
+- 结构化日志：每次账单查询一条 `bill.query`，字段为 `traceId` / `chain` / `addressMask`（前 6 后 4）/ `durationMs` / `cacheHit` / `stale` / `upstreamStatus` / `upstreamCalls`；熔断打开、恢复、探测失败、重试、故障注入开关各记一条。结构化日志不写完整地址与 IP（平台 HTTP 访问日志仍会记录请求 URL，属框架中间件）。
+- 健康统计在进程内存中按源聚合，窗口 60 分钟、样本上限 2000；devServer 重启会清零。
+- 本地故障演练：后台 `POST /api/admin/v1/upstream/fault` 打开某源后，该源请求在发出前直接按失败计，用于验证缓存兜底、降级文案与后台变红；生产环境不开放。
+- 后台概览「上游健康」块 30 秒自动刷新，正常绿 / 熔断红 / 半开琥珀，颜色取自 `--status-up` / `--status-down` / `--status-warn`。
 
 ### BTC 业务规则
 
@@ -186,6 +234,58 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - `monthlySummaries` 按 `Asia/Shanghai` 归月；`txCount` 只算成功交易，`failedCount` 单列失败笔数。`incomeWei` 只含他人普通转入；`specialInflowWei` / `specialInflowCount` 单列带合约方法调用的成功转入（接口不提供空投标记）；`expenseWei` 是本地址转给他人的实际扣款（含本地址 gas，不含自转本金）；`selfWei` / `selfCount` 单列自转本金；`gasFeeWei` 汇总本地址支付的全部 gas（含自转与失败交易）；`netWei` 按每笔 `netWei` 相加，自转只体现 gas 支出。
 - ETH 账单文本与 CSV 由 `eth-bill-document.ts` 生成：文本按「每月收付 → 逐笔明细」组织；CSV 含月度汇总、合计、明细和账单信息行。
 - 名词注解覆盖：ETH、wei、gas 费、交易失败、ETH 地址；不把 BTC 特有的聪 / UTXO / RBF / coinbase 概念带进 ETH 页面。
+
+### GRAM（TON）业务规则
+
+- 单位：1 GRAM = 1,000,000,000 nanogram（原 nanoTON），内部按 nanogram 的 BigInt 计算，展示除以 1e9 保留 9 位。
+- 地址校验：友好格式 `EQ` / `UQ` 开头、48 位 base64url（含 CRC16 校验），也接受 `0:` / `-1:` 开头的 66 位原始地址；与 TonCenter 比较时统一用原始 `workchain:hex`。校验位不对、长度不对都抛 400 并给出人话原因，不发空账单。
+- 交易模型：一笔 transaction 可含 1 条入站消息和多条出站消息。收入 = 入站消息来自他人转入本地址；支出 = 出站消息本地址转给别人；两向同时出现为 `self` 自转，本金不重复计收付，只留费用。
+- 费用：`total_fees` 归本地址（`feeBearer=self`），包括入账交易的 compute / storage 费，因此扣款与费用覆盖全部行；扣款提示写「N 笔有扣款」，不写成「N 笔支出」。
+- 合约/代币：opcode 非 0x0 的消息（Jetton、NFT、合约调用）标 `isContractTransfer=true`，金额列写「—」并标「合约/代币转账，金额未纳入」；本地址实际支付的费用仍计入扣款。
+- 失败：`description.aborted === true` 或 `description.compute_ph.success === false` 记为失败；失败交易不计到账，费用照扣；失败原因只写退出码或「交易被中止」，接口不提供的原因不编造。
+- 确认数 = 最新主链 seqno − 交易 `mc_block_seqno` + 1；`masterchainInfo` 不可用时用本批最高块高兜底，`tipLabel` 为「最新主区块」。
+- 待打包：TonCenter v3 只返回已上链交易，本版不轮询待打包消息，页面不出现「待打包」行。
+
+## 自建部署（去平台化）
+
+应用可脱离平台运行：同一份业务代码既能在平台预览，也能用标准 Nest + 自建 PG 起在自有服务器。
+
+- 启动：`server/main.selfhost.ts` 是自建入口（平台 `server/main.ts` 仍保留给预览），标准 `NestFactory` + Express，负责 JSON body 限制、可选 CORS、`trust proxy`、同源静态托管 `dist/client` 与 SPA 兜底；`SELF_HOSTED=1` 时 `app.module.ts` 不加载 `PlatformModule` 与 `ViewModule`（否则平台视图路由会抢占 `/`）。
+- 数据库：`server/database/db.module.ts` 提供全局 `DatabaseModule` 与 `APP_DB` token，连接串取 `DATABASE_URL`（缺失回落 `SUDA_DATABASE_URL`，便于沙箱调试）；表定义在 `server/database/tables.ts`，只保留 6 张业务表，不含平台复合类型。5 个 service 一律注入 `APP_DB`，不直接用平台 `PG_DATABASE`。
+- 初始化：`server/database/init.ts` 的 DDL 全部 `IF NOT EXISTS`、可重复执行；`init.cli.ts` 供容器入口调用，用 `ADMIN_INITIAL_PASSWORD` 写入初始管理员（只存 scrypt 哈希），账号已存在则跳过。
+- 前端：`client/src/entry.selfhost.tsx` + `client/index.selfhost.html` + `vite.config.selfhost.ts` 组成自建构建（产物 `dist/client`，入口改名 `index.html`）；请求层 `client/src/utils/http.ts`（同源 axios，相对 `/api`）、日志 `client/src/utils/logger.ts`、表格 `client/src/components/ui/antd-table.ts` 替代原平台 toolkit 同名能力。平台预览仍走 `client/src/index.tsx`。
+- 上游基址：`BTC_PRIMARY_BASE_URL` / `BTC_BACKUP_BASE_URL` / `ETH_BASE_URL` / `TRON_BASE_URL` / `SOL_BASE_URL` / `GRAM_BASE_URL` 覆盖各源，未设置时用公开免 key 节点；代码里不写死。
+- 部署包：`deploy/docker-compose.yml`（nginx + app + postgres + backup，数据卷 `pgdata` / `applogs` / `backups`）、`deploy/Dockerfile`、`deploy/entrypoint.sh`（先建表再起服务）、`deploy/nginx.conf`（80/443 反代）、`deploy/backup.sh`（每日 pg_dump + 保留 7 天）、根 `.env.development.example` 与 `.env.production.example` 两份环境模板；步骤与验证边界见根 `DEPLOY.md`。
+- 静态目录可用 `CLIENT_DIST_DIR` 覆盖（默认在 `main.selfhost.ts` 旁按 `dist/client` 解析）。
+- PDF 字体随构建产物走：`nest-cli.json` 的 `assets` 把 `server/assets/fonts/**/*` 复制到 `dist/server/assets/fonts`，`pdf-font.ts` 先按 `__dirname` 定位编译产物中的字体，源码态回落 `server/assets/fonts`，`BILL_PDF_FONT_PATH` 可覆盖；找不到字体直接抛错，不静默降级成系统字体。容器内不装中文字体也能出中文 PDF。
+
+## 上线加固
+
+- 后台独立子域：`ADMIN_BASE_URL`（缺省按 `admin.<SITE_BASE_URL host>` 推导，localhost/IP 不推导）配出来才启用 Host 隔离。启用后主站域（含 `www.`）访问 `/admin`、`/admin/*`、`/api/admin/*`、`/openapi/admin/*` 返回 404（接口回 JSON 错误体，页面回纯文本），不回前台壳；后台子域 `/` 302 到 `/admin/login`，其余路径正常。判定在 `createHostIsolationMiddleware`，注册于 `server/main.selfhost.ts` 控制器路由之前；本地与平台预览不启用。
+- 后台会话 Cookie `btc_admin_session` 的 `Domain` 取 `ADMIN_COOKIE_DOMAIN`（缺省 = admin host），未配置时不发 Domain；`HttpOnly`、`Secure`（production）、`SameSite=Strict`、`Path=/` 保持一致。主站域因此既收不到也读不到这条 Cookie；`clearCookie` 必须带同一 Domain。
+- 主站页面在启用隔离时由服务端注入自检脚本（`</head>` 前），把 `document.cookie` 是否包含 `btc_admin_session` 写进 `window.__ADMIN_COOKIE_ISOLATION__`（预期 `found:false, ok:true`）；后台子域与未隔离环境不注入。
+- nginx 分两组 server：主站域 `MAIN_DOMAIN` + `www.`，后台子域 `ADMIN_DOMAIN`，都反代同一上游，域名由 `deploy/conf.d/default.conf.template` 渲染，隔离由应用按 Host 执行。
+- 环境配置统一走 `server/common/config/env.ts`，不许在业务代码里直接读 `process.env.NODE_ENV` 做分支，也不写死阈值与域名。
+- production 下：日志只输出 `log / warn / error`（debug、verbose 静默）；`DEBUG_ENDPOINTS_ENABLED` 被强制按 false 处理，故障注入接口 `POST /api/admin/v1/upstream/fault` 恒 403；异常响应不返回 `stack` / `cause`。
+- 前台账单查询接口（v1 与旧兼容路径）挂 `BillRateLimitGuard`：同一 IP 每分钟 30 次、同一被查询地址每小时 20 次，超限 429 + `Retry-After` + 人话文案。阈值取 `RATE_LIMIT_IP_PER_MINUTE` / `RATE_LIMIT_ADDRESS_PER_HOUR`，`RATE_LIMIT_ENABLED=false` 可整体关闭。后台接口不挂此守卫。
+- 计数为进程内滑动窗口，重启清零、多副本各自计数；不做分布式限流。
+- 站点根由 `SiteController` 提供 `robots.txt` 与 `sitemap.xml`：`/admin`、`/api/`、`/openapi/`、`/share/` Disallow，首页与 `/bill/` 允许；sitemap 只列首页与三个法律页，不含任何分享链接，域名取 `SITE_BASE_URL`，缺失时按请求 Host 推断。
+- 分享表 `bill_share_link` 存 token 的 SHA-256 哈希（唯一）、链、地址、过期时间、次数上限、已访问次数与撤销标记；自建初始化 DDL 幂等，平台库策略同时覆盖 anon 与 authenticated（含 anon 的 INSERT / UPDATE，用于匿名生成与计数）。
+- 自建入口的 SPA 兜底只接管不带扩展名、非 `/api` / `/openapi` 的 GET 请求，`robots.txt`、`sitemap.xml` 由服务端路由处理，页面路由（含 `/admin*`）回 `index.html`。
+- 法律三页 `/privacy`、`/terms`、`/disclaimer` 入口在页脚；文案只做客观说明，免责声明与账单页固定免责句一致，不新增风险定性措辞。
+- 备份：`deploy/backup.sh` 用 `pg_dump --format=custom` 写到 `backups` 卷，默认每 24 小时一次，删除早于 `BACKUP_RETENTION_DAYS`（默认 7）天的文件；备份失败只记日志，不删旧文件。DDL 保持 `IF NOT EXISTS` 幂等，重复执行不覆盖数据。
+
+## 监控与告警
+
+- 采集全在进程内内存，不落库、不引外部时序服务，多副本各自统计、重启清零。上游侧成功率 / P95 / 上游 429 / 熔断态 / 熔断累计打开次数取自 `UpstreamHealthService`（同一份 1 小时窗口、单源 2000 样本）；本站限流 429 与后台登录失败锁定取自 `server/common/utils/runtime-counters.ts`（只存时间戳，单计数器上限 5000 条）。
+- 统计口径：一次对外上游请求算一个样本，重试不重复计；上游 429 按每次尝试计；本站限流发生在选源之前，按链计数并只挂在该链主源（`btc-backup` 的 `site429Count` 为 `null`）。P95 为窗口内耗时升序第 `ceil(n×0.95)` 个，窗口由 `MONITOR_WINDOW_MINUTES`（默认 5，上限 60）控制。登录失败锁定只在跨过 5 次阈值那一次记一笔，来源是 `admin_login_attempt` 的用户名维度。
+- 阈值判定：`MONITOR_EVAL_INTERVAL_SECONDS`（默认 30，最小 10）跑一轮；单源成功率低于 `MONITOR_SUCCESS_RATE_MIN`（默认 0.9，写 90 等价）、P95 高于 `MONITOR_P95_LATENCY_MS`（默认 3000）、熔断 `open` 任一命中即告警；窗口样本少于 `MONITOR_MIN_SAMPLES`（默认 5）时只判熔断，不判成功率与耗时。
+- 防抖与恢复：按源维护状态机，只在 `ok → alerting` / `alerting → ok` 翻转时推送，同一异常不重复轰炸。恢复必须以「窗口内确有成功样本」为证据（`successCount > 0`）；样本过期或只剩失败时保持原状态，不假报恢复。
+- 通道：企业微信群机器人 webhook（markdown 消息）与可选 SMTP 并行投递，参数全部来自环境变量，代码里没有任何默认地址、邮箱或口令；`ALERT_WECHAT_WEBHOOK_URL` 留空、SMTP 的 `HOST/FROM/TO` 不全即视为未配置并跳过。投递失败只记 `alert.wechat_failed` / `alert.smtp_failed` 警告，不抛错、不影响评估循环与账单请求。
+- SMTP 客户端是手写的（`server/modules/monitoring/smtp-client.ts`，`node:net` / `node:tls`），支持 `implicit` / `starttls` / `none` 三种 TLS 模式、AUTH PLAIN 并回退 AUTH LOGIN，不做附件与 HTML 邮件。
+- 留痕：每次翻转写一条 `admin_audit_log`（`alert_triggered` / `alert_recovered`，actor 固定 `monitor`，`ipMasked` 为 `-`），并打结构化日志 `alert.triggered` / `alert.recovered`，字段只有源 id、原因、窗口样本数、成功率、P95、熔断态、429 计数，不含完整地址与完整 IP。
+- 只读接口：`GET /api/admin/v1/monitor/metrics`（`AdminSessionGuard`，`@AllowPendingPassword()` 允许初始口令未改时读取），返回各源指标、阈值、通道配置与最近投递结果、站点限流汇总、登录锁定计数、最近 20 条告警事件。
+- 不阻塞主流程：定时器 `unref`、同轮评估单飞（上一轮未结束直接跳过）、通知与审计在评估循环之外异步执行；采集只读内存数组，不做额外 I/O。
 
 ## 设计规范
 
@@ -250,6 +350,9 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 悬停：卡片 / 按钮至少变化两样（底色、阴影、轻微上浮），表格行只加深底色；选中态比悬停更明确。
 - 名词注解：虚线下划线 + `cursor-help`，点击用 Popover 说明，不跳出当前页；只放在账单页字段旁，不堆独立术语页。
 - 所有异步区块 loading 用同构 Skeleton，禁止「加载中…」纯文本；错误态给可重试入口。
+- 账单页顶栏操作为「查看账单文档 / 导出 PDF / 导出 CSV / 分享 / 刷新」：导出 PDF 按钮下载中显示转圈并禁用，成功走 blob 下载，被截断时提示「只印到第 3 页」，失败读服务端错误文案；分享弹窗选有效期与次数上限，生成后链接只显示一次并提示立即复制。
+- 只读分享页与账单页共用 `BillPaper` 版式，但不出现地址查询框、`/admin` 入口、刷新 / 导出 / 分享等操作入口，只展示地址、只读说明与账单纸面；页面挂 `<meta name="robots" content="noindex, nofollow">`，自建入口对 `/share/*` 的 HTML 响应加 `X-Robots-Tag: noindex`。
+- 账单纸面最末一行固定展示账单指纹：前 16 位等宽小字 + 「复制完整指纹」按钮；不放进折叠区，不参与任何业务判定。
 - 公开接口限制（BTC 通常最多 50 笔已确认 + 50 笔待打包，不含铭文/BRC-20/Runes 代币余额；ETH 通常最多 50 笔普通交易，不含 ERC-20 / NFT / 合约内部转账；TRON 通常最多 50 笔已确认交易，不含 TRC-20 / TRC-10 代币余额；Solana 通常最多 50 笔已确认交易，不含 SPL 代币余额）必须在首页与账单页如实标注；只有上游统计总数超过本次返回条数时才提示还有更早记录。账单末尾的限制说明处固定注明：基于最近一批可见记录（约最近 50 笔），不等于完整历史，规则只陈述链上特征、不做身份定性。
 - 文案只描述事实：不写「被盗 / 跑路 / 洗钱」等定性，不荐币、不带单。
 
@@ -257,11 +360,19 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 - BTC 查询记录写入 `btc_query_record`，字段为地址、是否成功、累计收到/发出（聪）、交易笔数、掩码 IP、查询时间；写入失败只记日志，不影响前台账单响应。失败记录在表格与导出 CSV 中的累计收付、交易笔数显示为「—」，不写成 0。ETH 查询不写查询记录。
 - 管理员账号存 `btc_admin_account`（scrypt 哈希、`must_change_password`），会话存 `btc_admin_session`（只存 token SHA-256 哈希，12 小时过期，带掩码 IP 与最后活动时间），登录失败计数存 `admin_login_attempt`（用户名 / IP 双维度），审计存 `admin_audit_log`，配置存 `admin_config`。账号口令不在代码与文档中保存，初始账号由 DDL 初始化。
-- 配置中心三类键（`chains.availability` / `verdict.thresholds` / `copy.factual`）存 `admin_config`，`AppConfigService` 带 3 秒缓存，写入后立即失效缓存，账单与 verdict 读取实时配置；行缺失或读取异常回落到 `app-config.defaults.ts` 的默认值，不阻断账单。
+- 配置中心三类键（`chains.availability` / `verdict.thresholds` / `copy.factual`）存 `admin_config`，`AppConfigService` 带 3 秒缓存，写入后立即失效缓存，账单与 verdict 读取实时配置；链开关覆盖 btc / eth / bsc / tron / sol / gram，行缺失或读取异常回落到 `app-config.defaults.ts` 的默认值（GRAM 默认开放），不阻断账单。
 - 后台页面：统计概览、查询记录（含 IP 列）、配置中心、审计日志、会话管理、修改口令；初始口令未改时只能进修改口令页。
 - 后台不做注册、找回口令、多角色权限；管理员入口只有 `/admin/login`，登录后进入 `/admin` 与 `/admin/records`。
 - 应用是公开访问，后台登录不依赖平台登录；`anon` 角色保留账号、会话与查询记录的读取策略，仅供服务端后台接口使用，HTTP 层仍由 `AdminSessionGuard` 拦截。不要改成只允许 `authenticated`，否则匿名管理员无法用口令登录。
 - 后台表（`btc_admin_account`、`btc_admin_session`、`btc_query_record`、`admin_login_attempt`、`admin_audit_log`、`admin_config`）必须同时具备 `anon` 与 `authenticated` 策略：只给 `anon` 时，带平台登录身份的请求读不到失败计数、写不进审计（`42501` 被 catch 吞掉），锁定与审计会静默失效。新增后台表时两条策略一起建。
+
+### 账单 PDF 版式
+
+- 方案：pdfkit（纯 JS）+ 嵌入子集字体 `NotoSansCJKsc-Regular.otf`（GB2312 + ASCII + CJK 标点 + 全角符号），不读系统字体、不引外部 CDN；数字字号按列宽自适应缩小，避免长金额（ETH 18 位小数）被省略。
+- 版式自上而下：标题 → 表头（地址 / 链 / 生成时间 / 来源 / 缓存提示）→ 三数字（本批到账 / 本批扣款 / 地址余额，含金额单位与副行说明）→ 结论（headline + reasons + 固定免责句）→ 月度汇总（列数 ≤6 用表格，多于 6 列按每月「标题 + 指标成对」分块排版）→ 逐笔明细表 → 限制说明与页脚页码。
+- 分页：A4（595×842pt），边距 36/40pt，页脚保留 44pt；手动分页、表格行不跨页截断，超过 3 页停止排版并在末页打印「这份 PDF 只印到第 3 页，后面的明细请在页面账单里查看」，同时响应头 `X-Bill-Pdf-Truncated: true`。页脚文案为「第 N 页 / 共 M 页 · 账单指纹 <64 位 hex>」，与页面及校验接口保持同一串。
+- 特殊状态原样呈现：空态打印「这个地址暂时没有可展示的流水」的说明行；待打包行在备注下次行打印预计提示；失败交易在备注下次行打印失败原因；合约/代币行金额为「—」并在备注下次行打印未纳入说明；金额、笔数、方向全部取自展示模型字符串，PDF 层不做换算与再统计。
+- 内容守卫：渲染出的所有文本在返回前过 `bill-pdf.content-guard.ts`（`风险 / 可疑 / 谨慎 / 安全 / 建议打钱 / 跑路 / 骗子 / 混币` 与「置信度 / 评级 + 百分比」），固定免责句白名单豁免；命中记 `bill.pdf_blocked` 并返回 503 降级文案，不导出半成品。
 
 ### 配图清单
 

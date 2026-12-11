@@ -10,7 +10,7 @@ import {
 import {
   Table,
   type TableColumnsType,
-} from '@lark-apaas/client-toolkit/antd-table';
+} from '@client/src/components/ui/antd-table';
 
 import AdminDatePicker from '@client/src/components/admin/AdminDatePicker';
 import { Button } from '@client/src/components/ui/button';

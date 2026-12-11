@@ -1,0 +1,10 @@
+node_modules
+dist
+tmp
+.agent
+.agent-memory
+.git
+docs
+*.log
+deploy/.env
+deploy/certs

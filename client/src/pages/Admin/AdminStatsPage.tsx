@@ -6,6 +6,7 @@ import AdminRecentQueries from '@client/src/components/admin/AdminRecentQueries'
 import AdminStatCards from '@client/src/components/admin/AdminStatCards';
 import AdminTopAddresses from '@client/src/components/admin/AdminTopAddresses';
 import AdminTrendChart from '@client/src/components/admin/AdminTrendChart';
+import AdminUpstreamHealth from '@client/src/components/admin/AdminUpstreamHealth';
 import { useAdminStats } from '@client/src/hooks/useAdmin';
 import { cn } from '@/lib/utils';
 
@@ -82,6 +83,8 @@ const AdminStatsPage = () => {
       </header>
 
       <AdminStatCards stats={data} />
+
+      <AdminUpstreamHealth />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]">
         <AdminTrendChart

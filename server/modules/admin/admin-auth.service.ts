@@ -7,15 +7,15 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { PG_DATABASE } from '@lark-apaas/fullstack-nestjs-core';
-import type { PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
 import { createHash, randomBytes } from 'crypto';
 import { and, desc, eq, gt, lt, ne } from 'drizzle-orm';
 
 import {
   btcAdminAccount,
   btcAdminSession,
-} from '@server/database/schema';
+} from '@server/database/tables';
+import { APP_DB } from '@server/database/db.module';
+import type { AppDatabase } from '@server/database/db.module';
 import type {
   AdminSessionInfo,
   AdminSessionList,
@@ -47,7 +47,7 @@ const LAST_SEEN_THROTTLE_MS = 60 * 1000;
 @Injectable()
 export class AdminAuthService {
   constructor(
-    @Inject(PG_DATABASE) private readonly db: PostgresJsDatabase,
+    @Inject(APP_DB) private readonly db: AppDatabase,
     private readonly lockoutService: AdminLockoutService,
     private readonly auditService: AdminAuditService,
   ) {}

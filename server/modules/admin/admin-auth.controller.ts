@@ -89,7 +89,11 @@ export class AdminAuthV1Controller {
   ): Promise<{ success: boolean }> {
     const token = readCookie(req.headers.cookie, ADMIN_SESSION_COOKIE);
     await this.adminAuthService.logout(token);
-    res.clearCookie(ADMIN_SESSION_COOKIE, { path: '/' });
+    // 清理时必须带同一个 Domain，否则浏览器删不掉子域那份 Cookie
+    res.clearCookie(ADMIN_SESSION_COOKIE, {
+      path: ADMIN_COOKIE_OPTIONS.path,
+      domain: ADMIN_COOKIE_OPTIONS.domain,
+    });
     return { success: true };
   }
 

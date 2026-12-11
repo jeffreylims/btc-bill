@@ -70,7 +70,11 @@ export function toVerdictInput(
     };
   }
 
-  if (bill.chain === 'tron' || bill.chain === 'sol') {
+  if (
+    bill.chain === 'tron' ||
+    bill.chain === 'sol' ||
+    bill.chain === 'gram'
+  ) {
     if (!Array.isArray(bill.confirmedTxs)) {
       return null;
     }

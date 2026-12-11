@@ -1,12 +1,9 @@
-import { HttpService } from '@nestjs/axios';
 import {
   BadRequestException,
   Injectable,
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { isAxiosError } from 'axios';
-import { firstValueFrom } from 'rxjs';
 
 import type {
   AccountAddressBill,
@@ -17,6 +14,14 @@ import type {
 import { checkSolanaAddress } from '@shared/solana-address';
 import { SOLANA_CHAIN_CONFIG } from '@server/modules/chain/chain.config';
 import { summarizeAccountMonths } from '@server/common/utils/account-summary';
+import {
+  maskAddress,
+  UpstreamContextService,
+} from '@server/modules/upstream/upstream-context.service';
+import {
+  UpstreamRequestService,
+  UpstreamUnavailableError,
+} from '@server/modules/upstream/upstream-request.service';
 
 import type {
   SolanaBalanceResult,
@@ -27,13 +32,12 @@ import type {
 } from './solana.types';
 
 const CACHE_TTL_MS = 60_000;
+/** 缓存保留上限：上游最终失败时，30 分钟内的旧账单仍可兜底 */
+const STALE_TTL_MS = 30 * 60 * 1000;
 const CACHE_LIMIT = 50;
 const TX_LIMIT = 50;
 const SIGNATURE_LIMIT = TX_LIMIT + 1;
 const TX_FETCH_CONCURRENCY = 5;
-const REQUEST_TIMEOUT_MS = 30_000;
-const MAX_RETRIES = 2;
-const RETRY_BASE_MS = 500;
 
 const SYSTEM_PROGRAM_ID = '11111111111111111111111111111111';
 const COMPUTE_BUDGET_PROGRAM_ID =
@@ -42,6 +46,9 @@ const MEMO_PROGRAM_ID = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
 
 interface CacheEntry {
   bill: AccountAddressBill;
+  /** 缓存写入时间，用于计算过期缓存还能兜底多久 */
+  storedAt: number;
+  /** 新鲜期结束时间 */
   expiresAt: number;
 }
 
@@ -56,74 +63,123 @@ interface NativeTransfer {
   lamports: bigint;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
-
 @Injectable()
 export class SolanaService {
   private readonly logger = new Logger(SolanaService.name);
   private readonly cache = new Map<string, CacheEntry>();
   private tipCache: TipCacheEntry | null = null;
 
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly upstream: UpstreamRequestService,
+    private readonly upstreamContext: UpstreamContextService,
+  ) {}
 
   async getAddressBill(
     rawAddress: string,
     bypassCache = false,
   ): Promise<AccountAddressBill> {
-    const check = checkSolanaAddress(rawAddress);
-    if (check.ok === false) {
-      throw new BadRequestException(check.message);
-    }
-    const address = check.address;
-    const cached = this.cache.get(address);
-    if (!bypassCache && cached && cached.expiresAt > Date.now()) {
-      return cached.bill;
-    }
+    return this.upstreamContext.run(async () => {
+      const startedAt = Date.now();
+      let address = rawAddress.trim();
+      let cacheHit = false;
+      let stale = false;
 
-    try {
-      const [balanceAtomic, signatures, tipSlot] = await Promise.all([
-        this.fetchBalance(address),
-        this.fetchSignatures(address),
-        this.fetchTipSlot(bypassCache),
-      ]);
-      const selected = signatures.slice(0, TX_LIMIT);
-      const rawTxs = await this.fetchTransactions(selected);
-      const bill = this.buildBill(
-        address,
-        balanceAtomic,
-        rawTxs,
-        selected,
-        tipSlot,
-        signatures.length > TX_LIMIT,
-      );
-      this.writeCache(address, bill);
-      return bill;
-    } catch (error) {
-      this.logger.error(
-        `Solana 账单查询失败：${address}`,
-        error instanceof Error ? error.stack : String(error),
-      );
-      if (
-        error instanceof BadRequestException ||
-        error instanceof ServiceUnavailableException
-      ) {
-        throw error;
+      try {
+        const check = checkSolanaAddress(rawAddress);
+        if (check.ok === false) {
+          throw new BadRequestException(check.message);
+        }
+        address = check.address;
+        const cached = this.cache.get(address);
+        if (!bypassCache && cached && cached.expiresAt > Date.now()) {
+          cacheHit = true;
+          return cached.bill;
+        }
+
+        try {
+          const [balanceAtomic, signatures, tipSlot] = await Promise.all([
+            this.fetchBalance(address),
+            this.fetchSignatures(address),
+            this.fetchTipSlot(bypassCache),
+          ]);
+          const selected = signatures.slice(0, TX_LIMIT);
+          const rawTxs = await this.fetchTransactions(selected);
+          const bill = this.buildBill(
+            address,
+            balanceAtomic,
+            rawTxs,
+            selected,
+            tipSlot,
+            signatures.length > TX_LIMIT,
+          );
+          this.writeCache(address, bill);
+          return bill;
+        } catch (error) {
+          if (error instanceof UpstreamUnavailableError) {
+            const fallback = this.readStaleBill(address);
+            if (fallback) {
+              cacheHit = true;
+              stale = true;
+              return fallback;
+            }
+            this.logFailure(address, error);
+            throw new ServiceUnavailableException(error.userMessage);
+          }
+          if (error instanceof ServiceUnavailableException) {
+            throw error;
+          }
+          this.logFailure(address, error);
+          throw new ServiceUnavailableException(
+            'Solana 数据服务暂时不可用，请稍后重试',
+          );
+        }
+      } finally {
+        this.upstreamContext.logQuery({
+          chain: 'sol',
+          address,
+          durationMs: Date.now() - startedAt,
+          cacheHit,
+          stale,
+        });
       }
-      throw new ServiceUnavailableException(
-        'Solana 数据服务暂时不可用，请稍后重试',
-      );
+    });
+  }
+
+  /** 上游最终失败时，30 分钟内写入的旧账单可兜底返回 */
+  private readStaleBill(address: string): AccountAddressBill | null {
+    const cached = this.cache.get(address);
+    if (!cached) {
+      return null;
     }
+    const ageMs = Date.now() - cached.storedAt;
+    if (ageMs > STALE_TTL_MS) {
+      this.cache.delete(address);
+      return null;
+    }
+    const base = cached.bill;
+    return {
+      ...base,
+      confirmedTxs: base.confirmedTxs.map((tx: AccountTxItem) => ({ ...tx })),
+      monthlySummaries: base.monthlySummaries.map((item) => ({ ...item })),
+      scopeNotes: [...base.scopeNotes],
+      stale: true,
+      cachedAgeSeconds: Math.round(ageMs / 1000),
+    };
+  }
+
+  private logFailure(address: string, error: unknown): void {
+    this.logger.error(
+      `Solana 账单查询失败：${maskAddress(address)}`,
+      error instanceof Error ? error.stack : String(error),
+    );
   }
 
   private async fetchBalance(address: string): Promise<string> {
-    const data = await this.rpc<SolanaBalanceResult>('getBalance', [
-      address,
-      { commitment: 'confirmed' },
-    ]);
+    const data = await this.rpc<SolanaBalanceResult>(
+      'getBalance',
+      [address, { commitment: 'confirmed' }],
+      'balance',
+    );
     this.assertRpc(data, 'Solana 余额');
     const value = data.result?.value;
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
@@ -137,10 +193,8 @@ export class SolanaService {
   ): Promise<SolanaSignatureInfo[]> {
     const data = await this.rpc<SolanaSignatureInfo[]>(
       'getSignaturesForAddress',
-      [
-        address,
-        { limit: SIGNATURE_LIMIT, commitment: 'confirmed' },
-      ],
+      [address, { limit: SIGNATURE_LIMIT, commitment: 'confirmed' }],
+      'signatures',
     );
     this.assertRpc(data, 'Solana 交易列表');
     if (!Array.isArray(data.result)) {
@@ -159,9 +213,11 @@ export class SolanaService {
     ) {
       return this.tipCache.value;
     }
-    const data = await this.rpc<number>('getSlot', [
-      { commitment: 'confirmed' },
-    ]);
+    const data = await this.rpc<number>(
+      'getSlot',
+      [{ commitment: 'confirmed' }],
+      'slot',
+    );
     this.assertRpc(data, 'Solana 链顶');
     const slot = data.result;
     if (typeof slot !== 'number' || !Number.isSafeInteger(slot) || slot <= 0) {
@@ -231,6 +287,7 @@ export class SolanaService {
           commitment: 'confirmed',
         },
       ],
+      'transaction',
     );
     this.assertRpc(data, 'Solana 交易详情');
     if (!data.result) {
@@ -239,53 +296,22 @@ export class SolanaService {
     return data.result;
   }
 
+  /**
+   * 所有 JSON-RPC 请求统一走上游韧性层：
+   * 单次超时、失败退避重试与熔断判定都由其负责。
+   */
   private async rpc<T>(
     method: string,
     params: unknown[],
+    label: string,
   ): Promise<SolanaRpcResponse<T>> {
-    const baseUrl = SOLANA_CHAIN_CONFIG.dataSourceUrl;
-    if (!baseUrl) {
-      throw new ServiceUnavailableException('Solana 数据源未配置');
-    }
-
-    let lastError: unknown;
-    for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
-      try {
-        const response = await firstValueFrom(
-          this.httpService.post<SolanaRpcResponse<T>>(
-            baseUrl,
-            {
-              jsonrpc: '2.0',
-              id: 1,
-              method,
-              params,
-            },
-            { timeout: REQUEST_TIMEOUT_MS },
-          ),
-        );
-        return response.data;
-      } catch (error) {
-        lastError = error;
-        const status = isAxiosError(error)
-          ? error.response?.status
-          : undefined;
-        const retryable =
-          status === 429 ||
-          status === undefined ||
-          (status >= 500 && status <= 599);
-        if (!retryable || attempt === MAX_RETRIES) {
-          break;
-        }
-        await sleep(RETRY_BASE_MS * 2 ** attempt);
-      }
-    }
-
-    if (lastError instanceof Error) {
-      throw lastError;
-    }
-    throw new ServiceUnavailableException(
-      'Solana 数据服务暂时不可用，请稍后重试',
-    );
+    const response = await this.upstream.request<SolanaRpcResponse<T>>({
+      sourceId: 'sol',
+      method: 'POST',
+      data: { jsonrpc: '2.0', id: 1, method, params },
+      label,
+    });
+    return response.data;
   }
 
   private assertRpc<T>(
@@ -588,10 +614,12 @@ export class SolanaService {
   }
 
   private writeCache(address: string, bill: AccountAddressBill): void {
+    const storedAt = Date.now();
     this.cache.delete(address);
     this.cache.set(address, {
       bill,
-      expiresAt: Date.now() + CACHE_TTL_MS,
+      storedAt,
+      expiresAt: storedAt + CACHE_TTL_MS,
     });
     while (this.cache.size > CACHE_LIMIT) {
       const oldest = this.cache.keys().next().value;

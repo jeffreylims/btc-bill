@@ -1,9 +1,15 @@
 import type { ChainConfig } from '@shared/api.interface';
 
+/** 上游基址可由环境变量覆盖，缺省用公开免 key 节点 */
+const envBaseUrl = (key: string, fallback: string): string =>
+  process.env[key]?.trim() || fallback;
+
 const BSC_UNAVAILABLE =
   '币安链查询暂未开放，当前支持 BTC、ETH、TRON 与 Solana 地址。';
-const ROUTESCAN_ETH_URL =
-  'https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api';
+const ROUTESCAN_ETH_URL = envBaseUrl(
+  'ETH_BASE_URL',
+  'https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api',
+);
 
 export const BTC_CHAIN_CONFIG: ChainConfig = {
   key: 'btc',
@@ -32,7 +38,7 @@ export const BTC_CHAIN_CONFIG: ChainConfig = {
   autoDetectPrefixes: ['1', '3', 'bc1'],
   billPathTemplate: '/bill/:address',
   dataSourceName: 'mempool.space / blockstream.info',
-  dataSourceUrl: 'https://mempool.space/api',
+  dataSourceUrl: envBaseUrl('BTC_PRIMARY_BASE_URL', 'https://mempool.space/api'),
   explorerTxUrlTemplate: 'https://mempool.space/tx/{hash}',
 };
 
@@ -111,7 +117,7 @@ export const TRON_CHAIN_CONFIG: ChainConfig = {
   autoDetectPrefixes: ['T'],
   billPathTemplate: '/bill/tron/:address',
   dataSourceName: 'TronGrid',
-  dataSourceUrl: 'https://api.trongrid.io',
+  dataSourceUrl: envBaseUrl('TRON_BASE_URL', 'https://api.trongrid.io'),
   explorerTxUrlTemplate: 'https://tronscan.org/#/transaction/{hash}',
 };
 
@@ -139,6 +145,40 @@ export const SOLANA_CHAIN_CONFIG: ChainConfig = {
   autoDetectPrefixes: [],
   billPathTemplate: '/bill/sol/:address',
   dataSourceName: 'Solana 公共 RPC',
-  dataSourceUrl: 'https://solana-rpc.publicnode.com',
+  dataSourceUrl: envBaseUrl(
+      'SOL_BASE_URL',
+      'https://solana-rpc.publicnode.com',
+    ),
   explorerTxUrlTemplate: 'https://solscan.io/tx/{hash}',
+};
+
+export const GRAM_CHAIN_CONFIG: ChainConfig = {
+  key: 'gram',
+  name: 'GRAM',
+  symbol: 'GRAM',
+  fullName: 'Gram (TON)',
+  addressLabel: 'GRAM 地址',
+  addressFormat: 'EQ / UQ 开头的 48 位地址，或 0: 开头的原始地址',
+  addressHints: [
+    { prefix: 'EQ', label: '开头 · 可接收转账' },
+    { prefix: 'UQ', label: '开头 · 不可接收转账' },
+  ],
+  placeholder: '粘贴 EQ / UQ 开头的 GRAM 地址',
+  unavailableMessage: '',
+  eyebrow: 'GRAM 主网 · 把转账记录读成账单',
+  intro:
+    '输入一个 GRAM 地址，先看余额和最近一笔交易成没成功，再把本批到账、扣款和每笔费用拆开写清楚。',
+  scopeNotes: [
+    '公开接口通常只返回最近 50 笔已解析交易，不是这个地址的完整历史；本版不轮询待打包消息。',
+    '只统计 GRAM 原生转账和网络费用，不含 Jetton 代币、NFT 与合约内部消息；合约/代币消息会在明细里标注，本版不纳入金额。',
+    '只列链上已经发生的事实，不做身份定性，也不构成投资建议。',
+  ],
+  available: true,
+  submitLabel: '查看账单',
+  exampleAddress: 'EQDINqOe0scM5oYJW_84vV6PXap0cTFCQOAtwu_AenUpu3uN',
+  autoDetectPrefixes: ['EQ', 'UQ', '0:'],
+  billPathTemplate: '/bill/gram/:address',
+  dataSourceName: 'TonCenter',
+  dataSourceUrl: envBaseUrl('GRAM_BASE_URL', 'https://toncenter.com/api/v3'),
+  explorerTxUrlTemplate: 'https://tonscan.org/tx/{hash}',
 };

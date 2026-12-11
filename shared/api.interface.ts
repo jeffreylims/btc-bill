@@ -1,6 +1,6 @@
 /* 前后端共享的类型写在这里 */
 
-export const CHAIN_KEYS = ['btc', 'eth', 'bsc', 'tron', 'sol'] as const;
+export const CHAIN_KEYS = ['btc', 'eth', 'bsc', 'tron', 'sol', 'gram'] as const;
 export type ChainKey = (typeof CHAIN_KEYS)[number];
 export const isChainKey = (v: string): v is ChainKey =>
   (CHAIN_KEYS as readonly string[]).includes(v);
@@ -205,6 +205,10 @@ export interface BtcFiatValuation {
 export interface BtcAddressBill {
   chain: 'btc';
   address: string;
+  /** 上游失败时回退到过期缓存，此时为 true */
+  stale?: boolean;
+  /** 回退到过期缓存时，缓存写入距今的秒数 */
+  cachedAgeSeconds?: number;
   addressType: BtcAddressType;
   chainStats: BtcAddressStats;
   mempoolStats: BtcAddressStats;
@@ -287,6 +291,10 @@ export interface EthMonthlySummary {
 export interface EthAddressBill {
   chain: 'eth';
   address: string;
+  /** 上游失败时回退到过期缓存，此时为 true */
+  stale?: boolean;
+  /** 回退到过期缓存时，缓存写入距今的秒数 */
+  cachedAgeSeconds?: number;
   /** 全量余额，十进制 wei 字符串 */
   balanceWei: string;
   /** 本次返回的交易笔数（最多 50 笔） */
@@ -305,7 +313,7 @@ export interface EthAddressBill {
   dataSourceUrl: string;
 }
 
-export const ACCOUNT_CHAIN_KEYS = ['tron', 'sol'] as const;
+export const ACCOUNT_CHAIN_KEYS = ['tron', 'sol', 'gram'] as const;
 export type AccountChainKey = (typeof ACCOUNT_CHAIN_KEYS)[number];
 export const isAccountChainKey = (v: string): v is AccountChainKey =>
   (ACCOUNT_CHAIN_KEYS as readonly string[]).includes(v);
@@ -379,7 +387,11 @@ export interface AccountAddressBill {
   chain: AccountChainKey;
   /** 展示用链名，如 TRON / SOL */
   symbol: string;
-  /** 主币最小单位换算位数，TRON 为 6，Solana 为 9 */
+  /** 上游失败时回退到过期缓存，此时为 true */
+  stale?: boolean;
+  /** 回退到过期缓存时，缓存写入距今的秒数 */
+  cachedAgeSeconds?: number;
+  /** 主币最小单位换算位数，TRON 为 6，Solana 与 GRAM 为 9 */
   decimals: number;
   address: string;
   /** 全量余额，最小单位字符串 */
@@ -485,6 +497,175 @@ export interface AdminStats {
   rangeDays: number;
 }
 
+export const UPSTREAM_SOURCE_IDS = [
+  'btc-primary',
+  'btc-backup',
+  'eth',
+  'tron',
+  'sol',
+  'gram',
+] as const;
+
+export type UpstreamSourceId = (typeof UPSTREAM_SOURCE_IDS)[number];
+
+export const isUpstreamSourceId = (value: string): value is UpstreamSourceId =>
+  (UPSTREAM_SOURCE_IDS as readonly string[]).includes(value);
+
+export const UPSTREAM_CIRCUIT_STATES = ['closed', 'open', 'half-open'] as const;
+
+export type UpstreamCircuitState =
+  (typeof UPSTREAM_CIRCUIT_STATES)[number];
+
+export const UPSTREAM_CIRCUIT_LABELS: Record<UpstreamCircuitState, string> = {
+  closed: '正常',
+  open: '熔断中',
+  'half-open': '探测中',
+};
+
+/** 单个上游源的近 1 小时健康快照 */
+export interface UpstreamHealthItem {
+  sourceId: UpstreamSourceId;
+  sourceName: string;
+  chainName: string;
+  baseUrl: string;
+  /** 近 1 小时样本数（每次对外请求算一次，重试不重复计） */
+  sampleCount: number;
+  successCount: number;
+  /** 0-1，无样本时为 null */
+  successRate: number | null;
+  /** 近 1 小时平均耗时（毫秒），无样本时为 null */
+  avgLatencyMs: number | null;
+  circuitState: UpstreamCircuitState;
+  /** 熔断剩余秒数，未熔断为 0 */
+  openRemainingSeconds: number;
+  consecutiveFailures: number;
+  lastErrorText: string | null;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  /** 是否被本地故障注入标记为不可用（仅非生产环境可用） */
+  faultInjected: boolean;
+}
+
+export interface UpstreamHealthSnapshot {
+  windowMinutes: number;
+  generatedAt: string;
+  items: UpstreamHealthItem[];
+  faultInjectEnabled: boolean;
+}
+
+export const MONITOR_ALERT_KINDS = ['triggered', 'recovered'] as const;
+
+export type MonitorAlertKind = (typeof MONITOR_ALERT_KINDS)[number];
+
+/** 单条告警条件：成功率、P95 耗时、熔断 */
+export const MONITOR_ALERT_REASONS = [
+  'success_rate',
+  'p95_latency',
+  'circuit_open',
+] as const;
+
+export type MonitorAlertReason = (typeof MONITOR_ALERT_REASONS)[number];
+
+export const MONITOR_ALERT_REASON_LABELS: Record<
+  MonitorAlertReason,
+  string
+> = {
+  success_rate: '成功率过低',
+  p95_latency: 'P95 耗时过高',
+  circuit_open: '熔断已打开',
+};
+
+/** 告警窗口内单源指标（进程内内存统计，不落库） */
+export interface MonitorSourceMetric {
+  sourceId: UpstreamSourceId;
+  sourceName: string;
+  chainName: string;
+  /** 窗口内样本数（一次对外请求算一次，重试不重复计） */
+  sampleCount: number;
+  successCount: number;
+  /** 0-1，无样本为 null */
+  successRate: number | null;
+  /** 窗口内第 95 百分位耗时（毫秒），无样本为 null */
+  p95LatencyMs: number | null;
+  /** 窗口内上游返回 429 的次数（每次尝试计一次） */
+  upstream429Count: number;
+  /**
+   * 窗口内本站限流触发的 429 次数。限流发生在选源之前，按链计数，
+   * 只挂在该链的主源上（BTC 备源为 null），避免同一笔被两个源重复计。
+   */
+  site429Count: number | null;
+  circuitState: UpstreamCircuitState;
+  /** 熔断累计打开次数（含半开探测失败重开） */
+  circuitOpenCount: number;
+  consecutiveFailures: number;
+  lastErrorText: string | null;
+  /** 当前是否处于告警态 */
+  alerting: boolean;
+  /** 当前命中的告警条件 */
+  alertReasons: MonitorAlertReason[];
+}
+
+export interface MonitorThresholds {
+  windowMinutes: number;
+  minSamples: number;
+  successRateMin: number;
+  p95LatencyMaxMs: number;
+}
+
+export interface MonitorChannelStatus {
+  /** 通道是否配齐必要参数 */
+  configured: boolean;
+  /** 最近一次投递结果，未投递过为 null */
+  lastDelivery: {
+    at: string;
+    ok: boolean;
+    detail: string;
+  } | null;
+}
+
+export interface MonitorMetricsSnapshot {
+  generatedAt: string;
+  thresholds: MonitorThresholds;
+  channels: {
+    wechat: MonitorChannelStatus;
+    smtp: MonitorChannelStatus;
+  };
+  sources: MonitorSourceMetric[];
+  /** 本站限流 429 汇总（按链） */
+  siteRateLimit: {
+    total: number;
+    byChain: Record<string, number>;
+  };
+  /** 后台登录失败锁定次数（进程内累计，来源：admin_login_attempt） */
+  loginLockout: {
+    count: number;
+    source: string;
+  };
+  /** 最近一批告警事件（进程内环形缓冲，最多 20 条） */
+  recentAlerts: MonitorAlertEvent[];
+}
+
+export interface MonitorAlertEvent {
+  kind: MonitorAlertKind;
+  sourceId: UpstreamSourceId;
+  sourceName: string;
+  reasons: MonitorAlertReason[];
+  summary: string;
+  at: string;
+  /** 投递结果摘要：wechat:ok / smtp:skipped 等 */
+  delivery: string;
+}
+
+/** 账单数据时效：上游失败回退缓存时提示用户数据有多旧 */
+export interface ViewFreshness {
+  /** 本次是否用了过期缓存兜底 */
+  stale: boolean;
+  /** 缓存写入距今的秒数，fresh 时为 0 */
+  cacheAgeSeconds: number;
+  /** 给用户看的一句话，fresh 时为空字符串 */
+  staleText: string;
+}
+
 export interface AdminQueryRecordFilter {
   address?: string;
   /** YYYY-MM-DD，按 Asia/Shanghai 的起始日 */
@@ -501,6 +682,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'export',
   'config_change',
   'session_revoke',
+  'alert_triggered',
+  'alert_recovered',
 ] as const;
 
 export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
@@ -511,6 +694,8 @@ export const ADMIN_AUDIT_ACTION_LABELS: Record<AdminAuditAction, string> = {
   export: '导出记录',
   config_change: '配置修改',
   session_revoke: '强制下线',
+  alert_triggered: '监控告警触发',
+  alert_recovered: '监控告警恢复',
 };
 
 export const isAdminAuditAction = (
@@ -567,6 +752,7 @@ export interface AdminChainAvailability {
   eth: 'open' | 'maintenance';
   tron: 'open' | 'maintenance';
   sol: 'open' | 'maintenance';
+  gram: 'open' | 'maintenance';
   bsc: 'open' | 'maintenance';
 }
 
@@ -631,7 +817,7 @@ export interface AdminSessionList {
 
 /* v1 展示模型：服务端算完业务规则，前端只渲染 */
 
-export type BillViewChain = 'btc' | 'eth' | 'tron' | 'sol';
+export type BillViewChain = 'btc' | 'eth' | 'tron' | 'sol' | 'gram';
 
 export type ViewTone =
   | 'income'
@@ -798,6 +984,7 @@ export interface ChainBillView {
   addressTypeLabel: string | null;
   generatedAt: string;
   generatedAtText: string;
+  freshness: ViewFreshness;
   source: string;
   sourceName: string;
   sourceUrl: string;
@@ -828,6 +1015,62 @@ export interface ChainBillView {
   document: ViewDocument;
   truncated: boolean;
   hasAnyTx: boolean;
+  /** 账单指纹：事实字段规范化后的 SHA-256（64 位小写 hex），不含生成时间与行情 */
+  fingerprint: string;
+  /** 指纹前 16 位，供页面与 PDF 明文展示 */
+  fingerprintShort: string;
+}
+
+/** 指纹校验结果：expected 为传入的指纹，fingerprint 为服务端按同一口径复算的结果 */
+export interface BillFingerprintCheck {
+  chain: BillViewChain;
+  address: string;
+  expected: string;
+  fingerprint: string;
+  fingerprintShort: string;
+  match: boolean;
+}
+
+export const BILL_SHARE_EXPIRY_HOURS = [24, 168, 720] as const;
+export type BillShareExpiryHours = (typeof BILL_SHARE_EXPIRY_HOURS)[number];
+export const BILL_SHARE_EXPIRY_LABELS: Record<BillShareExpiryHours, string> = {
+  24: '24 小时',
+  168: '7 天',
+  720: '30 天',
+};
+export const BILL_SHARE_MAX_VIEWS_DEFAULT = 100;
+export const BILL_SHARE_MAX_VIEWS_MIN = 1;
+export const BILL_SHARE_MAX_VIEWS_LIMIT = 1000;
+
+export interface CreateBillShareRequest {
+  chain: string;
+  address: string;
+  /** 有效期档位（小时），只能是 24 / 168 / 720 */
+  expiresInHours: number;
+  /** 可访问次数上限，默认 100 */
+  maxViews?: number;
+}
+
+export interface CreateBillShareResult {
+  token: string;
+  /** 前端用 resolveAppUrl 换成的站内路径，如 /share/<token> */
+  sharePath: string;
+  expiresAt: string;
+  expiresAtText: string;
+  maxViews: number;
+}
+
+export interface BillShareMeta {
+  expiresAt: string;
+  expiresAtText: string;
+  maxViews: number;
+  viewCount: number;
+  remainingViews: number;
+}
+
+export interface BillShareView {
+  view: ChainBillView;
+  share: BillShareMeta;
 }
 
 export interface ApiErrorBody {

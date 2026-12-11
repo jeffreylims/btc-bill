@@ -18,6 +18,7 @@ import { fetchBillView, getChainErrorMessage } from '@client/src/api/btc';
 import { checkBtcAddress } from '@shared/btc-address';
 import { checkEthAddress } from '@shared/eth-address';
 import { checkSolanaAddress } from '@shared/solana-address';
+import { checkTonAddress } from '@shared/ton-address';
 import { checkTronAddress } from '@shared/tron-address';
 import type { ChainConfig, ChainKey } from '@shared/api.interface';
 
@@ -162,10 +163,14 @@ const HomeContent = ({ chains }: HomeContentProps) => {
 
   const queryAccountBill = (
     value: string,
-    chain: 'tron' | 'sol',
+    chain: 'tron' | 'sol' | 'gram',
   ): void => {
     const check =
-      chain === 'tron' ? checkTronAddress(value) : checkSolanaAddress(value);
+      chain === 'tron'
+        ? checkTronAddress(value)
+        : chain === 'sol'
+          ? checkSolanaAddress(value)
+          : checkTonAddress(value);
     if (check.ok === false) {
       setError(check.message);
       inputRef.current?.focus();
@@ -203,6 +208,10 @@ const HomeContent = ({ chains }: HomeContentProps) => {
     }
     if (activeChain.key === 'sol') {
       queryAccountBill(value, 'sol');
+      return;
+    }
+    if (activeChain.key === 'gram') {
+      queryAccountBill(value, 'gram');
       return;
     }
     setError(activeChain.unavailableMessage || '这条链暂时没有接入账单');

@@ -1,8 +1,13 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 
 import type {
   AccountAddressBill,
   AccountTxItem,
+  BillFingerprintCheck,
   BtcAddressBill,
   BtcTxItem,
   ChainBillView,
@@ -12,6 +17,7 @@ import type {
   ViewAmount,
   ViewDocument,
   ViewDocumentSection,
+  ViewFreshness,
   ViewMetricCard,
   ViewMonthCell,
   ViewMonthColumn,
@@ -30,11 +36,17 @@ import { DEFAULT_VERDICT_THRESHOLDS } from '@server/modules/app-config/app-confi
 import { VERDICT_RULES_CONFIG } from '@server/modules/verdict/verdict.config';
 import { toVerdictInput } from '@server/modules/verdict/verdict.mapper';
 import {
+  createTokenOnlyVerdict,
   createUnknownVerdict,
   evaluateVerdict,
 } from '@server/modules/verdict/verdict.rules';
 import type { AddressVerdict } from '@shared/api.interface';
 
+import {
+  computeAccountBillFingerprint,
+  computeBtcBillFingerprint,
+  computeEthBillFingerprint,
+} from './bill-fingerprint';
 import {
   buildAccountTx,
   buildBtcTx,
@@ -110,6 +122,27 @@ export class BillViewService {
     return this.buildView(bill, config);
   }
 
+  /** 校验：按同一口径复算该地址账单指纹，与传入值比对（格式不合法按 400 处理） */
+  checkFingerprint(
+    view: ChainBillView,
+    expected: string,
+  ): BillFingerprintCheck {
+    const normalized = expected.trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/u.test(normalized)) {
+      throw new BadRequestException(
+        '指纹格式不正确：应为 64 位十六进制字符',
+      );
+    }
+    return {
+      chain: view.chain,
+      address: view.address,
+      expected: normalized,
+      fingerprint: view.fingerprint,
+      fingerprintShort: view.fingerprintShort,
+      match: view.fingerprint === normalized,
+    };
+  }
+
   async buildView(
     bill: ChainAddressBillLike,
     config: ChainConfig,
@@ -131,6 +164,7 @@ export class BillViewService {
       symbol: config.symbol,
       generatedAt: bill.generatedAt,
       generatedAtText: `${formatGeneratedAt(bill.generatedAt)}（北京时间）`,
+      freshness: buildFreshness(bill),
       source: bill.source,
       sourceName: bill.dataSourceName,
       sourceUrl: config.dataSourceUrl ?? '',
@@ -153,7 +187,11 @@ export class BillViewService {
     if (bill.chain === 'eth') {
       return this.buildEthView(bill, config, common, nowMs);
     }
-    if (bill.chain === 'tron' || bill.chain === 'sol') {
+    if (
+      bill.chain === 'tron' ||
+      bill.chain === 'sol' ||
+      bill.chain === 'gram'
+    ) {
       return this.buildAccountView(bill, config, common, nowMs);
     }
     throw new ServiceUnavailableException('这条链暂时没有开放');
@@ -163,6 +201,10 @@ export class BillViewService {
     bill: ChainAddressBillLike,
     thresholds: AdminVerdictThresholds,
   ): AddressVerdict {
+    const contractOnlyCount = this.countContractOnlyRows(bill);
+    if (contractOnlyCount !== null) {
+      return createTokenOnlyVerdict(contractOnlyCount);
+    }
     const input = toVerdictInput(bill);
     if (input === null) {
       return createUnknownVerdict();
@@ -183,6 +225,26 @@ export class BillViewService {
     } catch {
       return createUnknownVerdict();
     }
+  }
+
+  private countContractOnlyRows(
+    bill: ChainAddressBillLike,
+  ): number | null {
+    if (
+      bill.chain !== 'tron' &&
+      bill.chain !== 'sol' &&
+      bill.chain !== 'gram'
+    ) {
+      return null;
+    }
+    const txs = bill.confirmedTxs;
+    if (!Array.isArray(txs) || txs.length === 0) {
+      return null;
+    }
+    const allContract = txs.every(
+      (tx: AccountTxItem): boolean => tx.isContractTransfer === true,
+    );
+    return allContract ? txs.length : null;
   }
 
   private buildBtcTotals(txs: BtcTxItem[]): BtcTotals {
@@ -369,6 +431,7 @@ export class BillViewService {
       },
     ];
     const monthly = this.buildBtcMonthly(bill, totals);
+    const fingerprint = computeBtcBillFingerprint(bill, totals);
     const document = this.buildDocument({
       chain: 'btc',
       title: 'BTC 链上账单',
@@ -426,6 +489,8 @@ export class BillViewService {
       document,
       truncated: bill.truncated,
       hasAnyTx: txs.length + pendingTxs.length > 0,
+      fingerprint,
+      fingerprintShort: fingerprint.slice(0, 16),
     };
   }
 
@@ -436,6 +501,7 @@ export class BillViewService {
     _nowMs: number,
   ): ChainBillView {
     const totals = this.buildEthTotals(bill.confirmedTxs);
+    const fingerprint = computeEthBillFingerprint(bill, totals);
     const txs = bill.confirmedTxs.map((tx: EthTxItem) =>
       buildEthTx(tx, bill),
     );
@@ -530,6 +596,8 @@ export class BillViewService {
       document,
       truncated: bill.truncated,
       hasAnyTx: txs.length > 0,
+      fingerprint,
+      fingerprintShort: fingerprint.slice(0, 16),
     };
   }
 
@@ -540,6 +608,7 @@ export class BillViewService {
     _nowMs: number,
   ): ChainBillView {
     const totals = this.buildAccountTotals(bill.confirmedTxs);
+    const fingerprint = computeAccountBillFingerprint(bill, totals);
     const txs = bill.confirmedTxs.map((tx: AccountTxItem) =>
       buildAccountTx(tx, bill),
     );
@@ -578,7 +647,10 @@ export class BillViewService {
                 bill.symbol
               }`
             : `— ${bill.symbol}`,
-        hint: `${totals.expenseCount} 笔支出，已含本地址支付的${bill.feeLabel}；失败交易的${bill.feeLabel}也算扣款`,
+        hint:
+          bill.chain === 'gram'
+            ? `${totals.expenseCount} 笔有扣款，已含本地址支付的${bill.feeLabel}（GRAM 每笔交易都由本地址付网络费）；失败交易的${bill.feeLabel}也算扣款`
+            : `${totals.expenseCount} 笔支出，已含本地址支付的${bill.feeLabel}；失败交易的${bill.feeLabel}也算扣款`,
         extra: null,
         tone: totals.expenseAtomic > 0n ? 'expense' : 'neutral',
       },
@@ -643,6 +715,8 @@ export class BillViewService {
       document,
       truncated: bill.truncated,
       hasAnyTx: txs.length > 0,
+      fingerprint,
+      fingerprintShort: fingerprint.slice(0, 16),
     };
   }
 
@@ -1081,7 +1155,11 @@ export class BillViewService {
         '余额是地址当前的全量 ETH 主币余额；交易明细通常最多返回最近 50 笔普通交易。',
       );
     }
-    if (bill.chain === 'tron' || bill.chain === 'sol') {
+    if (
+      bill.chain === 'tron' ||
+      bill.chain === 'sol' ||
+      bill.chain === 'gram'
+    ) {
       lines.push(
         `余额是地址当前的全量 ${bill.symbol} 主币余额；交易明细通常最多返回最近 50 笔。`,
       );
@@ -1247,6 +1325,7 @@ interface CommonView {
   symbol: string;
   generatedAt: string;
   generatedAtText: string;
+  freshness: ViewFreshness;
   source: string;
   sourceName: string;
   sourceUrl: string;
@@ -1273,6 +1352,20 @@ type ChainAddressBillLike =
   | BtcAddressBill
   | EthAddressBill
   | AccountAddressBill;
+
+/** 上游失败回退缓存时，把数据旧了多久翻成一句人话 */
+function buildFreshness(bill: ChainAddressBillLike): ViewFreshness {
+  if (bill.stale !== true) {
+    return { stale: false, cacheAgeSeconds: 0, staleText: '' };
+  }
+  const cacheAgeSeconds = Math.max(0, bill.cachedAgeSeconds ?? 0);
+  const minutes = Math.max(1, Math.round(cacheAgeSeconds / 60));
+  return {
+    stale: true,
+    cacheAgeSeconds,
+    staleText: `数据为 ${minutes} 分钟前缓存的一份，数据源暂时不可用，稍后会自动重试`,
+  };
+}
 
 function csvCell(value: string): string {
   if (/[",\n]/.test(value)) {

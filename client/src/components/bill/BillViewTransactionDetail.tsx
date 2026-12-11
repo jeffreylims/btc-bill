@@ -1,10 +1,10 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink as ExternalLinkIcon } from 'lucide-react';
 
 import type { ViewTx } from '@shared/api.interface';
 import { cn } from '@/lib/utils';
 
 import { toneTextClass } from './bill-tone';
-import { UniversalLink } from '@lark-apaas/client-toolkit/components/UniversalLink';
+import ExternalLink from '@client/src/components/ui/external-link';
 
 interface BillViewTransactionDetailProps {
   tx: ViewTx;
@@ -114,15 +114,13 @@ const BillViewTransactionDetail = ({
         {tx.hash}
       </p>
       {tx.explorerUrl ? (
-        <UniversalLink
-          to={tx.explorerUrl}
-          target="_blank"
-          rel="noreferrer"
+        <ExternalLink
+          href={tx.explorerUrl}
           className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-primary hover:underline"
         >
           区块浏览器
-          <ExternalLink className="size-3" />
-        </UniversalLink>
+          <ExternalLinkIcon className="size-3" />
+        </ExternalLink>
       ) : null}
     </div>
   </div>

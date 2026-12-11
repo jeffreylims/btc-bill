@@ -14,6 +14,7 @@ import {
   fetchAdminSession,
   fetchAdminSessions,
   fetchAdminStats,
+  getUpstreamHealth,
   loginAdmin,
   logoutAdmin,
   revokeAdminSession,
@@ -86,6 +87,16 @@ export function useAdminStats() {
     queryFn: fetchAdminStats,
     retry: false,
     staleTime: 15_000,
+  });
+}
+
+export function useUpstreamHealth() {
+  return useQuery({
+    queryKey: ['admin', 'upstream-health'],
+    queryFn: getUpstreamHealth,
+    retry: false,
+    refetchInterval: 30_000,
+    staleTime: 10_000,
   });
 }
 

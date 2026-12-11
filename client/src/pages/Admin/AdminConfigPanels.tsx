@@ -73,6 +73,7 @@ const CHAIN_ROWS: { key: ChainKey; label: string }[] = [
   { key: 'eth', label: '以太坊' },
   { key: 'tron', label: '波场' },
   { key: 'sol', label: 'Solana' },
+  { key: 'gram', label: 'Gram' },
   { key: 'bsc', label: '币安链' },
 ];
 

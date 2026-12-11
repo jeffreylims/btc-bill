@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
-import { HttpModule } from '@nestjs/axios';
+
+import { UpstreamModule } from '@server/modules/upstream/upstream.module';
 
 import { SolanaChainAdapter } from './solana-chain.adapter';
 import { SolanaService } from './solana.service';
 
 @Module({
-  imports: [HttpModule.register({ timeout: 30_000 })],
+  imports: [UpstreamModule],
   providers: [SolanaService, SolanaChainAdapter],
   exports: [SolanaChainAdapter],
 })

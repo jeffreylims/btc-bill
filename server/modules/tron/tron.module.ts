@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
-import { HttpModule } from '@nestjs/axios';
+
+import { UpstreamModule } from '@server/modules/upstream/upstream.module';
 
 import { TronChainAdapter } from './tron-chain.adapter';
 import { TronService } from './tron.service';
 
 @Module({
-  imports: [HttpModule.register({ timeout: 45_000 })],
+  imports: [UpstreamModule],
   providers: [TronService, TronChainAdapter],
   exports: [TronChainAdapter],
 })
