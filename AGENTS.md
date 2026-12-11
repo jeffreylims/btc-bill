@@ -117,13 +117,12 @@ server/modules/app-config/             配置中心：链开关 / 口径阈值 /
 server/modules/admin-audit/            审计日志写入与分页查询（登录成功 / 登录失败 / 导出 / 配置修改 / 强制下线）
 server/modules/admin/                  后台控制器：上游健康快照与本地故障注入（仅非生产）
 server/modules/monitoring/             监控告警：逐源指标汇总、阈值状态机、企微/SMTP 推送、只读指标接口
-server/common/utils/runtime-counters.ts 进程内事件计数器（本站限流 429、后台登录锁定）
+server/common/counter/counter.service.ts  通用事件计数服务：限流、API key 分钟配额、本站 429、登录锁定、上游样本/429 落 Postgres `counter_event` 表，按 namespace+bucket_key+时间窗聚合，重启不清零、多实例共用
 server/common/utils/client-ip.ts       取客户端 IP 与掩码成 1.2.x.x
 server/common/config/env.ts            dev / prod 统一配置：日志级别、调试开关、限流阈值、SITE_BASE_URL、后台子域与 Cookie 域
 server/common/host-routing/host-isolation.ts    按 Host 头分流：主站域的后台页面与后台接口一律 404
 server/common/host-routing/cookie-isolation-check.ts 主站页面注入的 Cookie 隔离自检脚本
-server/common/utils/rate-limit.ts      进程内滑动窗口限流器（IP 与地址两个维度共用）
-server/common/guards/bill-rate-limit.guard.ts 前台账单查询限流守卫（429 + Retry-After + 人话提示）
+server/common/guards/bill-rate-limit.guard.ts 前台账单查询限流守卫（计数落库，429 + Retry-After + 人话提示）
 server/modules/site/                   robots.txt 与 sitemap.xml 生成（域名取 SITE_BASE_URL）
 client/src/pages/Legal/                隐私政策 / 服务条款 / 免责声明三页（共用 LegalDocument 排版）
 shared/api.interface.ts                 前后端共享类型与固定取值
@@ -181,7 +180,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - `GET /api/verdict` 保留兼容，复用 `BillViewService` 从展示模型提取结论；上游失败返回 200 + unknown，非法地址仍 400。
 - 错误模型统一为 `{ error: { code, message, httpStatus, details?, ... } }`：非法地址 400 `BAD_REQUEST`，未配 key / 上游不可用 503 `CHAIN_NOT_AVAILABLE`（只给数据源不可用人话文案），上游最终失败 503 `SERVICE_UNAVAILABLE`，前台限流超限 429 `TOO_MANY_REQUESTS`（带 `Retry-After`），不返回空账单假装成功。
 
-**对外 API key**：公开接口（账单、指纹、PDF、分享创建）挂 `ApiKeyGuard`，请求带 `Authorization: Bearer <key>`（或备用头 `X-Api-Key`）即按该 key 计量：每 key 有 `quotaPerMinute`（进程内滑动窗口）与 `quotaTotal`（库内原子累加）；超任一配额返回 429 + 人话提示（分钟超额「这把 API key 每分钟最多调用 N 次，请 X 秒后再试。」、累计超额「…累计调用额度已用完，请联系管理员调整额度或签发新的 key」）；key 不存在返回 401「API key 无效」、已吊销返回 401「这把 API key 已失效」。不带 key 的请求完全跳过 key 计量，继续走 `BillRateLimitGuard` 的 IP / 地址限流；带 key 的请求不占公开限流额度，两套计数互不抵扣。
+**对外 API key**：公开接口（账单、指纹、PDF、分享创建）挂 `ApiKeyGuard`，请求带 `Authorization: Bearer <key>`（或备用头 `X-Api-Key`）即按该 key 计量：每 key 有 `quotaPerMinute`（计数表滑动窗口，落 Postgres）与 `quotaTotal`（库内原子累加）；超任一配额返回 429 + 人话提示（分钟超额「这把 API key 每分钟最多调用 N 次，请 X 秒后再试。」、累计超额「…累计调用额度已用完，请联系管理员调整额度或签发新的 key」）；key 不存在返回 401「API key 无效」、已吊销返回 401「这把 API key 已失效」。不带 key 的请求完全跳过 key 计量，继续走 `BillRateLimitGuard` 的 IP / 地址限流；带 key 的请求不占公开限流额度，两套计数互不抵扣。
 - 前端只做纯格式化（币种小数位、日期、千分位、地址截断、单位展示）与 tone → 样式映射；方向判定、自转识别、月度汇总、失败原因翻译、结论文案一律在服务端，前端不得出现业务判定分支。
 
 ### 后台接口
@@ -216,7 +215,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 熔断：同一源连续失败 5 次后熔断 60 秒，期间不再发请求（有缓存走缓存、无缓存走降级文案）；60 秒后允许一次半开探测，成功关闭熔断并记 `upstream.circuit_recover`，失败重新计时并记 `upstream.circuit_probe_failed`。
 - 缓存：新鲜 TTL 60 秒；条目保留到写入后 30 分钟，上游最终失败时回退这份旧账单并标 `stale` / `cacheAgeSeconds`，到 `ChainBillView.freshness`。
 - 结构化日志：每次账单查询一条 `bill.query`，字段为 `traceId` / `chain` / `addressMask`（前 6 后 4）/ `durationMs` / `cacheHit` / `stale` / `upstreamStatus` / `upstreamCalls`；熔断打开、恢复、探测失败、重试、故障注入开关各记一条。结构化日志不写完整地址与 IP（平台 HTTP 访问日志仍会记录请求 URL，属框架中间件）。
-- 健康统计在进程内存中按源聚合，窗口 60 分钟、样本上限 2000；devServer 重启会清零。
+- 健康统计：样本成功率、P95 耗时、上游 429 落 Postgres `counter_event` 计数表（窗口 60 分钟，重启不清零、多实例共用）；熔断连续失败计数、熔断时间戳、半开探测占位等实时并发状态保留在进程内存，跨实例不共享。
 - 本地故障演练：后台 `POST /api/admin/v1/upstream/fault` 打开某源后，该源请求在发出前直接按失败计，用于验证缓存兜底、降级文案与后台变红；生产环境不开放。
 - 后台概览「上游健康」块 30 秒自动刷新，正常绿 / 熔断红 / 半开琥珀，颜色取自 `--status-up` / `--status-down` / `--status-warn`。
 
@@ -321,7 +320,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 环境配置统一走 `server/common/config/env.ts`，不许在业务代码里直接读 `process.env.NODE_ENV` 做分支，也不写死阈值与域名。
 - production 下：日志只输出 `log / warn / error`（debug、verbose 静默）；`DEBUG_ENDPOINTS_ENABLED` 被强制按 false 处理，故障注入接口 `POST /api/admin/v1/upstream/fault` 恒 403；异常响应不返回 `stack` / `cause`。
 - 前台账单查询接口（v1 与旧兼容路径）挂 `BillRateLimitGuard`：同一 IP 每分钟 30 次、同一被查询地址每小时 20 次，超限 429 + `Retry-After` + 人话文案。阈值取 `RATE_LIMIT_IP_PER_MINUTE` / `RATE_LIMIT_ADDRESS_PER_HOUR`，`RATE_LIMIT_ENABLED=false` 可整体关闭。后台接口不挂此守卫。
-- 计数为进程内滑动窗口，重启清零、多副本各自计数；不做分布式限流。
+- 限流计数落 Postgres `counter_event` 表，重启不清零、多副本共用同一计数；不做独立分布式限流组件。
 - 站点根由 `SiteController` 提供 `robots.txt` 与 `sitemap.xml`：`/admin`、`/api/`、`/openapi/`、`/share/` Disallow，首页与 `/bill/` 允许；sitemap 只列首页与三个法律页，不含任何分享链接，域名取 `SITE_BASE_URL`，缺失时按请求 Host 推断。
 - 分享表 `bill_share_link` 存 token 的 SHA-256 哈希（唯一）、链、地址、过期时间、次数上限、已访问次数与撤销标记；自建初始化 DDL 幂等，平台库策略同时覆盖 anon 与 authenticated（含 anon 的 INSERT / UPDATE，用于匿名生成与计数）。
 - 自建入口的 SPA 兜底只接管不带扩展名、非 `/api` / `/openapi` 的 GET 请求，`robots.txt`、`sitemap.xml` 由服务端路由处理，页面路由（含 `/admin*`）回 `index.html`。
@@ -330,7 +329,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 
 ## 监控与告警
 
-- 采集全在进程内内存，不落库、不引外部时序服务，多副本各自统计、重启清零。上游侧成功率 / P95 / 上游 429 / 熔断态 / 熔断累计打开次数取自 `UpstreamHealthService`（同一份 1 小时窗口、单源 2000 样本）；本站限流 429 与后台登录失败锁定取自 `server/common/utils/runtime-counters.ts`（只存时间戳，单计数器上限 5000 条）。
+- 采集统计落 Postgres `counter_event` 计数表（限流、API key 分钟配额、本站 429、登录锁定、上游样本与 429），重启不清零、多副本共用；熔断连续失败计数、熔断时间戳、半开探测占位等实时并发状态保留在进程内存。上游侧成功率 / P95 / 上游 429 取自计数表窗口聚合；本站限流 429 与后台登录失败锁定取自同一张计数表（按 namespace + bucket_key 区分）。
 - 统计口径：一次对外上游请求算一个样本，重试不重复计；上游 429 按每次尝试计；本站限流发生在选源之前，按链计数并只挂在该链主源（`btc-backup` 的 `site429Count` 为 `null`）。P95 为窗口内耗时升序第 `ceil(n×0.95)` 个，窗口由 `MONITOR_WINDOW_MINUTES`（默认 5，上限 60）控制。登录失败锁定只在跨过 5 次阈值那一次记一笔，来源是 `admin_login_attempt` 的用户名维度。
 - 阈值判定：`MONITOR_EVAL_INTERVAL_SECONDS`（默认 30，最小 10）跑一轮；单源成功率低于 `MONITOR_SUCCESS_RATE_MIN`（默认 0.9，写 90 等价）、P95 高于 `MONITOR_P95_LATENCY_MS`（默认 3000）、熔断 `open` 任一命中即告警；窗口样本少于 `MONITOR_MIN_SAMPLES`（默认 5）时只判熔断，不判成功率与耗时。
 - 防抖与恢复：按源维护状态机，只在 `ok → alerting` / `alerting → ok` 翻转时推送，同一异常不重复轰炸。恢复必须以「窗口内确有成功样本」为证据（`successCount > 0`）；样本过期或只剩失败时保持原状态，不假报恢复。

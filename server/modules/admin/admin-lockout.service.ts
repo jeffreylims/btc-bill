@@ -11,9 +11,10 @@ import { createHash } from 'crypto';
 
 import { adminLoginAttempt } from '@server/database/tables';
 import {
-  LOGIN_LOCKOUT_COUNTER,
-  runtimeCounters,
-} from '@server/common/utils/runtime-counters';
+  COUNTER_TOTAL_KEY,
+  CounterNamespace,
+  CounterService,
+} from '@server/common/counter/counter.service';
 import { APP_DB } from '@server/database/db.module';
 import type { AppDatabase } from '@server/database/db.module';
 import { errorSummary } from '@server/common/middleware/request-log.middleware';
@@ -32,7 +33,10 @@ interface AttemptKey {
 export class AdminLockoutService {
   private readonly logger = new Logger(AdminLockoutService.name);
 
-  constructor(@Inject(APP_DB) private readonly db: AppDatabase) {}
+  constructor(
+    @Inject(APP_DB) private readonly db: AppDatabase,
+    private readonly counters: CounterService,
+  ) {}
 
   /** 锁定期内直接拒绝，不再比对口令 */
   async assertNotLocked(username: string, rawIp: string): Promise<void> {
@@ -119,7 +123,10 @@ export class AdminLockoutService {
           item.scope === 'username' &&
           rows[0]?.failCount === MAX_LOGIN_FAILURES
         ) {
-          runtimeCounters.record(LOGIN_LOCKOUT_COUNTER);
+          await this.counters.record(
+            CounterNamespace.LoginLockout,
+            COUNTER_TOTAL_KEY,
+          );
         }
       } catch (error: unknown) {
         this.logger.error(`写入登录失败计数失败 ${errorSummary(error)}`);

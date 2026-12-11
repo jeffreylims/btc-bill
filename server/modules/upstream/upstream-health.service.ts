@@ -8,6 +8,10 @@ import type {
 } from '@shared/api.interface';
 
 import { env } from '@server/common/config/env';
+import {
+  CounterNamespace,
+  CounterService,
+} from '@server/common/counter/counter.service';
 
 import { UPSTREAM_SOURCE_LIST, UPSTREAM_SOURCES } from './upstream.sources';
 
@@ -17,25 +21,21 @@ export const CIRCUIT_FAILURE_THRESHOLD = 5;
 export const CIRCUIT_OPEN_MS = 60_000;
 /** 健康统计窗口 */
 export const HEALTH_WINDOW_MS = 60 * 60 * 1000;
-/** 单源样本上限，防止内存无界增长 */
-const MAX_SAMPLES = 2_000;
-/** 429 事件保留上限 */
-const MAX_STATUS_EVENTS = 1_000;
 
-interface HealthSample {
-  at: number;
+interface SampleMeta {
   ok: boolean;
   durationMs: number;
 }
 
+/**
+ * 熔断器运行态（进程内并发控制）：连续失败、熔断时间戳、半开探测占位、累计打开次数。
+ * 这部分是实时并发状态，保留在内存；跨实例不共享熔断态。
+ * 样本成功率、P95 耗时、429 次数等统计口径落到 Postgres 计数表，重启不清零、多实例共用。
+ */
 interface SourceState {
   consecutiveFailures: number;
   openedAt: number | null;
   probeInFlight: boolean;
-  samples: HealthSample[];
-  /** 上游返回 429 的时间戳，按窗口取数 */
-  upstream429: number[];
-  /** 熔断累计打开次数（含半开探测失败重开） */
   circuitOpenCount: number;
   lastErrorText: string | null;
   lastSuccessAt: number | null;
@@ -69,6 +69,8 @@ export class UpstreamHealthService {
   // production 恒为 false；dev 由 DEBUG_ENDPOINTS_ENABLED 控制
   readonly faultInjectEnabled = env.debugEndpointsEnabled;
 
+  constructor(private readonly counters: CounterService) {}
+
   /** 请求发出去之前调用，负责熔断判定与半开探测占位 */
   beginRequest(sourceId: UpstreamSourceId): CircuitGate {
     const state = this.state(sourceId);
@@ -86,10 +88,14 @@ export class UpstreamHealthService {
     return { allowed: false, state: 'open' };
   }
 
-  recordSuccess(sourceId: UpstreamSourceId, durationMs: number): void {
+  async recordSuccess(sourceId: UpstreamSourceId, durationMs: number): Promise<void> {
     const state = this.state(sourceId);
     const now = Date.now();
-    this.pushSample(state, { at: now, ok: true, durationMs });
+    await this.counters.record(
+      CounterNamespace.UpstreamSample,
+      sourceId,
+      { ok: true, durationMs } satisfies SampleMeta,
+    );
     const wasOpen = state.openedAt !== null;
     state.consecutiveFailures = 0;
     state.openedAt = null;
@@ -108,28 +114,28 @@ export class UpstreamHealthService {
   }
 
   /** 上游返回 429 时记一笔（重试中的每次尝试各记一次），供告警按窗口统计 */
-  recordUpstreamStatus(sourceId: UpstreamSourceId, status: number): void {
+  async recordUpstreamStatus(
+    sourceId: UpstreamSourceId,
+    status: number,
+  ): Promise<void> {
     if (status !== 429) {
       return;
     }
-    const state = this.state(sourceId);
-    state.upstream429.push(Date.now());
-    if (state.upstream429.length > MAX_STATUS_EVENTS) {
-      state.upstream429.splice(
-        0,
-        state.upstream429.length - MAX_STATUS_EVENTS,
-      );
-    }
+    await this.counters.record(CounterNamespace.Upstream429, sourceId);
   }
 
-  recordFailure(
+  async recordFailure(
     sourceId: UpstreamSourceId,
     durationMs: number,
     errorText: string,
-  ): void {
+  ): Promise<void> {
     const state = this.state(sourceId);
     const now = Date.now();
-    this.pushSample(state, { at: now, ok: false, durationMs });
+    await this.counters.record(
+      CounterNamespace.UpstreamSample,
+      sourceId,
+      { ok: false, durationMs } satisfies SampleMeta,
+    );
     const wasProbing = state.probeInFlight;
     state.consecutiveFailures += 1;
     state.lastErrorText = errorText.slice(0, 200);
@@ -192,57 +198,76 @@ export class UpstreamHealthService {
     );
   }
 
-  /** 按任意窗口汇总单源指标：成功率、P95 耗时、429 次数、熔断态 */
-  windowMetrics(windowMs: number, now: number = Date.now()): SourceWindowMetrics[] {
-    return UPSTREAM_SOURCE_LIST.map((source) => {
+  /** 按任意窗口汇总单源指标：成功率、P95 耗时、429 次数、熔断态（统计来自计数表） */
+  async windowMetrics(
+    windowMs: number,
+    now: number = Date.now(),
+  ): Promise<SourceWindowMetrics[]> {
+    const result: SourceWindowMetrics[] = [];
+    for (const source of UPSTREAM_SOURCE_LIST) {
       const state = this.state(source.id);
-      const recent = state.samples.filter(
-        (sample) => now - sample.at <= windowMs,
+      const samples = await this.counters.samples(
+        CounterNamespace.UpstreamSample,
+        source.id,
+        windowMs,
+        now,
       );
-      state.upstream429 = state.upstream429.filter(
-        (at) => now - at <= windowMs,
-      );
-      const durations = recent
-        .map((sample) => sample.durationMs)
+      const metas = samples
+        .map((sample) => sample.meta as SampleMeta | null)
+        .filter((meta): meta is SampleMeta => meta !== null);
+      const durations = metas
+        .map((meta) => meta.durationMs)
         .sort((a: number, b: number) => a - b);
-      const successCount = recent.filter((sample) => sample.ok).length;
+      const successCount = metas.filter((meta) => meta.ok).length;
+      const upstream429Count = await this.counters.count(
+        CounterNamespace.Upstream429,
+        source.id,
+        windowMs,
+        now,
+      );
       const circuitState: UpstreamCircuitState =
         state.openedAt === null
           ? 'closed'
           : now - state.openedAt >= CIRCUIT_OPEN_MS
             ? 'half-open'
             : 'open';
-      return {
+      result.push({
         sourceId: source.id,
-        sampleCount: recent.length,
+        sampleCount: metas.length,
         successCount,
-        successRate:
-          recent.length === 0 ? null : successCount / recent.length,
+        successRate: metas.length === 0 ? null : successCount / metas.length,
         p95LatencyMs:
           durations.length === 0
             ? null
             : durations[Math.max(Math.ceil(durations.length * 0.95) - 1, 0)] ??
               null,
-        upstream429Count: state.upstream429.length,
+        upstream429Count,
         circuitState,
         circuitOpenCount: state.circuitOpenCount,
         consecutiveFailures: state.consecutiveFailures,
         lastErrorText: state.lastErrorText,
-      };
-    });
+      });
+    }
+    return result;
   }
 
-  snapshot(): UpstreamHealthSnapshot {
+  async snapshot(): Promise<UpstreamHealthSnapshot> {
     const now = Date.now();
-    const items = UPSTREAM_SOURCE_LIST.map((source) => {
+    const items: UpstreamHealthItem[] = [];
+    for (const source of UPSTREAM_SOURCE_LIST) {
       const state = this.state(source.id);
-      const recent = state.samples.filter(
-        (sample) => now - sample.at <= HEALTH_WINDOW_MS,
+      const samples = await this.counters.samples(
+        CounterNamespace.UpstreamSample,
+        source.id,
+        HEALTH_WINDOW_MS,
+        now,
       );
-      state.samples = recent;
-      const successCount = recent.filter((sample) => sample.ok).length;
-      const totalDuration = recent.reduce(
-        (sum, sample) => sum + sample.durationMs,
+      const metas = samples
+        .map((sample) => sample.meta as SampleMeta | null)
+        .filter((meta): meta is SampleMeta => meta !== null);
+      const successCount = metas.filter((meta) => meta.ok).length;
+      const totalDuration = metas.reduce(
+        (sum, meta) => sum + meta.durationMs,
         0,
       );
       const circuitState: UpstreamCircuitState =
@@ -256,20 +281,20 @@ export class UpstreamHealthService {
           ? 0
           : Math.max(
               0,
-              Math.ceil(
-                (state.openedAt + CIRCUIT_OPEN_MS - now) / 1_000,
-              ),
+              Math.ceil((state.openedAt + CIRCUIT_OPEN_MS - now) / 1_000),
             );
-      return {
+      items.push({
         sourceId: source.id,
         sourceName: source.name,
         chainName: source.chainName,
         baseUrl: source.baseUrl,
-        sampleCount: recent.length,
+        sampleCount: metas.length,
         successCount,
-        successRate: recent.length === 0 ? null : successCount / recent.length,
+        successRate: metas.length === 0 ? null : successCount / metas.length,
         avgLatencyMs:
-          recent.length === 0 ? null : Math.round(totalDuration / recent.length),
+          metas.length === 0
+            ? null
+            : Math.round(totalDuration / metas.length),
         circuitState,
         openRemainingSeconds,
         consecutiveFailures: state.consecutiveFailures,
@@ -283,8 +308,8 @@ export class UpstreamHealthService {
             ? null
             : new Date(state.lastFailureAt).toISOString(),
         faultInjected: this.faulted.has(source.id),
-      } satisfies UpstreamHealthItem;
-    });
+      } satisfies UpstreamHealthItem);
+    }
 
     return {
       windowMinutes: HEALTH_WINDOW_MS / 60_000,
@@ -301,8 +326,6 @@ export class UpstreamHealthService {
         consecutiveFailures: 0,
         openedAt: null,
         probeInFlight: false,
-        samples: [],
-        upstream429: [],
         circuitOpenCount: 0,
         lastErrorText: null,
         lastSuccessAt: null,
@@ -311,12 +334,5 @@ export class UpstreamHealthService {
       this.states.set(sourceId, state);
     }
     return state;
-  }
-
-  private pushSample(state: SourceState, sample: HealthSample): void {
-    state.samples.push(sample);
-    if (state.samples.length > MAX_SAMPLES) {
-      state.samples.splice(0, state.samples.length - MAX_SAMPLES);
-    }
   }
 }

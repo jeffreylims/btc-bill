@@ -168,7 +168,7 @@ export class AdminConsoleV1Controller {
 
   /** 上游健康快照：近 1 小时成功率、平均耗时与熔断状态 */
   @Get('upstream/health')
-  getUpstreamHealth(): UpstreamHealthSnapshot {
+  async getUpstreamHealth(): Promise<UpstreamHealthSnapshot> {
     return this.upstreamHealthService.snapshot();
   }
 
@@ -177,9 +177,9 @@ export class AdminConsoleV1Controller {
    * 只允许在非生产环境使用；生产环境 faultInjectEnabled 为 false，直接拒绝。
    */
   @Post('upstream/fault')
-  setUpstreamFault(
+  async setUpstreamFault(
     @Body() dto: AdminUpstreamFaultDto,
-  ): UpstreamHealthSnapshot {
+  ): Promise<UpstreamHealthSnapshot> {
     if (!isUpstreamSourceId(dto.sourceId)) {
       throw new BadRequestException('未知的上游源');
     }

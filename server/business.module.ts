@@ -1,6 +1,7 @@
 import { APP_FILTER } from '@nestjs/core';
 
 import { GlobalExceptionFilter } from './common/filters/exception.filter';
+import { CounterModule } from './common/counter/counter.module';
 import { DatabaseModule } from './database/db.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { ApiKeyModule } from './modules/api-key/api-key.module';
@@ -25,6 +26,7 @@ import { VerdictModule } from './modules/verdict/verdict.module';
  */
 export const BUSINESS_MODULES = [
   DatabaseModule,
+  CounterModule,
   QueryLogModule,
   UpstreamModule,
   MonitoringModule,

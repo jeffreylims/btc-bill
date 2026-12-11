@@ -8,37 +8,53 @@ import {
 import type { Request, Response } from 'express';
 
 import { env } from '@server/common/config/env';
+import {
+  CounterNamespace,
+  CounterService,
+} from '@server/common/counter/counter.service';
 import { getClientIp } from '@server/common/utils/client-ip';
-import { SlidingWindowLimiter } from '@server/common/utils/rate-limit';
 
 const MINUTE_MS = 60_000;
 
 /**
- * 浏览器接口限流：同一 IP 每分钟最多 N 次，复用账单限流同一套滑窗实现。
- * 计数在进程内存，重启清零；只防前端重复打爆上游，不做精细配额。
+ * 浏览器接口限流：同一 IP 每分钟最多 N 次。
+ * 计数落 Postgres，重启不清零、多实例共用；只防前端重复打爆上游，不做精细配额。
  */
 @Injectable()
 export class ExplorerRateLimitGuard implements CanActivate {
-  private readonly limiter = new SlidingWindowLimiter(
-    MINUTE_MS,
-    env.explorer.rateLimitPerMinute,
-  );
+  constructor(private readonly counters: CounterService) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
     const response = context.switchToHttp().getResponse<Response>();
     const ip = getClientIp(request) || 'unknown';
-    const key = `explorer:${ip}`;
+    const key = `ip:${ip}`;
+    const now = Date.now();
 
-    const decision = this.limiter.peek(key);
-    if (!decision.allowed) {
-      response.setHeader('Retry-After', String(decision.retryAfterSeconds));
+    const hits = await this.counters.count(
+      CounterNamespace.ExplorerIp,
+      key,
+      MINUTE_MS,
+      now,
+    );
+    if (hits >= env.explorer.rateLimitPerMinute) {
+      const oldest = await this.counters.oldestEventAt(
+        CounterNamespace.ExplorerIp,
+        key,
+        MINUTE_MS,
+        now,
+      );
+      const retryAfter =
+        oldest === null
+          ? Math.ceil(MINUTE_MS / 1000)
+          : Math.max(1, Math.ceil((oldest + MINUTE_MS - now) / 1000));
+      response.setHeader('Retry-After', String(retryAfter));
       throw new HttpException(
         {
           error: {
             code: 'TOO_MANY_REQUESTS',
             message: `刷得太快了：同一网络每分钟最多打开 ${env.explorer.rateLimitPerMinute} 次区块浏览器接口，请 ${Math.max(
-              decision.retryAfterSeconds,
+              retryAfter,
               1,
             )} 秒后再试。`,
           },
@@ -47,7 +63,7 @@ export class ExplorerRateLimitGuard implements CanActivate {
       );
     }
 
-    this.limiter.hit(key);
+    await this.counters.record(CounterNamespace.ExplorerIp, key);
     return true;
   }
 }

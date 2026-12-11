@@ -163,3 +163,27 @@ export const billShareLink = pgTable(
     index('idx_bill_share_link_expires_at').on(table.expiresAt),
   ],
 );
+
+/**
+ * 通用事件计数表：限流计数、API key 分钟配额、站点 429、登录锁定、
+ * 上游样本与 429 全部落这一张表，按 namespace + bucket_key + 时间窗聚合，
+ * 重启不清零、多实例共用。meta 存可选结构化附带信息（如样本耗时、是否成功）。
+ */
+export const counterEvent = pgTable(
+  'counter_event',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    namespace: varchar('namespace', { length: 32 }).notNull(),
+    bucketKey: varchar('bucket_key', { length: 191 }).notNull(),
+    eventAt: timestamptz('event_at').notNull().defaultNow(),
+    meta: jsonb('meta'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('idx_counter_event_ns_bucket_at').on(
+      table.namespace,
+      table.bucketKey,
+      table.eventAt,
+    ),
+  ],
+);

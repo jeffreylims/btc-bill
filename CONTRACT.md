@@ -498,7 +498,7 @@ GRAM 为账号链（与 `tron` / `sol` 同构）：金额字段为最小单位 n
 
 - 鉴权头：`Authorization: Bearer <key>`；平台预览网关会占用 `Authorization` 时可改用 `X-Api-Key: <key>`。
 - Key 格式：`bk_` + 24 字节 base64url（约 46 字符）；明文只在管理后台签发成功那一次返回，服务端只存 SHA-256 哈希与前缀 / 末位。
-- 带 key 请求：计入该 key 的「每分钟配额」（进程内滑动窗口）与「累计配额」（库内原子累加），`usedTotal` / `lastUsedAt` 同步更新；不占公开 `BillRateLimitGuard` 的 IP / 地址额度。
+- 带 key 请求：计入该 key 的「每分钟配额」（计数表滑动窗口，落 Postgres）与「累计配额」（库内原子累加），`usedTotal` / `lastUsedAt` 同步更新；不占公开 `BillRateLimitGuard` 的 IP / 地址额度。
 - 不带 key：完全跳过 key 计量，走既有 IP 30 次/分钟、地址 20 次/小时公开限流，两套计数互不抵扣。
 - 超配额：`429`，错误体 `TOO_MANY_REQUESTS`，带 `Retry-After`，不返回账单内容。每分钟超额文案「这把 API key 每分钟最多调用 N 次，请 X 秒后再试。」；累计超额文案「这把 API key 的累计调用额度（N 次）已用完，请联系管理员调整额度或签发新的 key。」
 - Key 不存在或已吊销：`401`，错误体 `UNAUTHORIZED`；不存在时「API key 无效，请检查 Authorization: Bearer 里的 key」，已吊销时「这把 API key 已失效，请向管理员申请新的 key」。

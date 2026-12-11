@@ -119,6 +119,16 @@ export const SCHEMA_STATEMENTS: string[] = [
     ON api_key (key_hash)`,
   `CREATE INDEX IF NOT EXISTS idx_api_key_revoked
     ON api_key (revoked)`,
+  `CREATE TABLE IF NOT EXISTS counter_event (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    namespace varchar(32) NOT NULL,
+    bucket_key varchar(191) NOT NULL,
+    event_at timestamptz(6) NOT NULL DEFAULT now(),
+    meta jsonb,
+    _created_at timestamptz(6) NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_counter_event_ns_bucket_at
+    ON counter_event (namespace, bucket_key, event_at)`,
 ];
 
 export type AdminSeedStatus = 'created' | 'exists' | 'password_missing';

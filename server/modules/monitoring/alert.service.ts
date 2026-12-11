@@ -100,7 +100,7 @@ export class AlertService implements OnModuleInit, OnModuleDestroy {
     }
     this.evaluating = true;
     try {
-      const collected = this.metrics.collect();
+      const collected = await this.metrics.collect();
       const events: MonitorAlertEvent[] = [];
       for (const source of collected.sources) {
         const reasons = this.metrics.evaluateReasons(source);

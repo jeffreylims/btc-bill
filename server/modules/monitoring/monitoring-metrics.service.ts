@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 
 import { env } from '@server/common/config/env';
 import {
-  LOGIN_LOCKOUT_COUNTER,
-  SITE_RATE_LIMIT_COUNTER,
-  runtimeCounters,
-} from '@server/common/utils/runtime-counters';
+  COUNTER_TOTAL_KEY,
+  CounterNamespace,
+  CounterService,
+} from '@server/common/counter/counter.service';
 import { UpstreamHealthService } from '@server/modules/upstream/upstream-health.service';
 import type { SourceWindowMetrics } from '@server/modules/upstream/upstream-health.service';
 import { UPSTREAM_SOURCE_LIST } from '@server/modules/upstream/upstream.sources';
@@ -38,7 +38,10 @@ export interface CollectedMetrics {
 
 @Injectable()
 export class MonitoringMetricsService {
-  constructor(private readonly health: UpstreamHealthService) {}
+  constructor(
+    private readonly health: UpstreamHealthService,
+    private readonly counters: CounterService,
+  ) {}
 
   windowMs(): number {
     return env.monitoring.windowMinutes * 60_000;
@@ -54,13 +57,19 @@ export class MonitoringMetricsService {
   }
 
   /** 原始指标：不含告警态，供告警评估与只读接口共用 */
-  collect(): CollectedMetrics {
+  async collect(): Promise<CollectedMetrics> {
     const windowMs = this.windowMs();
-    const metrics = this.health.windowMetrics(windowMs);
-    const siteByChain = runtimeCounters.countBySuffix(
-      SITE_RATE_LIMIT_COUNTER,
+    const metrics = await this.health.windowMetrics(windowMs);
+    const grouped = await this.counters.countGrouped(
+      CounterNamespace.Site429,
       windowMs,
     );
+    const siteByChain: Record<string, number> = {};
+    for (const [chain, hits] of Object.entries(grouped)) {
+      if (chain !== COUNTER_TOTAL_KEY) {
+        siteByChain[chain] = hits;
+      }
+    }
     const sources: MonitorSourceMetric[] = metrics.map(
       (item: SourceWindowMetrics) => {
         const def = UPSTREAM_SOURCE_LIST.find(
@@ -87,6 +96,19 @@ export class MonitoringMetricsService {
       },
     );
 
+    const [siteTotal, loginLockout] = await Promise.all([
+      this.counters.count(
+        CounterNamespace.Site429,
+        COUNTER_TOTAL_KEY,
+        windowMs,
+      ),
+      this.counters.count(
+        CounterNamespace.LoginLockout,
+        COUNTER_TOTAL_KEY,
+        windowMs,
+      ),
+    ]);
+
     return {
       generatedAt: new Date().toISOString(),
       thresholds: this.thresholds(),
@@ -95,10 +117,10 @@ export class MonitoringMetricsService {
         smtpConfigured: env.monitoring.smtp !== null,
       },
       siteRateLimit: {
-        total: runtimeCounters.count(SITE_RATE_LIMIT_COUNTER, windowMs),
+        total: siteTotal,
         byChain: siteByChain,
       },
-      loginLockout: runtimeCounters.count(LOGIN_LOCKOUT_COUNTER, windowMs),
+      loginLockout,
       sources,
     };
   }

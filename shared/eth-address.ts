@@ -61,7 +61,7 @@ export function checkEthAddress(
   if (isMixedCase(body) && checksumMismatchIndex(body) !== -1) {
     return {
       ok: false,
-      message: `${label} 地址的大小写校验位对不上，多半是抄错了一个字符；也可以改用全小写地址`,
+      message: `${label} 地址校验位不对，可能抄错一位；也可以改用全小写地址`,
     };
   }
   return { ok: true, address: trimmed.toLowerCase() };

@@ -92,7 +92,7 @@ export class UpstreamRequestService {
 
     if (this.health.isFaulted(options.sourceId)) {
       const durationMs = Date.now() - startedAt;
-      this.health.recordFailure(
+      await this.health.recordFailure(
         options.sourceId,
         durationMs,
         '本地故障注入：模拟上游不可用',
@@ -126,7 +126,7 @@ export class UpstreamRequestService {
           }),
         );
         const durationMs = Date.now() - startedAt;
-        this.health.recordSuccess(options.sourceId, durationMs);
+        await this.health.recordSuccess(options.sourceId, durationMs);
         this.context.recordCall({
           sourceId: options.sourceId,
           ok: true,
@@ -143,7 +143,7 @@ export class UpstreamRequestService {
           ? (error.response?.status ?? null)
           : null;
         if (lastStatus !== null) {
-          this.health.recordUpstreamStatus(options.sourceId, lastStatus);
+          await this.health.recordUpstreamStatus(options.sourceId, lastStatus);
         }
         lastKind = isAxiosError(error)
           ? error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
@@ -179,7 +179,7 @@ export class UpstreamRequestService {
     }
 
     const durationMs = Date.now() - startedAt;
-    this.health.recordFailure(
+    await this.health.recordFailure(
       options.sourceId,
       durationMs,
       `${lastKind}${lastStatus === null ? '' : ` ${lastStatus}`}`,

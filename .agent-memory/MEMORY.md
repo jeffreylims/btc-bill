@@ -51,7 +51,7 @@
 ## 上游抗故障与演练
 
 - 全部上游请求走 `server/modules/upstream/upstream-request.service.ts`：8s 超时、失败退避重试 1 次（400ms）、同源连续 5 次失败熔断 60s、60s 后半开探测；各链 service 不再自建超时/重试。
-- 健康统计在进程内存（1 小时窗口、样本 2000 上限），devServer 重启即清零；因此演练前不要改代码，否则进程重启会让熔断与缓存状态丢失。
+- 健康统计的样本成功率 / P95 / 上游 429 落 Postgres `counter_event` 计数表（1 小时窗口，重启不清零、多实例共用）；熔断连续失败计数、熔断时间戳、半开探测占位等实时并发状态仍在进程内存，进程重启会丢失这部分熔断态与缓存。
 - 演练开关 `POST /api/admin/v1/upstream/fault` 在**发请求前**直接短路成 503（不进入重试循环），所以它验证得到熔断、缓存兜底、降级文案，验证不到「退避重试」分支。
 - 故障开启后必须先预热同一地址再连打 5 次 `?refresh=1` 才会熔断：不带 refresh 时前 60s 会命中新鲜缓存，返回 `stale=false`，看起来像「演练没生效」。
 - 释放演练（`down=false`）会重置熔断状态，下一次请求直接走真实上游；想要「半开探测自动恢复」证据，要在释放前先看一次 `half-open` 快照，释放后正常请求即回 `closed`。
@@ -116,7 +116,7 @@
 
 ## 对外 API key 与后台 token 鉴权
 
-- `api_key` 表只存 `key_hash`（SHA-256 唯一）+ `key_prefix` / `key_suffix`（拼成 `前缀…末四位` 展示），明文 `bk_` + 24 字节 base64url 只在 `POST /api/admin/v1/api-keys` 返回一次；配额分「每分钟」（进程内滑动窗口）与「累计」（DB 原子累加），`quotaTotal=0` 表示不限。
+- `api_key` 表只存 `key_hash`（SHA-256 唯一）+ `key_prefix` / `key_suffix`（拼成 `前缀…末四位` 展示），明文 `bk_` + 24 字节 base64url 只在 `POST /api/admin/v1/api-keys` 返回一次；配额分「每分钟」（计数表滑动窗口，落 Postgres）与「累计」（DB 原子累加），`quotaTotal=0` 表示不限。
 - 公开接口挂 `ApiKeyGuard`：带 key 走 key 配额并跳过 `BillRateLimitGuard`；不带 key 完全不计 key 配额、仍走 IP 30/分钟 + 地址 20/小时。超配额 429 分「分钟超额（带 X 秒后重试）」与「累计额度用完」两句；key 不存在 401「API key 无效」、吊销 401「这把 API key 已失效」。
 - 平台预览网关会占用/复写 `Authorization`，所以后台与 API key 都额外接受 `X-Admin-Token` / `X-Api-Key` 备用头；前端后台请求同时带 `Authorization: Bearer` 与 `X-Admin-Token`，只靠 Bearer 在预览里会被网关打断。
 - 后台鉴权已从 Cookie 改为 Bearer 会话 token（localStorage 存储，守卫比对 `btc_admin_session.token_hash`）；改密会删除全部旧会话并换发新 token，强制改密期间旧 token 立即失效。后台不再写 Cookie，与公开站 Cookie 体系无关。

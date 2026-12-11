@@ -26,6 +26,7 @@ test('校验位错误拒绝并给出人话提示', () => {
   assert.equal(result.ok, false);
   if (result.ok === false) {
     assert.match(result.message, /校验位/u);
+    assert.match(result.message, /抄错一位/u);
     assert.doesNotMatch(result.message, /undefined|NaN/u);
   }
 });

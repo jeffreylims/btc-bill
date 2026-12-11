@@ -8,7 +8,7 @@ import { AlertService } from './alert.service';
 import { AlertNotifierService } from './alert-notifier.service';
 import { MonitoringMetricsService } from './monitoring-metrics.service';
 
-/** 监控指标只读接口：后台会话鉴权，仅展示进程内内存统计 */
+/** 监控指标只读接口：后台会话鉴权，统计来自 Postgres 计数表 */
 @Controller('api/admin/v1/monitor')
 @UseGuards(AdminSessionGuard)
 export class MonitorController {
@@ -20,8 +20,8 @@ export class MonitorController {
 
   @Get('metrics')
   @AllowPendingPassword()
-  getMetrics(): MonitorMetricsSnapshot {
-    const collected = this.metrics.collect();
+  async getMetrics(): Promise<MonitorMetricsSnapshot> {
+    const collected = await this.metrics.collect();
     return {
       generatedAt: collected.generatedAt,
       thresholds: collected.thresholds,
@@ -30,7 +30,7 @@ export class MonitorController {
       siteRateLimit: collected.siteRateLimit,
       loginLockout: {
         count: collected.loginLockout,
-        source: 'admin_login_attempt（后台登录失败锁定，按用户名维度，进程内累计）',
+        source: 'admin_login_attempt（后台登录失败锁定，按用户名维度，计数表累计）',
       },
       recentAlerts: this.alerts.recentAlerts(),
     };

@@ -13,6 +13,10 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import { APP_DB } from '@server/database/db.module';
 import type { AppDatabase } from '@server/database/db.module';
 import { apiKey } from '@server/database/tables';
+import {
+  CounterNamespace,
+  CounterService,
+} from '@server/common/counter/counter.service';
 import { AdminAuditService } from '@server/modules/admin-audit/admin-audit.service';
 import type {
   AdminApiKeySummary,
@@ -23,7 +27,6 @@ import type {
 import type { ApiKeyContext } from './api-key.types';
 
 const MINUTE_MS = 60_000;
-const MAX_TRACKED_KEYS = 2000;
 const KEY_PREFIX = 'bk_';
 const KEY_PREFIX_LENGTH = 11;
 const KEY_SUFFIX_LENGTH = 4;
@@ -52,12 +55,10 @@ const quotaError = (message: string): HttpException =>
 
 @Injectable()
 export class ApiKeyService {
-  /** 每分钟配额走进程内滑动窗口，累计配额与最后使用时间落库 */
-  private readonly buckets = new Map<string, number[]>();
-
   constructor(
     @Inject(APP_DB) private readonly db: AppDatabase,
     private readonly auditService: AdminAuditService,
+    private readonly counters: CounterService,
   ) {}
 
   async list(): Promise<AdminApiKeySummary[]> {
@@ -123,7 +124,6 @@ export class ApiKeyService {
       .update(apiKey)
       .set({ revoked: true, revokedAt: now, updatedAt: now })
       .where(eq(apiKey.id, id));
-    this.buckets.delete(id);
     await this.auditService.record({
       action: 'api_key_revoke',
       actor,
@@ -154,7 +154,7 @@ export class ApiKeyService {
       );
     }
 
-    const waitSeconds = this.peekMinuteQuota(row.id, row.quotaPerMinute);
+    const waitSeconds = await this.peekMinuteQuota(row.id, row.quotaPerMinute);
     if (waitSeconds !== null) {
       response.setHeader('Retry-After', String(waitSeconds));
       throw quotaError(
@@ -186,7 +186,7 @@ export class ApiKeyService {
       );
     }
 
-    this.hitMinuteQuota(row.id);
+    await this.hitMinuteQuota(row.id);
     return {
       id: row.id,
       name: row.name,
@@ -196,32 +196,32 @@ export class ApiKeyService {
     };
   }
 
-  private peekMinuteQuota(
+  private async peekMinuteQuota(
     keyId: string,
     limit: number,
-  ): number | null {
+  ): Promise<number | null> {
     const now = Date.now();
-    const hits = (this.buckets.get(keyId) ?? []).filter(
-      (stamp: number) => now - stamp < MINUTE_MS,
+    const hits = await this.counters.count(
+      CounterNamespace.ApiKeyMinute,
+      keyId,
+      MINUTE_MS,
+      now,
     );
-    this.buckets.set(keyId, hits);
-    if (hits.length < limit) {
+    if (hits < limit) {
       return null;
     }
-    const oldest = hits[0] ?? now;
-    return Math.max(1, Math.ceil((oldest + MINUTE_MS - now) / 1000));
+    const oldest = await this.counters.oldestEventAt(
+      CounterNamespace.ApiKeyMinute,
+      keyId,
+      MINUTE_MS,
+      now,
+    );
+    const boundary = oldest ?? now;
+    return Math.max(1, Math.ceil((boundary + MINUTE_MS - now) / 1000));
   }
 
-  private hitMinuteQuota(keyId: string): void {
-    const hits = this.buckets.get(keyId) ?? [];
-    hits.push(Date.now());
-    if (this.buckets.size > MAX_TRACKED_KEYS && !this.buckets.has(keyId)) {
-      const oldestKey = this.buckets.keys().next().value;
-      if (typeof oldestKey === 'string') {
-        this.buckets.delete(oldestKey);
-      }
-    }
-    this.buckets.set(keyId, hits);
+  private async hitMinuteQuota(keyId: string): Promise<void> {
+    await this.counters.record(CounterNamespace.ApiKeyMinute, keyId);
   }
 
   private hashKey(key: string): string {
