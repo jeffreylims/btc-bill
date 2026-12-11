@@ -275,14 +275,12 @@ const HomeContent = ({ chains }: HomeContentProps) => {
   return (
     <div className="rise mx-auto w-full max-w-[980px] pb-4">
       <section>
-        <div className="flex items-center gap-2.5">
-          <span className="size-1.5 rounded-full bg-primary" />
-          <p className="text-[11px] font-semibold tracking-[0.14em] text-primary">
-            {activeChain.eyebrow}
-          </p>
+        <div className="flex items-center gap-2">
+          <span className="h-2.5 w-[2px] bg-primary" />
+          <p className="eyebrow text-primary">{activeChain.eyebrow}</p>
         </div>
 
-        <h1 className="font-display mt-5 max-w-[760px] text-[39px] font-semibold leading-[1.08] md:text-[56px]">
+        <h1 className="font-display mt-5 max-w-[760px] text-[34px] font-semibold leading-[1.15] sm:text-[44px] md:text-[56px]">
           打钱之前，
           <br />
           <span className="text-primary">先把地址看懂。</span>
@@ -291,7 +289,7 @@ const HomeContent = ({ chains }: HomeContentProps) => {
           {activeChain.intro}
         </p>
 
-        <div className="surface-float mt-9 p-4 md:p-6">
+        <div className="sheet mt-9 p-4 md:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <p className="eyebrow">选择网络</p>
             <p className="text-[11px] text-muted-foreground">
@@ -309,14 +307,14 @@ const HomeContent = ({ chains }: HomeContentProps) => {
             />
           </div>
 
-          <form className="mt-5" onSubmit={handleSubmit} noValidate>
+          <form className="rule mt-3 pt-3" onSubmit={handleSubmit} noValidate>
             <label
               htmlFor="chain-address"
               className="mb-2 block px-1 text-xs font-medium text-foreground"
             >
               {activeChain.addressLabel}
             </label>
-            <div className="flex flex-col gap-2 rounded-[20px] bg-secondary/80 p-2 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative min-w-0 flex-1">
                 <Wallet className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -337,16 +335,14 @@ const HomeContent = ({ chains }: HomeContentProps) => {
                         : undefined
                   }
                   className={cn(
-                    'tnum h-12 rounded-[15px] bg-transparent pl-11 pr-4 text-[13px] shadow-none hover:bg-transparent focus-visible:bg-card',
-                    !activeChain.available &&
-                      'text-muted-foreground',
+                    'tnum h-10 pl-11 pr-4 text-[13px]',
+                    !activeChain.available && 'text-muted-foreground',
                   )}
                 />
               </div>
               <Button
                 type="submit"
-                size="lg"
-                className="h-12 shrink-0 rounded-[15px] px-6"
+                className="h-10 shrink-0 px-5"
                 disabled={isSubmitting}
                 variant={activeChain.available ? 'default' : 'secondary'}
               >
@@ -370,7 +366,7 @@ const HomeContent = ({ chains }: HomeContentProps) => {
               {activeChain.addressHints.map((hint) => (
                 <span
                   key={hint.prefix}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-[11px] text-muted-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-[2px] border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
                 >
                   <b className="tnum font-semibold text-foreground">
                     {hint.prefix}
@@ -406,26 +402,24 @@ const HomeContent = ({ chains }: HomeContentProps) => {
           )}
         </div>
 
-        <div className="mt-10 grid gap-7 border-t border-border/70 pt-8 sm:grid-cols-3 sm:gap-6">
+        <div className="mt-10 grid gap-6 border-t border-border pt-6 sm:grid-cols-3">
           {CHECK_PARTS.map((part, index) => (
-            <div key={part.title} className="flex gap-3.5 sm:block">
-              <span className="tnum flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-secondary text-[11px] font-semibold text-primary sm:mb-4">
-                0{index + 1}
-              </span>
-              <div>
-                <p className="flex items-center gap-1.5 text-[13px] font-semibold">
-                  <part.icon className="size-3.5 text-primary" />
-                  {part.title}
-                </p>
-                <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                  {part.description}
-                </p>
-              </div>
+            <div key={part.title}>
+              <p className="flex items-baseline gap-2 text-[14px] font-semibold">
+                <span className="tnum text-[11px] text-primary">
+                  0{index + 1}
+                </span>
+                <part.icon className="size-4 shrink-0 translate-y-0.5 text-muted-foreground" />
+                {part.title}
+              </p>
+              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                {part.description}
+              </p>
             </div>
           ))}
         </div>
 
-        <div className="mt-8 flex items-start gap-3 rounded-[18px] bg-secondary/70 px-4 py-4">
+        <div className="sheet mt-8 flex items-start gap-3 px-4 py-4">
           <Info className="mt-0.5 size-4 shrink-0 text-primary" />
           <div className="space-y-1.5 text-[11px] leading-5 text-muted-foreground">
             <p className="text-xs font-medium text-foreground">

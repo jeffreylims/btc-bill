@@ -2,6 +2,7 @@ import type {
   ChainBillView,
   ViewMonthCell,
   ViewMonthColumn,
+  ViewMonthRow,
 } from '@shared/api.interface';
 import { cn } from '@/lib/utils';
 
@@ -11,7 +12,14 @@ interface BillViewMonthlyProps {
   view: ChainBillView;
 }
 
-const Cell = ({
+const alignClass = (column: ViewMonthColumn): string =>
+  column.align === 'right'
+    ? 'text-right'
+    : column.align === 'center'
+      ? 'text-center'
+      : 'text-left';
+
+const MonthCell = ({
   column,
   cell,
   strong,
@@ -20,20 +28,8 @@ const Cell = ({
   cell: ViewMonthCell | undefined;
   strong?: boolean;
 }) => (
-  <div
-    className={cn(
-      'min-w-0 lg:flex-1',
-      column.align === 'right'
-        ? 'text-right'
-        : column.align === 'center'
-          ? 'text-center'
-          : 'text-left',
-    )}
-  >
-    <p className="text-[10px] text-muted-foreground lg:hidden">
-      {column.label}
-    </p>
-    <p
+  <td className={cn('py-2.5 pl-3 first:pl-0', alignClass(column))}>
+    <span
       className={cn(
         'tnum break-all text-[11px] leading-5',
         strong ? 'font-semibold' : 'font-medium',
@@ -41,96 +37,106 @@ const Cell = ({
       )}
     >
       {cell?.display ?? '—'}
-    </p>
+    </span>
     {cell?.note ? (
-      <p className="text-[10px] leading-4 text-muted-foreground">
+      <span className="mt-0.5 block text-[10px] leading-4 text-muted-foreground">
         {cell.note}
-      </p>
+      </span>
     ) : null}
+  </td>
+);
+
+const MonthTable = ({
+  monthly,
+  columns,
+  rows,
+  total,
+}: {
+  monthly: ChainBillView['monthly'];
+  columns: ViewMonthColumn[];
+  rows: ViewMonthRow[];
+  total: ViewMonthRow | null;
+}) => (
+  <div className="-mx-1 overflow-x-auto px-1">
+    <table className="w-full min-w-[520px] border-collapse">
+      <thead>
+        <tr className="border-b border-border">
+          {columns.map((column) => (
+            <th
+              key={column.key}
+              className={cn(
+                'whitespace-nowrap pb-1.5 pl-3 text-[10px] font-medium text-muted-foreground first:pl-0',
+                alignClass(column),
+              )}
+            >
+              {column.label}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key} className="border-b border-border/60">
+            {columns.map((column) => (
+              <MonthCell
+                key={column.key}
+                column={column}
+                cell={row.cells[column.key]}
+              />
+            ))}
+          </tr>
+        ))}
+        {total ? (
+          <tr className="border-t border-border bg-muted/50">
+            {columns.map((column) => (
+              <MonthCell
+                key={column.key}
+                column={column}
+                cell={total.cells[column.key]}
+                strong
+              />
+            ))}
+          </tr>
+        ) : null}
+      </tbody>
+    </table>
+    <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
+      {monthly.note}
+    </p>
   </div>
 );
 
 const BillViewMonthly = ({ view }: BillViewMonthlyProps) => {
   const monthly = view.monthly;
+
   return (
-    <section className="surface-card p-5 md:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h3 className="text-[14px] font-semibold tracking-[-0.01em]">
-            {monthly.title}
-          </h3>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {monthly.subtitle}
-          </p>
-        </div>
-        <p className="text-[10px] text-muted-foreground">
+    <section className="pt-7">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border pb-2.5">
+        <h3 className="font-display text-[15px] font-semibold">
+          {monthly.title}
+        </h3>
+        <p className="tnum text-[11px] text-muted-foreground">
           {monthly.summaryText}
         </p>
       </div>
+      <p className="mt-2 text-[11px] leading-5 text-muted-foreground">
+        {monthly.subtitle}
+      </p>
 
       {monthly.rows.length === 0 ? (
-        <p className="mt-4 text-[11px] text-muted-foreground">
+        <p className="mt-4 border border-dashed border-border px-4 py-4 text-[11px] text-muted-foreground">
           {monthly.emptyText}
         </p>
       ) : (
-        <>
-          <div
-            className="mt-4 hidden gap-3 border-b border-border/60 pb-2 lg:grid"
-            style={{
-              gridTemplateColumns: `repeat(${monthly.columns.length}, minmax(0, 1fr))`,
-            }}
-          >
-            {monthly.columns.map((column) => (
-              <p
-                key={column.key}
-                className={cn(
-                  'text-[10px] font-medium text-muted-foreground',
-                  column.align === 'right'
-                    ? 'text-right'
-                    : column.align === 'center'
-                      ? 'text-center'
-                      : 'text-left',
-                )}
-              >
-                {column.label}
-              </p>
-            ))}
-          </div>
-          <div className="divide-y divide-border/50">
-            {monthly.rows.map((row) => (
-              <div
-                key={row.key}
-                className="grid grid-cols-2 gap-3 py-3 lg:flex"
-              >
-                {monthly.columns.map((column) => (
-                  <Cell
-                    key={column.key}
-                    column={column}
-                    cell={row.cells[column.key]}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-          {monthly.total ? (
-            <div
-              className="mt-1 grid grid-cols-2 gap-3 rounded-[14px] bg-secondary/45 px-3 py-3 lg:flex"
-            >
-              {monthly.columns.map((column) => (
-                <Cell
-                  key={column.key}
-                  column={column}
-                  cell={monthly.total?.cells[column.key]}
-                  strong
-                />
-              ))}
-            </div>
-          ) : null}
-        </>
+        <div className="mt-3">
+          <MonthTable
+            monthly={monthly}
+            columns={monthly.columns}
+            rows={monthly.rows}
+            total={monthly.total}
+          />
+        </div>
       )}
-      <p className="mt-4 border-t border-dashed border-border/60 pt-3 text-[10px] leading-5 text-muted-foreground">
-        {monthly.note}
-      </p>
     </section>
   );
 };

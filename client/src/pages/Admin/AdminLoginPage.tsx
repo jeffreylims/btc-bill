@@ -33,9 +33,9 @@ type LoginValues = z.infer<typeof loginSchema>;
 
 const AdminLoginSkeleton = () => (
   <div className="flex min-h-screen items-center justify-center bg-background px-5 py-10">
-    <div className="surface-float w-full max-w-[420px] p-6 md:p-8">
+    <div className="sheet w-full max-w-[400px] p-6 md:p-8">
       <div className="flex items-center gap-3">
-        <Skeleton className="size-10 rounded-[13px]" />
+        <Skeleton className="size-10 rounded-[4px]" />
         <div className="space-y-2">
           <Skeleton className="h-2.5 w-16" />
           <Skeleton className="h-4 w-24" />
@@ -43,10 +43,10 @@ const AdminLoginSkeleton = () => (
       </div>
       <Skeleton className="mt-5 h-3 w-full" />
       <Skeleton className="mt-2 h-3 w-3/4" />
-      <div className="mt-6 space-y-4 border-t border-border/60 pt-6">
-        <Skeleton className="h-11 w-full rounded-[12px]" />
-        <Skeleton className="h-11 w-full rounded-[12px]" />
-        <Skeleton className="h-11 w-full rounded-[12px]" />
+      <div className="rule mt-6 space-y-4 pt-6">
+        <Skeleton className="h-10 w-full rounded-[4px]" />
+        <Skeleton className="h-10 w-full rounded-[4px]" />
+        <Skeleton className="h-10 w-full rounded-[4px]" />
       </div>
     </div>
   </div>
@@ -94,9 +94,9 @@ const AdminLoginPage = () => {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <div className="flex flex-1 items-center justify-center px-5 py-10 md:px-8">
-        <div className="surface-float rise w-full max-w-[420px] p-6 md:p-8">
+        <div className="sheet rise w-full max-w-[400px] p-6 md:p-8">
           <div className="flex items-center gap-3">
-            <BrandMark className="size-10 rounded-[13px]" />
+            <BrandMark className="size-10 rounded-[4px]" />
             <div className="min-w-0">
               <p className="eyebrow">管理后台</p>
               <h1 className="font-display mt-1 text-[18px] font-semibold leading-tight tracking-tight">
@@ -105,11 +105,11 @@ const AdminLoginPage = () => {
             </div>
           </div>
 
-          <p className="mt-5 text-[12px] leading-6 text-muted-foreground">
+          <p className="mt-5 text-[12px] leading-[1.75] text-muted-foreground">
             这里汇总前台发生的匿名地址查询，方便核对使用情况；只记录地址、查询时间与收付汇总，不涉及查询人身份。
           </p>
 
-          <div className="mt-6 border-t border-border/60 pt-6">
+          <div className="rule mt-6 pt-6">
             <Form {...form}>
               <form
                 noValidate
@@ -121,14 +121,14 @@ const AdminLoginPage = () => {
                   name="username"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-[12px]">
+                      <FormLabel className="text-[11px] text-muted-foreground">
                         管理员账号
                       </FormLabel>
                       <FormControl>
                         <Input
                           autoComplete="username"
                           placeholder="请输入账号"
-                          className="h-11 rounded-[12px] text-[13px]"
+                          className="h-10 text-[13px]"
                           {...field}
                         />
                       </FormControl>
@@ -142,7 +142,7 @@ const AdminLoginPage = () => {
                   name="password"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-[12px]">
+                      <FormLabel className="text-[11px] text-muted-foreground">
                         口令
                       </FormLabel>
                       <FormControl>
@@ -150,7 +150,7 @@ const AdminLoginPage = () => {
                           type="password"
                           autoComplete="current-password"
                           placeholder="请输入口令"
-                          className="h-11 rounded-[12px] text-[13px]"
+                          className="h-10 text-[13px]"
                           {...field}
                         />
                       </FormControl>
@@ -162,7 +162,7 @@ const AdminLoginPage = () => {
                 {submitError ? (
                   <div
                     role="alert"
-                    className="flex items-start gap-2 rounded-[14px] bg-status-expense-soft px-3 py-2.5 text-[12px] leading-5 text-status-expense"
+                    className="flex items-start gap-2 rounded-[4px] border border-primary/30 bg-primary/5 px-3 py-2.5 text-[12px] leading-5 text-primary"
                   >
                     <LockKeyhole className="mt-0.5 size-3.5 shrink-0" />
                     <span>{submitError}</span>
@@ -171,7 +171,7 @@ const AdminLoginPage = () => {
 
                 <Button
                   type="submit"
-                  className="h-11 w-full rounded-[12px] text-[13px] font-medium"
+                  className="h-10 w-full rounded-[4px] text-[13px] font-medium"
                   disabled={loginMutation.isPending}
                 >
                   {loginMutation.isPending
@@ -182,7 +182,7 @@ const AdminLoginPage = () => {
             </Form>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4 text-[11px] text-muted-foreground">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-[11px] text-muted-foreground">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"

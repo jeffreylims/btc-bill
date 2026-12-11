@@ -161,7 +161,7 @@ const ChainSelector = ({
   <div
     role="radiogroup"
     aria-label="选择区块链"
-    className="flex flex-wrap gap-2"
+    className="flex flex-wrap gap-1.5"
   >
     {chains.map((option: ChainConfig) => {
       const chainId = option.key;
@@ -176,17 +176,17 @@ const ChainSelector = ({
           onClick={() => onChange(chainId)}
           title={`${option.name}（${option.fullName}，${option.symbol}）`}
           className={cn(
-            'flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-left transition-all duration-200',
-            'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/15',
+            'flex min-h-9 shrink-0 items-center gap-2 rounded-[4px] border px-3 py-1.5 text-left transition-colors duration-200',
+            'focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-ring/25',
             selected
-              ? 'border-primary bg-primary text-primary-foreground shadow-[0_2px_8px_hsl(170_46%_20%_/_0.18)]'
-              : 'border-transparent bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground',
+              ? 'border-primary bg-primary text-primary-foreground'
+              : 'border-border bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground',
           )}
         >
           <ChainIcon
             chain={chainId}
             className={cn(
-              'size-[18px] shrink-0',
+              'size-4 shrink-0',
               selected ? 'text-primary-foreground' : 'text-muted-foreground',
             )}
           />
@@ -195,14 +195,14 @@ const ChainSelector = ({
           </span>
           <span
             className={cn(
-              'tnum text-[10px] leading-none',
-              selected ? 'text-primary-foreground/65' : 'text-muted-foreground/70',
+              'tnum text-[11px] leading-none',
+              selected ? 'text-primary-foreground/70' : 'text-muted-foreground/80',
             )}
           >
             {option.symbol}
           </span>
           {selected ? (
-            <Check className="size-3.5 text-primary-foreground/80" aria-hidden="true" />
+            <Check className="size-4 text-primary-foreground/80" aria-hidden="true" />
           ) : null}
         </button>
       );

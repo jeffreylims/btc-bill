@@ -1,7 +1,7 @@
 import type { ViewBadge } from '@shared/api.interface';
 import { cn } from '@/lib/utils';
 
-import { toneSoftClass } from './bill-tone';
+import { toneBorderClass, toneTextClass } from './bill-tone';
 
 interface BillBadgeProps {
   badge: ViewBadge;
@@ -10,8 +10,11 @@ interface BillBadgeProps {
 const BillBadge = ({ badge }: BillBadgeProps) => (
   <span
     className={cn(
-      'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium',
-      toneSoftClass[badge.tone],
+      'inline-flex items-center rounded-[2px] border px-1.5 py-[1px] text-[10px] leading-[1.4]',
+      toneBorderClass[badge.tone],
+      badge.tone === 'neutral'
+        ? 'text-muted-foreground'
+        : toneTextClass[badge.tone],
     )}
   >
     {badge.label}

@@ -9,11 +9,11 @@ export const toneTextClass: Record<ViewTone, string> = {
   neutral: 'text-foreground',
 };
 
-export const toneSoftClass: Record<ViewTone, string> = {
-  income: 'bg-status-income/10 text-status-income',
-  expense: 'bg-status-expense/10 text-status-expense',
-  self: 'bg-status-self/10 text-status-self',
-  pending: 'bg-status-pending/10 text-status-pending',
-  primary: 'bg-primary/10 text-primary',
-  neutral: 'bg-secondary text-muted-foreground',
+export const toneBorderClass: Record<ViewTone, string> = {
+  income: 'border-status-income/40',
+  expense: 'border-status-expense/30',
+  self: 'border-status-self/30',
+  pending: 'border-status-pending/30',
+  primary: 'border-primary/40',
+  neutral: 'border-border',
 };
