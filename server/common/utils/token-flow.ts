@@ -116,9 +116,29 @@ function estimateUsd(balanceAtomic: string, decimals: number, symbol: string): n
   return Math.round(amount * 100) / 100;
 }
 
-/** 组装单个持仓；人民币估值待行情汇率接入，本轮先随美元留空 */
-export function buildTokenAsset(raw: RawTokenBalance): TokenAsset {
+/** 汇率有效性：必须是正数有限数，否则人民币估值留空 */
+function isValidRate(rate: number | null | undefined): rate is number {
+  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0;
+}
+
+export interface BuildTokenAssetOptions {
+  /** 参考 USD/CNY 汇率；缺省或无效时人民币估值留空 */
+  usdCnyRate?: number | null;
+}
+
+/**
+ * 组装单个持仓。人民币估值只在有美元参考估值、且拿到有效汇率时折算；
+ * 非稳定币美元估值留空，人民币也一并留空，不用汇率反推。
+ */
+export function buildTokenAsset(
+  raw: RawTokenBalance,
+  options: BuildTokenAssetOptions = {},
+): TokenAsset {
   const usd = estimateUsd(raw.balanceAtomic, raw.decimals, raw.symbol);
+  const cny =
+    usd !== null && isValidRate(options.usdCnyRate)
+      ? Math.round(usd * options.usdCnyRate * 100) / 100
+      : null;
   return {
     contractAddress: raw.contractAddress.toLowerCase(),
     name: raw.name || raw.symbol,
@@ -127,7 +147,7 @@ export function buildTokenAsset(raw: RawTokenBalance): TokenAsset {
     balanceAtomic: toBigInt(raw.balanceAtomic).toString(),
     display: formatAtomic(toBigInt(raw.balanceAtomic), raw.decimals),
     usd,
-    cny: null,
+    cny,
     fiatNote: usd === null ? '代币价格暂未取到，估值仅供参考' : null,
   };
 }

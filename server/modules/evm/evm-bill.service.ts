@@ -32,6 +32,7 @@ import {
   emptyFlow,
   sortTokenAssets,
 } from '@server/common/utils/token-flow';
+import { FiatRateService } from '@server/common/fiat/fiat-rate.service';
 
 import { EvmReplayClient } from './evm-replay.client';
 import type { ReplayResult } from './evm-replay.client';
@@ -87,6 +88,7 @@ export class EvmBillService {
   constructor(
     private readonly upstream: UpstreamRequestService,
     private readonly upstreamContext: UpstreamContextService,
+    private readonly fiatRate: FiatRateService,
   ) {}
 
   async getAddressBill(
@@ -401,6 +403,9 @@ export class EvmBillService {
       classifyEvmTokenTx(tx, address),
     );
 
+    // 汇率取不到时返回 null，持仓人民币估值随之一并留空，不影响代币流水
+    const usdCnyRate = await this.fiatRate.getUsdCnyRate();
+
     const contracts = [
       ...new Set(
         rawTokenTxs.map((tx: RoutescanTokenTx) =>
@@ -420,13 +425,16 @@ export class EvmBillService {
           contract,
         ).catch(() => '0');
         const decimals = Number.parseInt(raw?.tokenDecimal ?? '0', 10);
-        return buildTokenAsset({
-          contractAddress: contract,
-          name: raw?.tokenName ?? raw?.tokenSymbol ?? '未知代币',
-          symbol: raw?.tokenSymbol ?? '?',
-          decimals: Number.isFinite(decimals) && decimals >= 0 ? decimals : 0,
-          balanceAtomic,
-        });
+        return buildTokenAsset(
+          {
+            contractAddress: contract,
+            name: raw?.tokenName ?? raw?.tokenSymbol ?? '未知代币',
+            symbol: raw?.tokenSymbol ?? '?',
+            decimals: Number.isFinite(decimals) && decimals >= 0 ? decimals : 0,
+            balanceAtomic,
+          },
+          { usdCnyRate },
+        );
       }),
     ).then((list) => list.filter((asset) => asset.balanceAtomic !== '0'));
 

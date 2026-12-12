@@ -44,7 +44,7 @@ type EvmAssembly = {
 };
 
 function makeService(): EvmAssembly {
-  return new EvmBillService({} as never, {} as never) as unknown as EvmAssembly;
+  return new EvmBillService({} as never, {} as never, {} as never) as unknown as EvmAssembly;
 }
 
 function tx(over: Partial<RoutescanTx> = {}): RoutescanTx {

@@ -156,7 +156,8 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - TRON 数据源：`https://api.trongrid.io`（TronGrid，免 key）；余额走 `/v1/accounts/{address}`，交易走 `/v1/accounts/{address}/transactions?only_confirmed=true&limit=50&order_by=block_timestamp,desc`，链顶走 `POST /wallet/getnowblock`。单请求 45s 超时，服务端缓存 60s；429 或 5xx 退避重试 2 次；HTTP 200 但 `success=false` / `Error` 也存在时按上游失败抛 503。
 - Solana 数据源：`https://solana-rpc.publicnode.com`（公共 RPC，免 key）；`getBalance` 取余额，`getSignaturesForAddress(limit=51)` 取签名，再逐笔 `getTransaction`（必须带 `maxSupportedTransactionVersion: 1`）。并发读取 5 笔，单请求 30s 超时，服务端缓存 60s；429 或 5xx 退避重试 2 次，最终失败抛 503，不返回空账单。
 - GRAM 数据源：TonCenter v3（`https://toncenter.com/api/v3`，免 key，无 key 约 1 RPS）；余额走 `/accountStates?address=0:hex`，交易走 `/transactions?account=0:hex&limit=51`（含 `in_msg` / `out_msgs` / `total_fees` / `description`），确认数用 `/masterchainInfo` 最新主链 seqno，取不到时用本批最高块高兜底。服务端缓存 60 秒，429 或 5xx 退避重试 2 次，最终失败抛 503，不返回空账单。
-- BTC 法币估值：BTC/USD 取 `https://mempool.space/api/v1/prices`，USD/CNY 取 `https://open.er-api.com/v6/latest/USD`，均免 key、公开可访问；服务端缓存 60s，失败结果缓存 30s 避免连续打外部接口；价格失败只隐藏估值，不影响账单响应。ETH 暂不做法币估值。
+- BTC 法币估值：BTC/USD 取 `https://mempool.space/api/v1/prices`，USD/CNY 取 `https://open.er-api.com/v6/latest/USD`，均免 key、公开可访问；服务端缓存 60s，失败结果缓存 30s 避免连续打外部接口；价格失败只隐藏估值，不影响账单响应。ETH 主币暂不做法币估值。
+- 代币法币估值：稳定币（USDT / USDC / DAI / BUSD / TUSD 等白名单）按 1 USD 参考，再经共享 `FiatRateService`（`server/common/fiat/`）取 USD/CNY 汇率折人民币；非稳定币美元估值留空，人民币不得用汇率反推；汇率取不到（`null` / 非正数）时人民币一并留空，只隐藏估值、不影响代币流水。汇率源可用 `FIAT_FX_URL` 覆盖，默认 `open.er-api.com`。
 - BTC 状态字段：coinbase 用 `vin[].is_coinbase === true`；RBF 信号用未确认交易任一 `vin[].sequence < 0xfffffffe`；未确认只用 `status.confirmed === false`。Esplora 不返回"已被替换 / 被丢弃 / 冲突"字段，界面不猜测这些状态。
 - ETH 状态字段：失败交易用 `isError === '1'` 或 `txreceipt_status === '0'` 判断；失败交易保留在明细里并标注，转账金额不计到账，但本地址支付的 gas 计入扣款。
 - BTC 账单本身不持久化；前台查询不落库，不记录地址、查询时间、账单内容或收付明细，也不导出历史查询名单；各链查询都不写查询记录，不使用插件。防滥用调用次数走通用 `counter_event` 短期计数窗口，到期自动清理。

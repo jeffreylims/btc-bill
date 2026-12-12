@@ -87,6 +87,60 @@ test('稳定币按 1 USD 估值，非稳定币估值留空', () => {
   assert.match(other.fiatNote ?? '', /价格暂未取到/);
 });
 
+test('有汇率时稳定币按 USD 折人民币；汇率无效或非稳定币则人民币留空', () => {
+  const usdt = buildTokenAsset(
+    {
+      contractAddress: '0xdac17',
+      name: 'Tether USD',
+      symbol: 'USDT',
+      decimals: 6,
+      balanceAtomic: '6000000',
+    },
+    { usdCnyRate: 6.692041 },
+  );
+  // 6 USDT × 6.692041 ≈ 40.15
+  assert.equal(usdt.usd, 6);
+  assert.equal(usdt.cny, 40.15);
+
+  const noRate = buildTokenAsset(
+    {
+      contractAddress: '0xdac17',
+      name: 'Tether USD',
+      symbol: 'USDT',
+      decimals: 6,
+      balanceAtomic: '1000000',
+    },
+    { usdCnyRate: null },
+  );
+  assert.equal(noRate.cny, null);
+
+  const zeroRate = buildTokenAsset(
+    {
+      contractAddress: '0xdac17',
+      name: 'Tether USD',
+      symbol: 'USDT',
+      decimals: 6,
+      balanceAtomic: '1000000',
+    },
+    { usdCnyRate: 0 },
+  );
+  assert.equal(zeroRate.cny, null);
+
+  // 非稳定币美元估值为空，人民币不得用汇率反推
+  const weth = buildTokenAsset(
+    {
+      contractAddress: '0xWETH',
+      name: 'Wrapped Ether',
+      symbol: 'WETH',
+      decimals: 18,
+      balanceAtomic: '1000000000000000000',
+    },
+    { usdCnyRate: 6.69 },
+  );
+  assert.equal(weth.usd, null);
+  assert.equal(weth.cny, null);
+});
+
 test('持仓按估值从高到低，估值为空按余额降序', () => {
   const low = buildTokenAsset({
     contractAddress: '0xa',
