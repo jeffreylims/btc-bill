@@ -14,6 +14,7 @@ import type {
 import { checkTonAddress, tonRawToFriendly } from '@shared/ton-address';
 import { GRAM_CHAIN_CONFIG } from '@server/modules/chain/chain.config';
 import { summarizeAccountMonths } from '@server/common/utils/account-summary';
+import { emptyFlow } from '@server/common/utils/token-flow';
 import {
   maskAddress,
   UpstreamContextService,
@@ -321,6 +322,7 @@ export class GramService {
       ).length,
       confirmedTxs: txs,
       monthlySummaries: summarizeAccountMonths(txs),
+      tokenFlow: emptyFlow('unavailable', GRAM_CHAIN_CONFIG.symbol),
       tipHeight: tipSeqno,
       tipLabel: '最新主区块',
       feeLabel: '费用',

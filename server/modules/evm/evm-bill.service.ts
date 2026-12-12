@@ -11,6 +11,8 @@ import type {
   EthMonthlySummary,
   EthTxItem,
   ReplayFailureInfo,
+  TokenFlow,
+  TokenTx,
 } from '@shared/api.interface';
 import { checkEthAddress } from '@shared/eth-address';
 import { UpstreamContextService } from '@server/modules/upstream/upstream-context.service';
@@ -21,8 +23,15 @@ import {
 import type {
   RoutescanProxyResponse,
   RoutescanResponse,
+  RoutescanTokenTx,
   RoutescanTx,
 } from '@server/modules/eth/routescan.types';
+import {
+  buildTokenAsset,
+  classifyEvmTokenTx,
+  emptyFlow,
+  sortTokenAssets,
+} from '@server/common/utils/token-flow';
 
 import { EvmReplayClient } from './evm-replay.client';
 import type { ReplayResult } from './evm-replay.client';
@@ -114,12 +123,15 @@ export class EvmBillService {
           this.fetchTransactions(profile, address),
           this.fetchTipHeight(profile),
         ]);
+        // 代币数据与主币隔离：代币拉取失败只标 unavailable，不拖垮主币账单
+        const tokenFlow = await this.fetchTokenFlow(profile, address);
         const bill = await this.buildBill(
           profile,
           address,
           balanceWei,
           rawTxs,
           tipHeight,
+          tokenFlow,
         );
         this.writeCache(cacheKey, bill);
         return bill;
@@ -300,8 +312,136 @@ export class EvmBillService {
     return data.result;
   }
 
-  private async fetchTipHeight(profile: EvmChainProfile): Promise<number> {
-    const { data } = await this.upstream.request<RoutescanProxyResponse>({
+  private async fetchTokenTxs(
+    profile: EvmChainProfile,
+    address: string,
+  ): Promise<RoutescanTokenTx[]> {
+    const { data } = await this.upstream.request<
+      RoutescanResponse<RoutescanTokenTx[] | string>
+    >({
+      sourceId: profile.sourceId,
+      params: this.buildParams(profile, {
+        module: 'account',
+        action: 'tokentx',
+        address,
+        page: 1,
+        offset: TX_LIMIT,
+        sort: 'desc',
+      }),
+      label: 'tokentx',
+    });
+    if (data.status === '0') {
+      if (data.message?.toLowerCase().includes('no transactions')) {
+        return [];
+      }
+      throw new ServiceUnavailableException(
+        this.failMessage(
+          profile,
+          `${profile.displayName}代币流水返回异常：${this.errorMessage(data)}`,
+        ),
+      );
+    }
+    this.assertAccountStatus(profile, data, `${profile.displayName}代币流水`);
+    if (!Array.isArray(data.result)) {
+      throw new ServiceUnavailableException(
+        `${profile.displayName}代币流水返回格式异常`,
+      );
+    }
+    return data.result;
+  }
+
+  private async fetchTokenBalance(
+    profile: EvmChainProfile,
+    address: string,
+    contract: string,
+  ): Promise<string> {
+    const { data } = await this.upstream.request<RoutescanResponse<string>>({
+      sourceId: profile.sourceId,
+      params: this.buildParams(profile, {
+        module: 'account',
+        action: 'tokenbalance',
+        contractaddress: contract,
+        address,
+        tag: 'latest',
+      }),
+      label: 'tokenbalance',
+    });
+    this.assertAccountStatus(profile, data, `${profile.displayName}代币余额`);
+    if (typeof data.result !== 'string') {
+      return '0';
+    }
+    try {
+      return BigInt(data.result).toString();
+    } catch {
+      return '0';
+    }
+  }
+
+  /**
+   * 组装代币持仓与流水。代币数据源失败只标 unavailable，主币账单照常返回；
+   * 空结果（地址确无代币）与取不到必须分开。
+   */
+  private async fetchTokenFlow(
+    profile: EvmChainProfile,
+    address: string,
+  ): Promise<TokenFlow> {
+    let rawTokenTxs: RoutescanTokenTx[];
+    try {
+      rawTokenTxs = await this.fetchTokenTxs(profile, address);
+    } catch (error: unknown) {
+      this.logger.warn(
+        `${profile.displayName}代币数据源不可用：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return emptyFlow('unavailable', profile.config.symbol);
+    }
+
+    const transactions = rawTokenTxs.map((tx: RoutescanTokenTx) =>
+      classifyEvmTokenTx(tx, address),
+    );
+
+    const contracts = [
+      ...new Set(
+        rawTokenTxs.map((tx: RoutescanTokenTx) =>
+          tx.contractAddress.toLowerCase(),
+        ),
+      ),
+    ];
+    const assets = await Promise.all(
+      contracts.map(async (contract: string) => {
+        const raw = rawTokenTxs.find(
+          (tx: RoutescanTokenTx) =>
+            tx.contractAddress.toLowerCase() === contract,
+        );
+        const balanceAtomic = await this.fetchTokenBalance(
+          profile,
+          address,
+          contract,
+        ).catch(() => '0');
+        const decimals = Number.parseInt(raw?.tokenDecimal ?? '0', 10);
+        return buildTokenAsset({
+          contractAddress: contract,
+          name: raw?.tokenName ?? raw?.tokenSymbol ?? '未知代币',
+          symbol: raw?.tokenSymbol ?? '?',
+          decimals: Number.isFinite(decimals) && decimals >= 0 ? decimals : 0,
+          balanceAtomic,
+        });
+      }),
+    ).then((list) => list.filter((asset) => asset.balanceAtomic !== '0'));
+
+    if (assets.length === 0 && transactions.length === 0) {
+      return emptyFlow('empty', profile.config.symbol);
+    }
+    return {
+      state: 'ok',
+      emptyText: '',
+      assets: sortTokenAssets(assets),
+      transactions,
+    };
+  }
+
+  private async fetchTipHeight(profile: EvmChainProfile): Promise<number> {    const { data } = await this.upstream.request<RoutescanProxyResponse>({
       sourceId: profile.sourceId,
       params: this.buildParams(profile, {
         module: 'proxy',
@@ -360,6 +500,7 @@ export class EvmBillService {
     balanceWei: string,
     rawTxs: RoutescanTx[],
     tipHeight: number,
+    tokenFlow: TokenFlow,
   ): Promise<EthAddressBill> {
     const sorted = [...rawTxs].sort(
       (a: RoutescanTx, b: RoutescanTx) =>
@@ -379,6 +520,7 @@ export class EvmBillService {
       failedCount: txs.filter((tx: EthTxItem) => tx.isError).length,
       confirmedTxs: txs,
       monthlySummaries: this.summarizeMonths(txs),
+      tokenFlow,
       tipHeight,
       generatedAt: new Date().toISOString(),
       source: profile.chain === 'bsc' ? 'bscscan' : 'routescan',

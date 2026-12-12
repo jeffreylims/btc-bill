@@ -14,6 +14,7 @@ import type {
 import { checkSolanaAddress } from '@shared/solana-address';
 import { SOLANA_CHAIN_CONFIG } from '@server/modules/chain/chain.config';
 import { summarizeAccountMonths } from '@server/common/utils/account-summary';
+import { emptyFlow } from '@server/common/utils/token-flow';
 import {
   maskAddress,
   UpstreamContextService,
@@ -446,6 +447,7 @@ export class SolanaService {
       ).length,
       confirmedTxs: txs,
       monthlySummaries: summarizeAccountMonths(txs),
+      tokenFlow: emptyFlow('unavailable', SOLANA_CHAIN_CONFIG.symbol),
       tipHeight: tipSlot,
       tipLabel: '最新槽位',
       feeLabel: '费用',

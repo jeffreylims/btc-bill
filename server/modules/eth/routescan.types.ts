@@ -32,3 +32,20 @@ export interface RoutescanTx {
   input?: string;
   contractAddress: string;
 }
+
+/** account/tokentx 返回的单笔代币转账记录 */
+export interface RoutescanTokenTx {
+  blockNumber: string;
+  timeStamp: string;
+  hash: string;
+  from: string;
+  to: string | null;
+  contractAddress: string;
+  tokenName: string;
+  tokenSymbol: string;
+  tokenDecimal: string;
+  value: string;
+  methodId?: string | null;
+  isError?: string;
+  txreceipt_status?: string;
+}

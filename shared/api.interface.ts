@@ -324,6 +324,8 @@ export interface EthAddressBill {
   failedCount: number;
   confirmedTxs: EthTxItem[];
   monthlySummaries: EthMonthlySummary[];
+  /** 代币持仓与流水；主币余额 / 到账 / 扣款不含代币 */
+  tokenFlow: TokenFlow;
   tipHeight: number;
   /** ISO 时间 */
   generatedAt: string;
@@ -425,6 +427,8 @@ export interface AccountAddressBill {
   contractTransferCount: number;
   confirmedTxs: AccountTxItem[];
   monthlySummaries: AccountMonthlySummary[];
+  /** 代币持仓与流水；主币余额 / 到账 / 扣款不含代币 */
+  tokenFlow: TokenFlow;
   /** TRON 为最新块高，Solana 为最新 slot */
   tipHeight: number;
   /** 链顶字段的展示名称 */
@@ -889,6 +893,71 @@ export interface AdminSessionList {
 
 /* v1 展示模型：服务端算完业务规则，前端只渲染 */
 
+/** 代币流水分类：转入 / 转出 / 授权 approve / 失败 */
+export const TOKEN_TX_KINDS = ['in', 'out', 'approve', 'failed'] as const;
+export type TokenTxKind = (typeof TOKEN_TX_KINDS)[number];
+export const isTokenTxKind = (v: string): v is TokenTxKind =>
+  (TOKEN_TX_KINDS as readonly string[]).includes(v);
+
+/**
+ * 代币数据取数状态：
+ * - ok：取到了代币记录
+ * - empty：该地址确认没有代币（上游返回空）
+ * - unavailable：代币数据源本次没取到，不能当作 0
+ */
+export type TokenFlowState = 'ok' | 'empty' | 'unavailable';
+
+/** 单个代币持仓 */
+export interface TokenAsset {
+  /** 代币合约地址；TRC-20 / SPL 为合约或 mint 地址 */
+  contractAddress: string;
+  name: string;
+  symbol: string;
+  decimals: number;
+  /** 最小单位原值字符串，大整数 */
+  balanceAtomic: string;
+  /** 已按 decimals 格式化的展示余额 */
+  display: string;
+  /** 参考美元估值；价格不可用为 null */
+  usd: number | null;
+  /** 参考人民币估值；价格不可用为 null */
+  cny: number | null;
+  /** 估值不可用时的一句说明；有估值为 null */
+  fiatNote: string | null;
+}
+
+/** 一笔代币流水 */
+export interface TokenTx {
+  hash: string;
+  kind: TokenTxKind;
+  contractAddress: string;
+  tokenName: string;
+  tokenSymbol: string;
+  decimals: number;
+  /** 转账最小单位原值；approve 为授权额度；失败为链上声明值 */
+  amountAtomic: string;
+  amountDisplay: string;
+  /** 对手方地址；approve 为被授权方；取不到为 null */
+  counterparty: string | null;
+  from: string | null;
+  to: string | null;
+  blockTime: number;
+  blockHeight: number;
+  isError: boolean;
+  /** 失败原因（接链上重放三行）；非失败为 null */
+  failure: ViewFailure | null;
+}
+
+/** 账单里的代币资产与流水；主币数字不进这里 */
+export interface TokenFlow {
+  state: TokenFlowState;
+  /** 空态 / 不可用时给前端的一句话 */
+  emptyText: string;
+  /** 持仓，按参考估值从高到低；估值都为空时按余额排序 */
+  assets: TokenAsset[];
+  transactions: TokenTx[];
+}
+
 export type BillViewChain = 'btc' | 'eth' | 'bsc' | 'tron' | 'sol' | 'gram';
 
 export type ViewTone =
@@ -1080,6 +1149,8 @@ export interface ChainBillView {
   pendingCount: number;
   pendingNotice: string | null;
   monthly: ViewMonthly;
+  /** 代币资产与流水；主币到账 / 扣款 / 余额不含代币 */
+  tokens: TokenFlow;
   txs: ViewTx[];
   pendingTxs: ViewTx[];
   txTitle: string;

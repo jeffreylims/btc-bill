@@ -1,0 +1,163 @@
+import type {
+  TokenAsset,
+  TokenFlow,
+  TokenFlowState,
+  TokenTx,
+  TokenTxKind,
+} from '@shared/api.interface';
+import { formatAtomic, toBigInt } from '@server/modules/bill-view/view.shared';
+
+/** ERC-20 / BEP-20 approve 的选择器：approve(address,uint256) */
+export const EVM_APPROVE_SELECTOR = '0x095ea7b3';
+
+/**
+ * 稳定币符号白名单：锚定美元，价格可按 1 USD 参考。
+ * 非白名单代币不在这里假设价格，估值留空。
+ */
+const STABLE_SYMBOLS = new Set([
+  'USDT',
+  'USDC',
+  'DAI',
+  'BUSD',
+  'TUSD',
+  'USDD',
+  'FDUSD',
+  'USDP',
+  'USD1',
+  'USDN',
+]);
+
+export interface RawEvmTokenTx {
+  hash: string;
+  from: string;
+  to: string | null;
+  contractAddress: string;
+  tokenName: string;
+  tokenSymbol: string;
+  tokenDecimal: string;
+  value: string;
+  blockNumber: string;
+  timeStamp: string;
+  methodId?: string | null;
+  isError?: string;
+  txreceipt_status?: string;
+}
+
+export interface RawTokenBalance {
+  contractAddress: string;
+  name: string;
+  symbol: string;
+  decimals: number;
+  balanceAtomic: string;
+}
+
+/** 归类一笔 EVM 代币流水；失败交易单独归 failed，不再按方向算 */
+export function classifyEvmTokenTx(
+  raw: RawEvmTokenTx,
+  address: string,
+): TokenTx {
+  const from = raw.from.toLowerCase();
+  const to = raw.to ? raw.to.toLowerCase() : null;
+  const isError = raw.isError === '1' || raw.txreceipt_status === '0';
+  const fromSelf = from === address;
+  const toSelf = to === address;
+
+  let kind: TokenTxKind;
+  if (isError) {
+    kind = 'failed';
+  } else if (raw.methodId?.toLowerCase() === EVM_APPROVE_SELECTOR) {
+    kind = 'approve';
+  } else if (toSelf && !fromSelf) {
+    kind = 'in';
+  } else {
+    kind = 'out';
+  }
+
+  const decimals = Number.parseInt(raw.tokenDecimal, 10);
+  const decimalsSafe = Number.isFinite(decimals) && decimals >= 0 ? decimals : 0;
+  const amountAtomic = toBigInt(raw.value).toString();
+  const counterparty =
+    kind === 'approve'
+      ? to // 被授权方
+      : fromSelf
+        ? to
+        : from;
+  const blockTime = Number.parseInt(raw.timeStamp, 10);
+  const blockHeight = Number.parseInt(raw.blockNumber, 10);
+
+  return {
+    hash: raw.hash,
+    kind,
+    contractAddress: raw.contractAddress.toLowerCase(),
+    tokenName: raw.tokenName || raw.tokenSymbol || '未知代币',
+    tokenSymbol: raw.tokenSymbol || '?',
+    decimals: decimalsSafe,
+    amountAtomic,
+    amountDisplay: formatAtomic(toBigInt(amountAtomic), decimalsSafe),
+    counterparty,
+    from,
+    to,
+    blockTime: Number.isFinite(blockTime) ? blockTime : 0,
+    blockHeight: Number.isFinite(blockHeight) ? blockHeight : 0,
+    isError,
+    failure: null,
+  };
+}
+
+/** 估算单笔代币的美元参考估值；非稳定币返回 null，不编造价格 */
+function estimateUsd(balanceAtomic: string, decimals: number, symbol: string): number | null {
+  if (!STABLE_SYMBOLS.has(symbol.toUpperCase())) {
+    return null;
+  }
+  const amount = Number(toBigInt(balanceAtomic) / 10n ** BigInt(decimals));
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return null;
+  }
+  return Math.round(amount * 100) / 100;
+}
+
+/** 组装单个持仓；人民币估值待行情汇率接入，本轮先随美元留空 */
+export function buildTokenAsset(raw: RawTokenBalance): TokenAsset {
+  const usd = estimateUsd(raw.balanceAtomic, raw.decimals, raw.symbol);
+  return {
+    contractAddress: raw.contractAddress.toLowerCase(),
+    name: raw.name || raw.symbol,
+    symbol: raw.symbol,
+    decimals: raw.decimals,
+    balanceAtomic: toBigInt(raw.balanceAtomic).toString(),
+    display: formatAtomic(toBigInt(raw.balanceAtomic), raw.decimals),
+    usd,
+    cny: null,
+    fiatNote: usd === null ? '代币价格暂未取到，估值仅供参考' : null,
+  };
+}
+
+/** 按参考估值从高到低；估值都为空时按余额从高到低 */
+export function sortTokenAssets(assets: TokenAsset[]): TokenAsset[] {
+  return [...assets].sort((a, b) => {
+    const usdA = a.usd ?? Number.NEGATIVE_INFINITY;
+    const usdB = b.usd ?? Number.NEGATIVE_INFINITY;
+    if (usdB !== usdA) {
+      return usdB - usdA;
+    }
+    return toBigInt(b.balanceAtomic) > toBigInt(a.balanceAtomic) ? 1 : -1;
+  });
+}
+
+/** 空态 / 不可用态文案；两种状态必须区分，不能都显示 0 */
+export function emptyFlow(state: TokenFlowState, chainSymbol: string): TokenFlow {
+  if (state === 'unavailable') {
+    return {
+      state,
+      emptyText: `代币数据源本次没有取到，暂时无法展示 ${chainSymbol} 地址的代币持仓与流水，稍后刷新再试。`,
+      assets: [],
+      transactions: [],
+    };
+  }
+  return {
+    state,
+    emptyText: '这个地址没有代币（没有 ERC-20 / BEP-20 / TRC-20 / SPL 持仓）。',
+    assets: [],
+    transactions: [],
+  };
+}

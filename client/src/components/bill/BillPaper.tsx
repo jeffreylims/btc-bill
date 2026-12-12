@@ -5,6 +5,7 @@ import BillHeadline from '@client/src/components/bill/BillHeadline';
 import BillSummaryStrip from '@client/src/components/bill/BillSummaryStrip';
 import BillViewLimits from '@client/src/components/bill/BillViewLimits';
 import BillViewMonthly from '@client/src/components/bill/BillViewMonthly';
+import BillViewTokens from '@client/src/components/bill/BillViewTokens';
 import BillViewTransactions from '@client/src/components/bill/BillViewTransactions';
 
 interface BillPaperProps {
@@ -21,6 +22,7 @@ const BillPaper = ({ view }: BillPaperProps) => (
     <div className="rule" />
     <BillHeadline conclusion={view.conclusion} />
     <BillViewTransactions view={view} />
+    <BillViewTokens tokens={view.tokens} />
     <BillViewMonthly view={view} />
     <BillViewLimits view={view} />
     <BillFingerprint view={view} />

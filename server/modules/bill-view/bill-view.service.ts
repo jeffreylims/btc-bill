@@ -61,6 +61,7 @@ import {
   makeUnsignedAmount,
   shortenMiddle,
 } from './view.shared';
+import { emptyFlow } from '@server/common/utils/token-flow';
 
 interface BtcTotals {
   confirmedCount: number;
@@ -470,6 +471,7 @@ export class BillViewService {
           ? `还有 ${pendingTxs.length} 笔在排队，没算进下面的账单。`
           : null,
       monthly,
+      tokens: emptyFlow('empty', 'BTC'),
       txs,
       pendingTxs,
       txTitle: '逐笔明细',
@@ -582,6 +584,7 @@ export class BillViewService {
       pendingCount: 0,
       pendingNotice: null,
       monthly,
+      tokens: bill.tokenFlow,
       txs,
       pendingTxs: [],
       txTitle: '逐笔明细',
@@ -701,6 +704,7 @@ export class BillViewService {
       pendingCount: 0,
       pendingNotice: null,
       monthly,
+      tokens: bill.tokenFlow,
       txs,
       pendingTxs: [],
       txTitle: '逐笔明细',

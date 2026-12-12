@@ -22,6 +22,7 @@ import {
 } from '@shared/tron-address';
 import { TRON_CHAIN_CONFIG } from '@server/modules/chain/chain.config';
 import { summarizeAccountMonths } from '@server/common/utils/account-summary';
+import { emptyFlow } from '@server/common/utils/token-flow';
 import { maskAddress, errorSummary } from '@server/common/middleware/request-log.middleware';
 import { UpstreamContextService } from '@server/modules/upstream/upstream-context.service';
 import {
@@ -333,6 +334,7 @@ export class TronService {
       ).length,
       confirmedTxs: txs,
       monthlySummaries: summarizeAccountMonths(txs),
+      tokenFlow: emptyFlow('unavailable', TRON_CHAIN_CONFIG.symbol),
       tipHeight,
       tipLabel: '最新块高',
       feeLabel: '手续费',
