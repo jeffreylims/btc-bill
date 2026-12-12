@@ -46,6 +46,38 @@ const BLOCK_TX_PAGE = 25;
 const ADDRESS_TX_PAGE = 25;
 const RECENT_TX_LIMIT = 10;
 
+/** 交易游标编码：对外只给不透明字符串，内部承载起始位置，不暴露 offset 语义 */
+const encodeCursor = (start: number): string =>
+  Buffer.from(String(start), 'utf8').toString('base64url');
+
+const decodeCursor = (cursor?: string): number => {
+  const value = (cursor ?? '').trim();
+  if (!value) {
+    return 0;
+  }
+  try {
+    const parsed = Number.parseInt(
+      Buffer.from(value, 'base64url').toString('utf8'),
+      10,
+    );
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+};
+
+const parseBlockTxLimit = (raw?: string): number => {
+  const value = (raw ?? '').trim();
+  if (!value) {
+    return BLOCK_TX_PAGE;
+  }
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > BLOCK_TX_PAGE) {
+    throw new BadRequestException('每页条数应为 1 - 25 之间的整数。');
+  }
+  return parsed;
+};
+
 const HEX64_PATTERN = /^[0-9a-fA-F]{64}$/u;
 const HEIGHT_PATTERN = /^\d{1,10}$/u;
 
@@ -212,12 +244,19 @@ export class ExplorerService {
     };
   }
 
-  async getBlock(hashOrHeight: string): Promise<ExplorerBlock> {
+  async getBlock(
+    hashOrHeight: string,
+    rawCursor?: string,
+    rawLimit?: string,
+  ): Promise<ExplorerBlock> {
     const raw = (hashOrHeight ?? '').trim();
     if (!raw) {
       throw new BadRequestException('请填区块高度或 64 位区块哈希。');
     }
     const hash = await this.resolveBlockHash(raw);
+    const limit = parseBlockTxLimit(rawLimit);
+    const start = decodeCursor(rawCursor);
+    const txsPath = `/block/${hash}/txs?start_index=${start}&limit=${limit}`;
 
     const [block, txs, tipHeight] = await Promise.all([
       this.call(
@@ -227,11 +266,7 @@ export class ExplorerService {
       ),
       this.call(
         '区块交易',
-        () =>
-          this.client.getJson<EsploraTxRaw[]>(
-            `/block/${hash}/txs`,
-            TTL_BLOCK_MS,
-          ),
+        () => this.client.getJson<EsploraTxRaw[]>(txsPath, TTL_BLOCK_MS),
         '没有找到这个区块的交易列表。',
       ),
       this.getTipHeight(),
@@ -241,6 +276,9 @@ export class ExplorerService {
       block.data.height + 1,
     );
     const txsRaw = txs.data ?? [];
+    const pageTxs = txsRaw.slice(0, limit);
+    const txsHasMore = txsRaw.length >= limit;
+    const txsNextCursor = txsHasMore ? encodeCursor(start + limit) : null;
     return {
       ...this.toBlockSummary(block.data),
       version: block.data.version ?? null,
@@ -249,10 +287,12 @@ export class ExplorerService {
       nextBlockHash,
       difficulty: block.data.difficulty ?? null,
       nonce: block.data.nonce ?? null,
-      txs: txsRaw.map((tx: EsploraTxRaw) =>
+      txs: pageTxs.map((tx: EsploraTxRaw) =>
         this.toTx(tx, tipHeight, block.data.height),
       ),
-      txsTruncated: block.data.tx_count > txsRaw.length,
+      txsTruncated: block.data.tx_count > pageTxs.length,
+      txsNextCursor,
+      txsHasMore,
     };
   }
 

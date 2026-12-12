@@ -80,10 +80,14 @@ export interface ExplorerBlock extends ExplorerBlockSummary {
   nextBlockHash: string | null;
   difficulty: number | null;
   nonce: number | null;
-  /** 区块内前 N 笔交易（最多 25 笔） */
+  /** 区块内当前页交易 */
   txs: ExplorerTx[];
   /** 区块交易是否因展示上限被截断 */
   txsTruncated: boolean;
+  /** 下一页交易游标（不透明，内部承载起始位置）；没有更多时为 null */
+  txsNextCursor: string | null;
+  /** 是否还有下一页交易 */
+  txsHasMore: boolean;
 }
 
 export interface ExplorerBlockList {

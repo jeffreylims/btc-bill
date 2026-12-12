@@ -36,8 +36,10 @@ export class ExplorerController {
   @Get('block/:hashOrHeight')
   async getBlock(
     @Param('hashOrHeight') hashOrHeight: string,
+    @Query('cursor') cursor = '',
+    @Query('limit') limit = '',
   ): Promise<ExplorerBlock> {
-    return this.explorerService.getBlock(hashOrHeight);
+    return this.explorerService.getBlock(hashOrHeight, cursor, limit);
   }
 
   @Get('tx/:txid')

@@ -38,9 +38,14 @@ export async function fetchExplorerBlocks(
 
 export async function fetchExplorerBlock(
   hashOrHeight: string,
+  cursor?: string,
+  limit?: number,
 ): Promise<ExplorerBlock> {
   const response = await http.get<ExplorerBlock>(
     `${BASE}/block/${encodeURIComponent(hashOrHeight)}`,
+    {
+      params: cursor ? { cursor, ...(limit ? { limit } : {}) } : undefined,
+    },
   );
   return response.data;
 }

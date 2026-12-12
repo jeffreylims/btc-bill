@@ -87,7 +87,17 @@ const FeeCard = () => {
 };
 
 const LatestBlocks = () => {
-  const { data, isLoading, isError, refetch } = useExplorerBlocks();
+  const {
+    data,
+    isLoading,
+    isError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useExplorerBlocks();
+
+  const blocks = data?.pages.flatMap((page) => page.blocks) ?? [];
 
   if (isLoading) {
     return (
@@ -135,7 +145,7 @@ const LatestBlocks = () => {
           </tr>
         </thead>
         <tbody>
-          {data.blocks.map((block) => (
+          {blocks.map((block) => (
             <tr key={block.hash} className="hover:bg-muted/60">
               <td className="border-b border-border px-3 py-2.5">
                 <Link
@@ -166,6 +176,18 @@ const LatestBlocks = () => {
           ))}
         </tbody>
       </table>
+      {hasNextPage ? (
+        <div className="flex justify-center border-t border-border px-3 py-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void fetchNextPage()}
+            disabled={isFetchingNextPage}
+          >
+            {isFetchingNextPage ? '加载中…' : '加载更多区块'}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 };
@@ -238,7 +260,7 @@ const ExplorerHomePage = () => {
               最新区块
             </h2>
             <span className="text-[11px] text-muted-foreground">
-              最近 10 个区块
+              按高度倒序，可加载更多
             </span>
           </div>
           <LatestBlocks />

@@ -19,18 +19,23 @@ export const explorerKeys = {
   fees: ['explorer', 'fees'] as const,
 };
 
-export const useExplorerBlocks = (cursor = '') =>
-  useQuery({
-    queryKey: explorerKeys.blocks(cursor),
-    queryFn: () => fetchExplorerBlocks(cursor || undefined),
+export const useExplorerBlocks = () =>
+  useInfiniteQuery({
+    queryKey: explorerKeys.blocks(''),
+    queryFn: ({ pageParam }) => fetchExplorerBlocks(pageParam || undefined),
+    initialPageParam: '',
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     staleTime: 30_000,
     retry: 1,
   });
 
 export const useExplorerBlock = (id: string) =>
-  useQuery({
+  useInfiniteQuery({
     queryKey: explorerKeys.block(id),
-    queryFn: () => fetchExplorerBlock(id),
+    queryFn: ({ pageParam }) =>
+      fetchExplorerBlock(id, pageParam || undefined),
+    initialPageParam: '',
+    getNextPageParam: (lastPage) => lastPage.txsNextCursor ?? undefined,
     enabled: id.length > 0,
     staleTime: 30_000,
     retry: 1,
