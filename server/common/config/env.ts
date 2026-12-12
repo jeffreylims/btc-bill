@@ -125,6 +125,10 @@ export interface EnvConfig {
   logLevels: Array<'log' | 'error' | 'warn' | 'debug' | 'verbose'>;
   /** 调试端点（故障注入等）：production 下恒为关闭，dev 可用环境变量控制 */
   debugEndpointsEnabled: boolean;
+  /** 可信代理层数：0=直连不信任，1=信任一层反代（nginx/网关/CDN） */
+  trustProxy: number;
+  /** 允许跨域访问 API 的来源白名单；同源部署时不需要放开 */
+  corsOrigins: string[];
   rateLimit: RateLimitConfig;
   explorer: ExplorerConfig;
   siteBaseUrl: string;
@@ -141,6 +145,39 @@ export interface EnvConfig {
 
 const appEnv = normalizeEnvName(readText('NODE_ENV', 'development'));
 const isProduction = appEnv === 'production';
+
+/** 解析可信代理层数：0/false=不信任代理，整数=信任对应跳数，缺省 1（一层反代） */
+const parseTrustProxy = (): number => {
+  const raw = readText('TRUST_PROXY', '1').toLowerCase();
+  if (raw === '0' || raw === 'false' || raw === 'no') {
+    return 0;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 1;
+};
+
+/** 本地开发联调允许的来源（localhost / 127.0.0.1，后端 3000、前端 dev 8080） */
+const DEV_CORS_ALLOW = [
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:8080',
+  'http://127.0.0.1:8080',
+];
+
+/**
+ * 跨域白名单：生产只放主站域名（含 www）与本地开发地址；
+ * CORS_ORIGIN 逗号分隔可追加更多来源。同源静态托管时接口本就同源，不需要放开。
+ */
+const parseCorsOrigins = (): string[] => {
+  const base = isProduction
+    ? ['https://addressbill.com', 'https://www.addressbill.com', ...DEV_CORS_ALLOW]
+    : DEV_CORS_ALLOW;
+  const extra = readText('CORS_ORIGIN', '')
+    .split(',')
+    .map((item: string) => item.trim())
+    .filter((item: string) => item !== '');
+  return [...new Set([...base, ...extra])];
+};
 
 const siteBaseUrl = stripTrailingSlash(readText('SITE_BASE_URL', ''));
 const mainHost = hostOf(siteBaseUrl);
@@ -202,6 +239,8 @@ export const env: EnvConfig = {
   debugEndpointsEnabled: isProduction
     ? false
     : readBool('DEBUG_ENDPOINTS_ENABLED', true),
+  trustProxy: parseTrustProxy(),
+  corsOrigins: parseCorsOrigins(),
   rateLimit: {
     enabled: readBool('RATE_LIMIT_ENABLED', true),
     ipPerMinute: readInt('RATE_LIMIT_IP_PER_MINUTE', 30, 1),

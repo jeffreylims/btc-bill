@@ -44,9 +44,9 @@ async function bootstrap(): Promise<void> {
   const host = process.env.SERVER_HOST || '0.0.0.0';
   const port = Number(process.env.SERVER_PORT || '3000');
 
-  // nginx 反代后取真实客户端 IP；查询记录只落掩码 IP
-  const trustProxy = Number(process.env.TRUST_PROXY ?? 1);
-  app.set('trust proxy', Number.isFinite(trustProxy) ? trustProxy : 1);
+  // nginx / 网关 / CDN 反代后取真实客户端 IP；查询记录只落掩码 IP。
+  // 直连无代理时把 TRUST_PROXY 设为 0，否则按可信代理跳数填（通常 1）。
+  app.set('trust proxy', env.trustProxy);
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -57,11 +57,11 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  // 同源部署默认不开 CORS；前后端分域时才用 CORS_ORIGIN 显式放开
-  const corsOrigin = process.env.CORS_ORIGIN?.trim();
-  if (corsOrigin) {
+  // 同源静态托管默认不跨域；只有白名单内的来源才能跨域访问 API。
+  // 生产白名单只含主站域名与本地开发地址，CORS_ORIGIN 可追加。
+  if (env.corsOrigins.length > 0) {
     app.enableCors({
-      origin: corsOrigin.split(',').map((item) => item.trim()),
+      origin: env.corsOrigins,
       credentials: true,
     });
   }

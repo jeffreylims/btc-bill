@@ -77,25 +77,26 @@ docker run --rm -v <项目名>_backups:/backups alpine ls -lh /backups          
 
 | 变量 | 必填 | 含义 |
 |---|---|---|
-| `SERVER_PORT` | 否 | 容器内监听端口，默认 3000；改这里要同步改 `deploy/nginx.conf` 的 upstream |
+| `SERVER_PORT` | 否 | 容器内监听端口，默认 3000；改这里要同步改 `deploy/nginx.conf` 的 upstream。本地 Vite dev 反代目标也用它，默认 `http://localhost:3000` |
 | `SERVER_HOST` | 否 | 监听地址，默认 `0.0.0.0` |
-| `TRUST_PROXY` | 否 | 反代层数，默认 1；nginx 只挂一层时填 1，否则取到的客户端 IP 全是 nginx 地址 |
+| `TRUST_PROXY` | 否 | 可信代理层数：`0`/`false`=直连、不信任任何代理；整数 `n`=信任最近 n 跳反代；默认 `1`（一层 nginx/网关/CDN）。填错会把所有用户的真实 IP 读成代理地址，限流与掩码 IP 都会失真 |
 | `ADMIN_INITIAL_USERNAME` | 否 | 初始管理员账号，默认 `admin` |
 | `ADMIN_INITIAL_PASSWORD` | **是** | 初始管理员口令。只在库里还没有该账号时写入，存 scrypt 哈希，不存明文；后续改口令在后台「修改口令」完成 |
 | `NODE_ENV` | 否 | 运行环境，生产必须 `production`；决定日志级别与调试开关是否生效 |
-| `SELF_HOSTED` | 否 | 自建入口标记，镜像内固定 1；为 1 时不加载平台模块与视图路由 |
+| `SELF_HOSTED` | 否 | 历史自建入口标记，当前代码不再读取，无需配置；镜像内固定走自建模块与视图路由 |
 | `BODY_SIZE_LIMIT` | 否 | 请求体上限，默认 `1mb` |
 | `CLIENT_DIST_DIR` | 否 | 前端静态目录，默认按 `dist/client` 解析；把静态文件挂外部卷时才填 |
 | `BILL_PDF_FONT_PATH` | 否 | PDF 中文字体自定义路径（otf/ttf）；留空用随包 `NotoSansCJKsc-Regular.otf`，找不到字体直接报错，不退回系统字体 |
 | `LOG_DIR` | 否 | 应用日志目录，默认 `/var/log/chain-bill`，落 `applogs` 卷 |
 | `SITE_BASE_URL` | **是** | 主站对外地址（如 `https://bill.example.com`），用于 `sitemap.xml` / `robots.txt` 的 Sitemap 行，同时是主站 host 与默认 admin 子域的来源 |
-| `ADMIN_BASE_URL` | 生产必填 | 后台独立子域地址（如 `https://admin.bill.example.com`）；配了它才启用 Host 隔离，缺省时按 `admin.<SITE_BASE_URL 的 host>` 推导（localhost / IP 不推导） |
+| `ADMIN_BASE_URL` | 生产必填 | 后台独立子域地址（如 `https://admin.bill.example.com`）；配了它才启用 Host 隔离，缺省时按 `admin.<SITE_BASE_URL 的 host>` 推导（localhost / IP 不推导）。别名 `ADMIN_HOST` 只填裸 host 也可 |
 | `ADMIN_COOKIE_DOMAIN` | 否 | 后台会话 Cookie 的 `Domain`，留空取 `ADMIN_BASE_URL` 的 host。**必须填后台子域，不能填主站域** |
 | `MAIN_DOMAIN` | 是（compose） | 主站裸域名，nginx 模板 `server_name` 用；只填域名不填协议 |
 | `ADMIN_DOMAIN` | 是（compose） | 后台子域，nginx 模板 `server_name` 用；必须与 `ADMIN_BASE_URL` 的 host 一致 |
 | `VITE_API_BASE_URL` | 否 | 前端接口基址。同源部署留空（走相对 `/api`）；前后端分域才填完整地址 |
-| `VITE_BASE_PATH` | 否 | 前端路由 basename，站点根部署留 `/`；反代到子路径（如 `/bill/`）时填 `/bill/` |
-| `CORS_ORIGIN` | 否 | 需要跨域时才填，逗号分隔多个来源；同源部署留空即关闭 CORS |
+| `VITE_BASE_PATH` | 否 | 前端路由 basename，站点根部署留 `/`；反代到子路径（如 `/bill/`）时填 `/bill/`。别名 `CLIENT_BASE_PATH` 同效 |
+| `CLIENT_DEV_PORT` | 否 | 仅本地开发：前端 Vite dev server 端口，默认 8080；生产构建不读 |
+| `CORS_ORIGIN` | 否 | 跨域来源追加列表，逗号分隔。生产默认白名单只含 `https://addressbill.com`、`https://www.addressbill.com` 与本地开发地址（localhost/127.0.0.1 的 3000、8080）；需要再放行其他域时在此追加。同源静态托管留空即可 |
 
 ### 限流与调试
 
@@ -138,6 +139,10 @@ docker run --rm -v <项目名>_backups:/backups alpine ls -lh /backups          
 |---|---|
 | `BTC_PRIMARY_BASE_URL` | `https://mempool.space/api` |
 | `BTC_BACKUP_BASE_URL` | `https://blockstream.info/api` |
+| `BTC_ESPLORA_PRIMARY_URL` | `https://mempool.space/api`；区块浏览器（/explorer）主 Esplora 节点 |
+| `BTC_ESPLORA_FALLBACK_URL` | `https://blockstream.info/api`；浏览器备用 Esplora 节点，主源失败/超时/5xx 自动切 |
+| `EXPLORER_UPSTREAM_TIMEOUT_MS` | `8000`；浏览器上游单次请求超时（毫秒） |
+| `EXPLORER_RATE_LIMIT_PER_MINUTE` | `120`；浏览器接口同 IP 每分钟调用上限 |
 | `ETH_BASE_URL` | `https://api.routescan.io/v2/network/mainnet/evm/1/etherscan/api` |
 | `BSC_BASE_URL` | `https://api.etherscan.io/v2/api`（Etherscan 兼容端点，可换自建代理） |
 | `BSC_API_KEY` | 无默认值；BSC 必须配，否则查询返回「币安链数据服务暂时不可用」 |
