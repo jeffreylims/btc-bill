@@ -158,6 +158,12 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - GRAM 数据源：TonCenter v3（`https://toncenter.com/api/v3`，免 key，无 key 约 1 RPS）；余额走 `/accountStates?address=0:hex`，交易走 `/transactions?account=0:hex&limit=51`（含 `in_msg` / `out_msgs` / `total_fees` / `description`），确认数用 `/masterchainInfo` 最新主链 seqno，取不到时用本批最高块高兜底。服务端缓存 60 秒，429 或 5xx 退避重试 2 次，最终失败抛 503，不返回空账单。
 - BTC 法币估值：BTC/USD 取 `https://mempool.space/api/v1/prices`，USD/CNY 取 `https://open.er-api.com/v6/latest/USD`，均免 key、公开可访问；服务端缓存 60s，失败结果缓存 30s 避免连续打外部接口；价格失败只隐藏估值，不影响账单响应。ETH 主币暂不做法币估值。
 - 代币法币估值：稳定币（USDT / USDC / DAI / BUSD / TUSD 等白名单）按 1 USD 参考，再经共享 `FiatRateService`（`server/common/fiat/`）取 USD/CNY 汇率折人民币；非稳定币美元估值留空，人民币不得用汇率反推；汇率取不到（`null` / 非正数）时人民币一并留空，只隐藏估值、不影响代币流水。汇率源可用 `FIAT_FX_URL` 覆盖，默认 `open.er-api.com`。
+- 三链代币上游现状（2026-12-12 实测，均未接通，`tokenFlow` 标 `unavailable`，不许显示 0 冒充没代币）：
+  - **TRON TRC-20**：TronGrid 免 key 账户接口 `/v1/accounts/{address}` 的 `trc20` 字段只返回 `{合约地址: 原子余额字符串}` 数组，**不带 token 名 / 符号 / decimals**；合约元数据接口 `/v1/contracts/{addr}` 免 key 返回空；免 key 也无独立的代币转账流水列表。缺 decimals 时余额无法正确换算小数位，不能硬接；要接通需带代币元数据索引的上游（付费 TronGrid key 或第三方 token indexer）。
+  - **SOL SPL**：`getTokenAccountsByOwner` 在 publicnode 强制 personal token（错误码 -32602），mainnet-beta / alchemy / ankr 等公共 RPC 同样不放行；免 key 拿不到持仓与流水。要接通需配置 RPC personal token（预留 env 凭证位）或改用带索引的 SPL 上游。
+  - **TON Jetton**：TonCenter v3 的 jetton 持仓 / 流水路由当前不可达（`Cannot GET`）；主币 `/accountStates`、`/transactions` 可用。要接通需可达的 jetton 索引接口或 TonCenter API key。
+  - **代币失败重放缺口**：EVM 代币流水上游字段（RoutescanTokenTx）不带 `input`/calldata，重放缺输入来源；`TokenTx.failure` 已预留，待接交易详情取 calldata 后复用主币 revert 解码挂三行人话。
+  - 健康可观测：上述代币取数失败必须在后台健康数据源维度留痕，不许静默留空；当前主币上游请求成功率 / 429 / 熔断态已进监控，代币独立失败率待接入时补齐。
 - BTC 状态字段：coinbase 用 `vin[].is_coinbase === true`；RBF 信号用未确认交易任一 `vin[].sequence < 0xfffffffe`；未确认只用 `status.confirmed === false`。Esplora 不返回"已被替换 / 被丢弃 / 冲突"字段，界面不猜测这些状态。
 - ETH 状态字段：失败交易用 `isError === '1'` 或 `txreceipt_status === '0'` 判断；失败交易保留在明细里并标注，转账金额不计到账，但本地址支付的 gas 计入扣款。
 - BTC 账单本身不持久化；前台查询不落库，不记录地址、查询时间、账单内容或收付明细，也不导出历史查询名单；各链查询都不写查询记录，不使用插件。防滥用调用次数走通用 `counter_event` 短期计数窗口，到期自动清理。
