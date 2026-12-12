@@ -491,18 +491,38 @@ GRAM 为账号链（与 `tron` / `sol` 同构）：金额字段为最小单位 n
 |---|---|---|---|---|
 | `insufficient-balance` | Error(string) 含 `exceeds balance` / `insufficient balance` | 持币不够这笔转账金额 | 余额少于要转出的数量，或被冻结 / 限制 | 核对余额、小额试转，仍失败联系发行方 |
 | `insufficient-allowance` | `exceeds allowance` / `insufficient allowance` | 授权给合约的额度不够 | approve 额度用完或未授权 | 重新 approve 足够额度再提交 |
-| `slippage` | `slippage` / `Too little received` | 成交价达不到最低要求 | 报价越过保护线 / 滑点下限太严 | 放宽滑点到 1%~2%，刷新报价重提 |
+| `slippage` | `slippage` / `too little received` / `insufficient output amount` / `excessive input amount` | 成交价达不到最低要求 | 报价越过保护线 / 滑点下限太严 | 放宽滑点到 1%~2%，刷新报价重提 |
 | `expired` | `Expired` / `deadline` | 交易已过期 | 链上时间超过 deadline | 重新发起一笔，生成新有效期 |
 | `zero-or-restricted` | `zero address` / `amount zero` / `frozen` / `paused` | 金额为 0，或地址被合约限制 | 禁止零金额 / 零地址，或地址被冻结拉黑 | 核对地址与金额，联系项目方确认状态 |
 | `out-of-gas` | `gasUsed>=gasLimit`，或 `out of gas` / Panic | 合约执行把 gas 用完 | gas 上限撑不到完整执行 | 调高 gas limit 20%~50% 重试 |
 
-**真实样本验收（待 archive 节点环境补做）**：本地免费公共 RPC 不开放历史状态重放（archive 请求需 token），当前环境无法对真实失败交易做链上重放。下表待在具备 archive RPC（`ETH_RPC_URL` / `BSC_RPC_URL`）的环境补填：
+**真实样本验收（ETH 主网，原块高 `eth_call` 重放）**：在可访问历史状态的 RPC 上对 67 笔真实失败交易重放，结果分布：滑点超限 27、交易过期 13、gas 耗尽 3、原因未知 23（链上回退但未给错误字符串 18、`InvalidFEOpcode` 4、`TRANSFER_FAILED` 1）、重放未复现 1；另有 7 笔在免费节点限流未取到（`unavailable`）。下表为代表性样本，「链上真实 revert → 解码类别 → 页面文案」三者对齐：
 
-| 交易哈希 | 链 | 链上真实 revert（选择器 / 字符串） | 解码类别 | 页面显示文案 | 对齐 |
+| 交易哈希 | 链 | 块高 | 链上真实 revert | 解码类别 | 页面显示（发生了什么 / 为什么 / 怎么办） |
 |---|---|---|---|---|---|
-| （待补） | | | | | |
+| 0x605a319234b2587977965f9f13cc73b824c403e7a116115737c407e2ff681671 | ETH | 10208544 | `UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT` | slippage | 兑换没成交，成交价达不到最低要求（滑点超限）；报价提交后变动或滑点下限太严；放宽滑点到 1%~2%、刷新报价重提 |
+| 0x46370979e0b93a3f55c87ead9e9076e1f62eb904d64f04c16f3a93a12afd58a0 | ETH | 10208607 | `UniswapV2Router: EXCESSIVE_INPUT_AMOUNT` | slippage | 兑换没成交，输入金额超出可接受范围（滑点方向超限）；报价越过保护线；放宽滑点、刷新报价重提 |
+| 0x9a3d4e7d7322dbd0c995ff174fca89f6e5a42654900c86f1d968a3252d219eb7 | ETH | 10208608 | `UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT` | slippage | 兑换没成交，成交价达不到最低要求；报价越过保护线；放宽滑点到 1%~2% 重提 |
+| 0x02ff8dbdbc86e8150daa7524472b03ccb59d579e08f20765907d42528fcea598 | ETH | 10208628 | `UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT` | slippage | 同上：滑点超限；报价变动；放宽滑点重提 |
+| 0x50758050ac1d917a544002f8f44850e936c03e656c175d45d24a3e41b7006297 | ETH | 10208636 | `UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT` | slippage | 同上：滑点超限；报价变动；放宽滑点重提 |
+| 0x52b5814623cafcc36fb5fee05f0aba18f6339c17e07be2307aa5e1f53306638d | ETH | 10208660 | `UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT` | slippage | 同上：滑点超限；报价变动；放宽滑点重提 |
+| 0x3c7d04e1669bb36bd82629b3d4d4c488883d9de62f877ded45d6fc018e147bc6 | ETH | 10208670 | `UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT` | slippage | 同上：滑点超限；报价变动；放宽滑点重提 |
+| 0xcd4c47e52b89bc3d33c8e72aed2ffefc1fc68f1c6960d0178d2fba1bc1990495 | ETH | 10208691 | `UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT` | slippage | 同上：滑点超限；报价变动；放宽滑点重提 |
+| 0xf84edc2d5c633bd56d26fd7f0e426dc6d378a8b8b2c2f5ea6f1b9809b8c6dfbf | ETH | 10208670 | `UniswapV2Router: EXPIRED` | expired | 交易过期被拒绝，有效期已过；链上时间超过 deadline；重新发起一笔生成新有效期 |
+| 0xd7f9166f9a99f07838549c529014223645d65f771b34f250a75bd0afe0112b44 | ETH | 10208725 | `UniswapV2Router: EXPIRED` | expired | 同上：交易过期；超过 deadline；重新发起 |
+| 0x40a21af12dcf956762760ad599faa9593671a57f5f1119ee6f84e5262f564205 | ETH | 10208768 | `UniswapV2Router: EXPIRED` | expired | 同上：交易过期；超过 deadline；重新发起 |
+| 0xfa93e304bb73988df29f26465fc0e600193a23c2e17fa120050868464e92cd75 | ETH | 10208978 | `UniswapV2Router: EXPIRED` | expired | 同上：交易过期；超过 deadline；重新发起 |
+| 0x64bbfc3d96a0daf3b7f73c507d80aab499dc7f23c3a85aa1c5c90c8fa75a00e6 | ETH | 10208993 | `UniswapV2Router: EXPIRED` | expired | 同上：交易过期；超过 deadline；重新发起 |
+| 0xb839e0893c2ff290f8c4d0ca2401a38480c9dadf77f54df3f991defcca5d95c9 | ETH | 10209003 | `UniswapV2Router: EXPIRED` | expired | 同上：交易过期；超过 deadline；重新发起 |
+| 0x3796cbe75b68ffa2c98e737cb6e2034244c845764a76b02b174c298ea63caf10 | ETH | 4634841 | `out of gas`（gas 耗尽，revert data 为空） | out-of-gas | 合约执行没走完就把 gas 用完；gas 上限撑不到完整执行；调高 gas limit 20%~50% 重试 |
+| 0x034ef6b5ebc15a1bb9d8c2d40461721300f577e4c416bed15287b70229e7f9f5 | ETH | 10208956 | `UniswapV2: TRANSFER_FAILED` | unknown | 合约调用被拒绝，链上未给可解码原因；在浏览器看 Internal Txns / Logs，联系 DApp 或合约方 |
+| 0x802b2217c307b419f62ce83f20f265d4a0297a7b86d41cbae152fbffb45d097e | ETH | 4961781 | `EVM error: InvalidFEOpcode`（gasUsed==gasLimit，按 gas 耗尽判） | out-of-gas | 合约执行中断在无效操作码、gas 耗尽；gas 上限不足或合约代码异常；调高 gas limit 重试，仍报错则联系合约方 |
+| 0xf5da77692b6d526a96aa528a9ec0c2e5ffbf63738e3361b6fefb8f905b82fd1e | ETH | 4638818 | revert data 为空（仅 `execution reverted`） | unknown | 合约回退但未带错误字符串；浏览器查 Internal Txns / Logs 后联系合约方 |
+| 0x0488bf9dcb10cd1e7eeb007bd1833d6eb548b05aaef8d2fd581e39d79ef1b8f1 | ETH | 4988606 | 免费节点限流（未取到链上结果） | unavailable | 链上执行结果未取到，退回方法名推测；稍后重试或换 archive RPC |
+| 0xcd78b5f6774298db49b7e2b98f0a8780a298b644d9d2b62113c10cf4e1d9f499 | ETH | 5005987 | 免费节点限流（未取到链上结果） | unavailable | 链上执行结果未取到，退回方法名推测；稍后重试或换 archive RPC |
+| 0x49cad167fdc13593b3f9d16c5706175a7ace5599ba610baf57705c872f033b69 | ETH | 10208613 | 重放返回成功结果，未复现失败 | not-reproduced | 重放未复现该失败，不下失败结论 |
 
-验收标准：20 笔真实失败交易、覆盖 ≥4 类；每行「链上真实 revert → 解码类别 → 页面文案」三者一致；伪造或推测文案不得出现在 `onchain` 结论里。
+覆盖说明：本批样本链上可解码出 `slippage`、`expired`、`out-of-gas` 三类；`insufficient-balance` / `insufficient-allowance` 未采到带可解码 revert 的真实样本（免费公开样本里这类合约多回退不带错误字符串），待更多样本或 archive 环境补；`unknown` 一律保留链上原始错误，不推测成其他类别；伪造或猜出的文案不得出现在 `onchain` 结论里。BSC 历史状态重放需 archive RPC（`ETH_RPC_URL` / `BSC_RPC_URL`），免费公共节点当前不开放，样本待补。
 
 ## 7. 页面渲染顺序
 

@@ -88,6 +88,7 @@ const KEYWORD_RULES: Array<{ category: FailureCategory; patterns: RegExp[] }> = 
       /balance too low/,
       /not enough balance/,
       /balance is insufficient/,
+      /insufficient[ _]input[ _]amount/,
     ],
   },
   {
@@ -107,6 +108,8 @@ const KEYWORD_RULES: Array<{ category: FailureCategory; patterns: RegExp[] }> = 
       /too much input/,
       /minimum.*received/,
       /price.*(impact|changed|moved)/,
+      /insufficient[ _]output[ _]amount/,
+      /excessive[ _]input[ _]amount/,
     ],
   },
   {

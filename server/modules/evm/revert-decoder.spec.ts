@@ -68,3 +68,18 @@ test('非标准选择器保留选择器并归 unknown', () => {
   assert.equal(r.category, 'unknown');
   assert.equal(r.selector, '0x12345678');
 });
+
+test('Uniswap 输出不足归 slippage（下划线错误词）', () => {
+  const r = decodeRevert(encodeErrorString('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT'));
+  assert.equal(r.category, 'slippage');
+});
+
+test('Uniswap 输入过多归 slippage（下划线错误词）', () => {
+  const r = decodeRevert(encodeErrorString('UniswapV2Router: EXCESSIVE_INPUT_AMOUNT'));
+  assert.equal(r.category, 'slippage');
+});
+
+test('Uniswap 输入金额不足归 insufficient-balance', () => {
+  const r = decodeRevert(encodeErrorString('UniswapV2Router: INSUFFICIENT_INPUT_AMOUNT'));
+  assert.equal(r.category, 'insufficient-balance');
+});
