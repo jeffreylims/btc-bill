@@ -36,6 +36,8 @@ import { FiatRateService } from '@server/common/fiat/fiat-rate.service';
 
 import { EvmReplayClient } from './evm-replay.client';
 import type { ReplayResult } from './evm-replay.client';
+import { decodeEvmTokenCall } from './token-call-decode';
+import { buildEvmTokenFailure } from './evm-token-failure';
 import type { EvmChainProfile } from './evm.types';
 
 const CACHE_TTL_MS = 60_000;
@@ -380,6 +382,62 @@ export class EvmBillService {
   }
 
   /**
+   * 对失败代币交易补根因：按哈希取交易详情解码 calldata，链上重放取 revert，
+   * 并对比当前可见余额；取不到的环节标 unavailable，不编原因。
+   */
+  private async attachTokenFailureDetails(
+    profile: EvmChainProfile,
+    address: string,
+    transactions: TokenTx[],
+  ): Promise<void> {
+    const failed = transactions
+      .filter((tx: TokenTx) => tx.kind === 'failed')
+      .slice(0, MAX_REPLAY);
+    await Promise.all(
+      failed.map(async (tx: TokenTx) => {
+        const detail = await this.replayClient.fetchTransaction(
+          profile.chain,
+          tx.hash,
+        );
+        const call = decodeEvmTokenCall(detail?.input ?? null);
+
+        let replay: ReplayResult | null = null;
+        if (detail) {
+          replay = await this.replayClient.replay(profile.chain, {
+            hash: detail.hash,
+            from: detail.from,
+            to: detail.to,
+            input: detail.input,
+            valueWei: '0',
+            gasLimit: detail.gas,
+            blockHeight: detail.blockNumber,
+            gasExhausted: detail.gasExhausted,
+          });
+        }
+
+        let balanceAtomic: string | null = null;
+        try {
+          balanceAtomic = await this.fetchTokenBalance(
+            profile,
+            address,
+            tx.contractAddress,
+          );
+        } catch {
+          balanceAtomic = null;
+        }
+
+        tx.failure = buildEvmTokenFailure({
+          tx,
+          call,
+          detail,
+          replay,
+          balanceAtomic,
+        });
+      }),
+    );
+  }
+
+  /**
    * 组装代币持仓与流水。代币数据源失败只标 unavailable，主币账单照常返回；
    * 空结果（地址确无代币）与取不到必须分开。
    */
@@ -402,6 +460,7 @@ export class EvmBillService {
     const transactions = rawTokenTxs.map((tx: RoutescanTokenTx) =>
       classifyEvmTokenTx(tx, address),
     );
+    await this.attachTokenFailureDetails(profile, address, transactions);
 
     // 汇率取不到时返回 null，持仓人民币估值随之一并留空，不影响代币流水
     const usdCnyRate = await this.fiatRate.getUsdCnyRate();

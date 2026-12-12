@@ -1,4 +1,5 @@
 import type {
+  FailureSource,
   TokenAsset,
   TokenFlow,
   TokenTx,
@@ -11,6 +12,12 @@ const KIND_LABEL: Record<TokenTxKind, string> = {
   out: '转出',
   approve: '授权',
   failed: '失败',
+};
+
+const SOURCE_LABEL: Record<FailureSource, string> = {
+  onchain: '链上重放',
+  unavailable: '链上结果未取到',
+  heuristic: '方法名推测',
 };
 
 function formatFiat(value: number, currency: 'USD' | 'CNY'): string {
@@ -106,9 +113,14 @@ function TokenTxRow({ tx }: { tx: TokenTx }) {
       </div>
       {tx.failure ? (
         <div className="mt-2 border-l-2 border-primary/60 pl-3">
-          <p className="text-[11px] font-semibold text-primary">
-            {tx.failure.title}
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="text-[11px] font-semibold text-primary">
+              {tx.failure.title}
+            </p>
+            <span className="rounded-full border border-border/70 px-1.5 py-0.5 text-[10px] leading-3 text-muted-foreground">
+              {SOURCE_LABEL[tx.failure.source]}
+            </span>
+          </div>
           <p className="mt-0.5 text-[11px] leading-5 text-foreground">
             {tx.failure.reason}
           </p>
@@ -121,6 +133,18 @@ function TokenTxRow({ tx }: { tx: TokenTx }) {
             <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
               {tx.failure.action}
             </p>
+          ) : null}
+          {tx.failure.evidence.length > 0 ? (
+            <ul className="mt-1.5 space-y-0.5">
+              {tx.failure.evidence.map((line) => (
+                <li
+                  key={line}
+                  className="tnum break-all text-[10px] leading-4 text-muted-foreground"
+                >
+                  {line}
+                </li>
+              ))}
+            </ul>
           ) : null}
         </div>
       ) : null}

@@ -15,6 +15,7 @@ import type {
   BtcDirection,
   BtcFeeBearer,
   TokenFlow,
+  TokenTx,
 } from '@shared/api.interface';
 import { encodeBase58 } from '@shared/base58';
 import {
@@ -45,8 +46,10 @@ import type {
   TronTokenTransfer,
   TronTokenTransfersResponse,
   TronTransaction,
+  TronTxDetail,
   TronTxListResponse,
 } from './tron.types';
+import { buildTronTokenFailure } from './tron-failure';
 
 const CACHE_TTL_MS = 60_000;
 /** 上游最终失败时，缓存仍可用于兜底的时长（写入后 30 分钟） */
@@ -55,6 +58,13 @@ const CACHE_LIMIT = 50;
 const TX_LIMIT = 50;
 /** TRC-20 流水每页条数 */
 const TOKEN_TX_LIMIT = 50;
+/** 单张账单最多拉详情补根因的失败代币交易笔数，避免打爆索引服务 */
+const MAX_FAILURE_DETAIL = 10;
+
+interface TxDetailCacheEntry {
+  detail: TronTxDetail | null;
+  expiresAt: number;
+}
 
 interface CacheEntry {
   bill: AccountAddressBill;
@@ -89,6 +99,7 @@ function cloneBill(bill: AccountAddressBill): AccountAddressBill {
 export class TronService {
   private readonly logger = new Logger(TronService.name);
   private readonly cache = new Map<string, CacheEntry>();
+  private readonly detailCache = new Map<string, TxDetailCacheEntry>();
   private tipCache: TipCacheEntry | null = null;
 
   constructor(
@@ -270,6 +281,7 @@ export class TronService {
     const transactions = transfers.map((tx: TronTokenTransfer) =>
       classifyTronTokenTx(tx, address),
     );
+    await this.attachTokenFailureDetails(transactions);
 
     // 汇率取不到时返回 null，持仓人民币估值随之一并留空，不影响代币流水
     const usdCnyRate = await this.fiatRate.getUsdCnyRate();
@@ -304,6 +316,52 @@ export class TronService {
       assets: sortTokenAssets(assets),
       transactions,
     };
+  }
+
+  /** 对失败代币交易拉链上详情补根因；取不到详情时 failure 标 unavailable，不编原因 */
+  private async attachTokenFailureDetails(
+    transactions: TokenTx[],
+  ): Promise<void> {
+    const failed = transactions
+      .filter((tx: TokenTx) => tx.kind === 'failed')
+      .slice(0, MAX_FAILURE_DETAIL);
+    await Promise.all(
+      failed.map(async (tx: TokenTx) => {
+        const detail = await this.fetchTxDetail(tx.hash);
+        tx.failure = buildTronTokenFailure({ tx, detail });
+      }),
+    );
+  }
+
+  /** 按交易哈希取 transaction-info 详情；缓存 60s，失败返回 null 不抛错 */
+  private async fetchTxDetail(hash: string): Promise<TronTxDetail | null> {
+    const cached = this.detailCache.get(hash);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.detail;
+    }
+    let detail: TronTxDetail | null = null;
+    try {
+      const { data } = await this.upstream.request<TronTxDetail>({
+        sourceId: 'tron-token',
+        method: 'GET',
+        path: '/api/transaction-info',
+        params: { hash },
+        label: 'tx-detail',
+      });
+      detail = data ?? null;
+    } catch (error: unknown) {
+      this.logger.warn(
+        `TRON 交易详情取不到：${maskAddress(hash)} ${errorSummary(error)}`,
+      );
+      detail = null;
+    }
+    this.detailCache.set(hash, { detail, expiresAt: Date.now() + CACHE_TTL_MS });
+    while (this.detailCache.size > CACHE_LIMIT) {
+      const oldest = this.detailCache.keys().next().value;
+      if (typeof oldest !== 'string') break;
+      this.detailCache.delete(oldest);
+    }
+    return detail;
   }
 
   private async fetchTipHeight(bypassCache: boolean): Promise<number> {    if (

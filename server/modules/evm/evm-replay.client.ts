@@ -39,6 +39,31 @@ export interface ReplayTxInput {
   gasExhausted: boolean;
 }
 
+/** 按哈希取到的交易详情（代币失败补 calldata / 参数用） */
+export interface ReplayTxDetail {
+  hash: string;
+  from: string;
+  to: string | null;
+  input: string | null;
+  gas: string;
+  blockNumber: number;
+  gasUsed: string;
+  gasExhausted: boolean;
+}
+
+interface RpcTx {
+  from: string;
+  to?: string;
+  input?: string;
+  gas?: string;
+  blockNumber?: string;
+}
+
+interface RpcReceipt {
+  gasUsed?: string;
+  status?: string;
+}
+
 const RPC_DEFAULTS: Record<string, string> = {
   eth: 'https://ethereum-rpc.publicnode.com',
   bsc: 'https://bsc-rpc.publicnode.com',
@@ -103,6 +128,83 @@ export class EvmReplayClient {
 
     this.cache.set(tx.hash, result);
     return result;
+  }
+
+  /**
+   * 按交易哈希取交易详情（calldata / from / to / gas / receipt 用量）。
+   * 取不到（节点不支持 / 超时 / 无此交易）返回 null，不抛错。
+   */
+  async fetchTransaction(
+    chain: string,
+    hash: string,
+  ): Promise<ReplayTxDetail | null> {
+    const rpcUrl = this.rpcUrl(chain);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REPLAY_TIMEOUT_MS);
+    try {
+      const txResp = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'eth_getTransactionByHash',
+          params: [hash],
+          id: 1,
+        }),
+        signal: controller.signal,
+      });
+      const txBody = (await txResp.json()) as { result?: RpcTx };
+      const tx = txBody.result;
+      if (!tx) return null;
+
+      const receiptResp = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'eth_getTransactionReceipt',
+          params: [hash],
+          id: 1,
+        }),
+        signal: controller.signal,
+      });
+      const receiptBody = (await receiptResp.json()) as { result?: RpcReceipt };
+      const receipt = receiptBody.result;
+
+      const gas = tx.gas ?? '0x0';
+      const gasUsed = receipt?.gasUsed ?? '0x0';
+      const blockNumber = tx.blockNumber
+        ? Number.parseInt(tx.blockNumber, 16)
+        : 0;
+      let gasExhausted = false;
+      try {
+        gasExhausted = BigInt(gas) > 0n && BigInt(gasUsed) >= BigInt(gas);
+      } catch {
+        gasExhausted = false;
+      }
+      return {
+        hash,
+        from: tx.from,
+        to: tx.to ?? null,
+        input: tx.input ?? null,
+        gas,
+        blockNumber,
+        gasUsed,
+        gasExhausted,
+      };
+    } catch (error) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'replay.tx_fetch_failed',
+          chain,
+          hash,
+          reason: error instanceof Error ? error.message : String(error),
+        }),
+      );
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async call(chain: string, tx: ReplayTxInput): Promise<ReplayResult> {

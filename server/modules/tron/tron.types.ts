@@ -101,3 +101,35 @@ export interface TronTokenTransfersResponse {
   total?: number;
   token_transfers?: TronTokenTransfer[];
 }
+
+/** transaction-info 接口里 trigger_info 已解码的方法参数 */
+export interface TronTriggerParameter {
+  _to?: string;
+  _from?: string;
+  _value?: string;
+}
+
+export interface TronTokenTriggerInfo {
+  token_id?: string;
+  method?: string;
+  methodId?: string;
+  contract_address?: string;
+  parameter?: TronTriggerParameter;
+}
+
+/** transaction-info 单笔交易详情（失败原因根因来源） */
+export interface TronTxDetail {
+  contractRet?: string;
+  revert?: boolean;
+  /** 失败原文；可能是 hex，需解码 */
+  resMessage?: string;
+  data?: string;
+  dataHex?: string;
+  contract_type?: string;
+  trigger_info?: TronTokenTriggerInfo;
+  contractData?: {
+    contract_address?: string;
+    data?: string;
+    owner_address?: string;
+  };
+}
