@@ -20,6 +20,7 @@ import type {
 import { checkBtcAddress } from '@shared/btc-address';
 
 import { ExplorerClient, ExplorerUpstreamError } from './explorer.client';
+import { classifyTx } from './tx-classify';
 import type {
   EsploraAddressInfo,
   EsploraBlockRaw,
@@ -644,6 +645,8 @@ export class ExplorerService {
       }
     }
 
+    const { txType, humanReadable } = classifyTx({ inputs, outputs });
+
     return {
       txid: raw.txid,
       confirmed,
@@ -661,6 +664,8 @@ export class ExplorerService {
       totalInputSat,
       totalOutputSat,
       addresses,
+      txType,
+      humanReadable,
       inputs,
       outputs,
     };

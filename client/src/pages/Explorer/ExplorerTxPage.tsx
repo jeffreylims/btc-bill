@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import {
@@ -9,7 +10,7 @@ import {
   ExplorerQuerySkeleton,
   ExplorerShell,
 } from '@client/src/components/explorer/ExplorerShell';
-import type { ExplorerScriptIo } from '@shared/explorer.interface';
+import type { ExplorerScriptIo, ExplorerTxType } from '@shared/explorer.interface';
 import {
   formatBtc,
   formatBytes,
@@ -21,98 +22,117 @@ import {
 } from '@client/src/components/explorer/explorer-format';
 import { getExplorerErrorMessage } from '@client/src/api/explorer';
 import { useExplorerTx } from '@client/src/hooks/useExplorer';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@client/src/components/ui/accordion';
+
+/** 交易意图标题配色：入账/奖励用绿，自转找零用琥珀 */
+const TONE_BY_TYPE: Record<ExplorerTxType, string> = {
+  mining: 'text-green-600',
+  'self-transfer': 'text-amber-600',
+  transfer: 'text-green-600',
+};
+
+/** 待确认轮询间隔：10 秒 */
+const POLL_INTERVAL_MS = 10_000;
 
 const IoTable = ({
-  title,
   rows,
   showSource,
 }: {
-  title: string;
   rows: ExplorerScriptIo[];
   showSource: boolean;
 }) => (
-  <section>
-    <div className="mb-3 flex items-baseline justify-between gap-2">
-      <h2 className="text-[15px] font-medium text-foreground">{title}</h2>
-      <span className="text-[11px] text-muted-foreground">
-        {rows.length} 项
-      </span>
-    </div>
-    <div className="sheet overflow-x-auto">
-      <table className="w-full min-w-[560px] border-collapse text-[12px]">
-        <thead>
-          <tr className="text-left text-[11px] text-muted-foreground">
+  <div className="sheet overflow-x-auto">
+    <table className="w-full min-w-[560px] border-collapse text-[12px]">
+      <thead>
+        <tr className="text-left text-[11px] text-muted-foreground">
+          <th className="border-b border-border px-3 py-2.5 font-medium">
+            地址
+          </th>
+          <th className="border-b border-border px-3 py-2.5 text-right font-medium">
+            金额（BTC）
+          </th>
+          <th className="border-b border-border px-3 py-2.5 font-medium">
+            脚本类型
+          </th>
+          {showSource ? (
             <th className="border-b border-border px-3 py-2.5 font-medium">
-              地址
+              来源
             </th>
-            <th className="border-b border-border px-3 py-2.5 text-right font-medium">
-              金额（BTC）
-            </th>
-            <th className="border-b border-border px-3 py-2.5 font-medium">
-              脚本类型
-            </th>
+          ) : null}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, index) => (
+          <tr
+            key={`${row.prevTxid ?? 'out'}-${row.prevVout ?? index}-${index}`}
+            className="hover:bg-muted/60"
+          >
+            <td className="border-b border-border px-3 py-2.5">
+              {row.address ? (
+                <Link
+                  to={`/explorer/address/${row.address}`}
+                  className="tnum break-all text-primary hover:underline"
+                >
+                  {row.address}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">
+                  无地址（OP_RETURN 等）
+                </span>
+              )}
+            </td>
+            <td className="tnum whitespace-nowrap border-b border-border px-3 py-2.5 text-right">
+              {formatBtc(row.valueSat)}
+            </td>
+            <td className="whitespace-nowrap border-b border-border px-3 py-2.5 text-muted-foreground">
+              {row.scriptTypeLabel}
+            </td>
             {showSource ? (
-              <th className="border-b border-border px-3 py-2.5 font-medium">
-                来源
-              </th>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr
-              key={`${row.prevTxid ?? 'out'}-${row.prevVout ?? index}-${index}`}
-              className="hover:bg-muted/60"
-            >
               <td className="border-b border-border px-3 py-2.5">
-                {row.address ? (
+                {row.isCoinbase ? (
+                  <span className="text-[11px] text-muted-foreground">
+                    新币发行（coinbase）
+                  </span>
+                ) : row.prevTxid ? (
                   <Link
-                    to={`/explorer/address/${row.address}`}
-                    className="tnum break-all text-primary hover:underline"
+                    to={`/explorer/tx/${row.prevTxid}`}
+                    className="tnum text-primary hover:underline"
                   >
-                    {row.address}
+                    {shortHash(row.prevTxid, 10, 6)}:{row.prevVout}
                   </Link>
                 ) : (
-                  <span className="text-muted-foreground">
-                    无地址（OP_RETURN 等）
-                  </span>
+                  <span className="text-muted-foreground">—</span>
                 )}
               </td>
-              <td className="tnum whitespace-nowrap border-b border-border px-3 py-2.5 text-right">
-                {formatBtc(row.valueSat)}
-              </td>
-              <td className="whitespace-nowrap border-b border-border px-3 py-2.5 text-muted-foreground">
-                {row.scriptTypeLabel}
-              </td>
-              {showSource ? (
-                <td className="border-b border-border px-3 py-2.5">
-                  {row.isCoinbase ? (
-                    <span className="text-[11px] text-muted-foreground">
-                      新币发行（coinbase）
-                    </span>
-                  ) : row.prevTxid ? (
-                    <Link
-                      to={`/explorer/tx/${row.prevTxid}`}
-                      className="tnum text-primary hover:underline"
-                    >
-                      {shortHash(row.prevTxid, 10, 6)}:{row.prevVout}
-                    </Link>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </td>
-              ) : null}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  </section>
+            ) : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
 );
 
 const ExplorerTxPage = () => {
   const { id = '' } = useParams<{ id: string }>();
   const { data, isLoading, isError, error, refetch } = useExplorerTx(id);
+
+  // 待确认交易：每 10 秒重取一次；已确认或组件卸载即清除定时器。
+  // 仅用前端轮询，不引入 WebSocket / SSE。
+  const confirmed = data?.confirmed === true;
+  useEffect(() => {
+    if (!data || confirmed) {
+      return;
+    }
+    const timer = setInterval(() => {
+      void refetch();
+    }, POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [data, confirmed, refetch]);
 
   if (isLoading) {
     return (
@@ -208,12 +228,41 @@ const ExplorerTxPage = () => {
         ) : null}
       </div>
 
+      <section className="mb-5">
+        <h1
+          className={`text-2xl font-semibold leading-snug ${TONE_BY_TYPE[data.txType]}`}
+        >
+          {data.humanReadable}
+        </h1>
+        <p className="mt-2 text-sm">
+          {data.confirmed ? (
+            <span className="text-green-600">交易已确认</span>
+          ) : (
+            <span className="text-status-pending">交易正在等待确认...</span>
+          )}
+        </p>
+      </section>
+
       <ExplorerFieldGrid fields={fields} />
 
-      <div className="mt-6 space-y-6">
-        <IoTable title="输入（钱从哪来）" rows={data.inputs} showSource />
-        <IoTable title="输出（钱到哪去）" rows={data.outputs} showSource={false} />
-      </div>
+      <Accordion type="single" collapsible className="mt-6">
+        <AccordionItem value="inputs">
+          <AccordionTrigger>
+            输入（钱从哪来）· {data.inputCount} 项
+          </AccordionTrigger>
+          <AccordionContent>
+            <IoTable rows={data.inputs} showSource />
+          </AccordionContent>
+        </AccordionItem>
+        <AccordionItem value="outputs">
+          <AccordionTrigger>
+            输出（钱到哪去）· {data.outputCount} 项
+          </AccordionTrigger>
+          <AccordionContent>
+            <IoTable rows={data.outputs} showSource={false} />
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
     </ExplorerShell>
   );
 };

@@ -41,6 +41,8 @@ export interface ExplorerScriptIo {
   isCoinbase: boolean;
 }
 
+export type ExplorerTxType = 'mining' | 'self-transfer' | 'transfer';
+
 export interface ExplorerTx {
   txid: string;
   confirmed: boolean;
@@ -63,6 +65,10 @@ export interface ExplorerTx {
   totalOutputSat: number;
   /** 输入与输出涉及的地址（去重、保持首次出现顺序） */
   addresses: string[];
+  /** 交易意图分类：挖矿奖励 / 自转找零 / 普通转账 */
+  txType: ExplorerTxType;
+  /** 给小白看的一句话意图说明 */
+  humanReadable: string;
   inputs: ExplorerScriptIo[];
   outputs: ExplorerScriptIo[];
 }
