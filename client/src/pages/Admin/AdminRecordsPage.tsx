@@ -1,126 +1,32 @@
-import { useState } from 'react';
-import { AlertTriangle, Download } from 'lucide-react';
-import { toast } from 'sonner';
-
-import { Button } from '@client/src/components/ui/button';
-import AdminRecordFilters from '@client/src/components/admin/AdminRecordFilters';
-import AdminRecordTable from '@client/src/components/admin/AdminRecordTable';
-import { getAdminErrorMessage } from '@client/src/api/admin';
-import {
-  useAdminRecords,
-  useExportAdminRecords,
-} from '@client/src/hooks/useAdmin';
-import type { AdminQueryRecordFilter } from '@shared/api.interface';
-
-const PAGE_SIZE = 20;
+import { ShieldCheck } from 'lucide-react';
 
 const AdminRecordsPage = () => {
-  const [filter, setFilter] = useState<AdminQueryRecordFilter>({});
-  const [page, setPage] = useState(1);
-  const recordsQuery = useAdminRecords({
-    ...filter,
-    page,
-    pageSize: PAGE_SIZE,
-  });
-  const exportMutation = useExportAdminRecords();
-
-  const handleApply = (nextFilter: AdminQueryRecordFilter) => {
-    setFilter(nextFilter);
-    setPage(1);
-  };
-
-  const handleReset = () => {
-    setFilter({});
-    setPage(1);
-  };
-
-  const handleExport = () => {
-    exportMutation.mutate(filter, {
-      onSuccess: (result) => {
-        saveCsv(result.blob, result.filename);
-        toast.success(
-          result.truncated
-            ? '已导出最近 5000 条记录，超出部分未包含'
-            : '查询记录 CSV 已导出',
-        );
-      },
-      onError: (error: unknown) => {
-        toast.error(
-          getAdminErrorMessage(error, '导出失败，请重试'),
-        );
-      },
-    });
-  };
-
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <p className="eyebrow">后台记录</p>
+          <p className="eyebrow">隐私口径</p>
           <h1 className="font-display text-[30px] font-semibold leading-tight tracking-tight md:text-[32px]">
-            查询记录
+            隐私说明
           </h1>
           <p className="max-w-2xl text-[13px] leading-6 text-muted-foreground">
-            按查询时间、地址和查询结果筛选，导出当前筛选范围的查询记录 CSV。
+            按隐私口径，本站不保存查询过的地址与历史账单。
           </p>
         </div>
-        <Button
-          className="h-10 rounded-[12px] text-[13px] font-medium"
-          onClick={handleExport}
-          disabled={exportMutation.isPending}
-        >
-          <Download className="size-3.5" />
-          {exportMutation.isPending ? '导出中…' : '导出记录 CSV'}
-        </Button>
       </header>
 
-      <AdminRecordFilters
-        onApply={handleApply}
-        onReset={handleReset}
-        isBusy={recordsQuery.isFetching || exportMutation.isPending}
-      />
-
-      {recordsQuery.isError ? (
-        <div className="surface-card p-8 text-center">
-          <AlertTriangle className="mx-auto size-5 text-status-expense" />
-          <h2 className="font-display mt-3 text-base font-semibold">
-            查询记录没有加载出来
-          </h2>
-          <p className="mt-1 text-[12px] leading-6 text-muted-foreground">
-            可能是网络或服务异常，重试一次。
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <Button
-              className="h-10 rounded-[12px] text-[13px]"
-              onClick={() => void recordsQuery.refetch()}
-            >
-              重试
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <AdminRecordTable
-          records={recordsQuery.data?.items ?? []}
-          total={recordsQuery.data?.total ?? 0}
-          page={recordsQuery.data?.page ?? page}
-          pageSize={recordsQuery.data?.pageSize ?? PAGE_SIZE}
-          loading={recordsQuery.isFetching}
-          onPageChange={setPage}
-        />
-      )}
+      <div className="surface-card p-8 text-center">
+        <ShieldCheck className="mx-auto size-5 text-status-income" />
+        <h2 className="font-display mt-3 text-base font-semibold">
+          没有可查看的查询记录
+        </h2>
+        <p className="mx-auto mt-1 max-w-md text-[12px] leading-6 text-muted-foreground">
+          前台查询不落库：不记录地址、查询时间与账单内容，也不导出历史查询名单。
+          用于防滥用的调用次数只在短期计数窗口内统计，到期自动清理，不关联到个人。
+        </p>
+      </div>
     </div>
   );
 };
-
-function saveCsv(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export default AdminRecordsPage;

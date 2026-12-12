@@ -55,26 +55,6 @@ function recordFilter(query: AdminRecordsQueryDto): AdminQueryRecordFilter {
   };
 }
 
-function filterSummary(filter: AdminQueryRecordFilter): string {
-  const parts: string[] = [];
-  if (filter.address) {
-    parts.push(`地址含 ${filter.address}`);
-  }
-  if (filter.from) {
-    parts.push(`起始 ${filter.from}`);
-  }
-  if (filter.to) {
-    parts.push(`截止 ${filter.to}`);
-  }
-  if (filter.success === true) {
-    parts.push('仅成功');
-  }
-  if (filter.success === false) {
-    parts.push('仅失败');
-  }
-  return parts.length > 0 ? parts.join('，') : '无筛选';
-}
-
 @Controller('api/admin/v1')
 @UseGuards(AdminSessionGuard)
 export class AdminConsoleV1Controller {
@@ -107,9 +87,7 @@ export class AdminConsoleV1Controller {
       action: 'export',
       actor: req.adminSession?.username ?? '',
       ipMasked,
-      summary: `导出查询记录 ${result.items.length} 条${
-        result.truncated ? '（已截断）' : ''
-      }；筛选：${filterSummary(filter)}`,
+      summary: `查询记录导出（隐私口径不落库，${result.items.length} 条）`,
     });
     const filename = `btc-query-records-${formatShanghaiDate(new Date())}.csv`;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

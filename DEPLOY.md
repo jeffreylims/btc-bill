@@ -11,7 +11,7 @@
 |---|---|---|
 | 操作系统 | Linux x86_64 / arm64 | 需要 Docker Engine 24+ 与 Docker Compose v2 |
 | CPU / 内存 | 2 vCPU / 2 GB | 账单查询是外网 IO 型，2 GB 足够；1 GB 建议加 swap |
-| 磁盘 | 20 GB | 镜像约 1.2 GB，PG 数据卷按查询记录增长（每万条约 20 MB） |
+| 磁盘 | 20 GB | 镜像约 1.2 GB；PG 只存后台账号/会话/审计/配置/分享/API key 与短期计数窗口，前台查询不落库、不随访问量增长 |
 | 出网 | 需要 | 访问上游数据源：mempool.space、blockstream.info、Routescan、TronGrid、Solana publicnode、TonCenter |
 | 端口 | 80（可选 443） | 对外访问不带端口，证书就绪后走 443 |
 | Node 版本（非 Docker 方式） | 22.x | 与容器镜像一致，低于 20 不支持内置 fetch |
@@ -274,7 +274,7 @@ docker compose -f deploy/docker-compose.yml exec -T postgres \
 
 1. 新机器安装 Docker Engine 与 Compose 插件，确认 `docker compose version` 可用。
 2. 拉代码：`git clone <仓库> && cd <仓库>`。
-3. 迁移数据（可选，需保留历史查询记录与后台配置）：
+3. 迁移数据（可选，需保留后台账号、会话、审计、配置、分享与 API key）：
    - 旧机：`docker compose -f deploy/docker-compose.yml exec postgres pg_dump -U $POSTGRES_USER $POSTGRES_DB > dump.sql`
    - 新机起库后：`docker compose -f deploy/docker-compose.yml exec -T postgres psql -U $POSTGRES_USER $POSTGRES_DB < dump.sql`
    - 若不带数据，跳过这步，按第 4 节空库初始化即可。
@@ -290,7 +290,7 @@ docker compose -f deploy/docker-compose.yml exec -T postgres \
 
 - 每次账单查询写一条结构化日志 `bill.query`，字段固定为：`traceId`、`chain`、`addressMask`（前 6 后 4，如 `bc1qab****wxyz`）、`durationMs`、`cacheHit`、`stale`、`upstreamStatus`、`upstreamCalls`。
 - 上游熔断打开 / 恢复 / 半开探测失败、重试、故障注入开关各记一条，同样不含地址与 IP。
-- 后台查询记录只存掩码 IP（`ip_masked`，形如 `1.2.x.x`），导出 CSV 默认不含 IP 列。
+- 审计日志与会话只存掩码 IP（`ip_masked`，形如 `1.2.x.x`）；前台查询不落库，不导出地址历史。
 - 复核命令（在 `LOG_DIR` 所在容器内执行）：
 
 ```bash

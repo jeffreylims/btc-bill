@@ -10,7 +10,6 @@ import type {
   ChainAdapter,
   ChainQueryOptions,
 } from '@server/modules/chain/chain.interface';
-import { QueryLogService } from '@server/modules/query-log/query-log.service';
 
 import { BtcService } from './btc.service';
 
@@ -19,44 +18,14 @@ export class BtcChainAdapter implements ChainAdapter {
   readonly key: ChainKey = 'btc';
   readonly config: ChainConfig = BTC_CHAIN_CONFIG;
 
-  constructor(
-    private readonly btcService: BtcService,
-    private readonly queryLogService: QueryLogService,
-  ) {}
+  constructor(private readonly btcService: BtcService) {}
 
   async getAddressBill(
     rawAddress: string,
     options: ChainQueryOptions = {},
   ): Promise<BtcAddressBill> {
     const forceRefresh = options.bypassCache === true;
-    try {
-      const bill = await this.btcService.getAddressBill(
-        rawAddress,
-        forceRefresh,
-      );
-      if (!forceRefresh) {
-        await this.queryLogService.recordQuery({
-          address: bill.address,
-          success: true,
-          fundedSat: bill.chainStats.fundedSat,
-          spentSat: bill.chainStats.spentSat,
-          txCount: bill.chainStats.txCount,
-          ipMasked: options.ipMasked ?? '',
-        });
-      }
-      return bill;
-    } catch (error) {
-      if (!forceRefresh) {
-        await this.queryLogService.recordQuery({
-          address: rawAddress,
-          success: false,
-          fundedSat: 0,
-          spentSat: 0,
-          txCount: 0,
-          ipMasked: options.ipMasked ?? '',
-        });
-      }
-      throw error;
-    }
+    // 隐私口径：前台查询不落库，不写地址历史。
+    return this.btcService.getAddressBill(rawAddress, forceRefresh);
   }
 }

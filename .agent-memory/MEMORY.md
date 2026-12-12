@@ -30,7 +30,7 @@
 - 初始口令：`btc_admin_account.must_change_password` 为 true 时除 session / password / logout 外一律 403，前端 `AdminGuard` 重定向 `/admin/password`；当前 admin 账号保持该标记为 true。
 - 配置中心 `admin_config` 三类键：`chains.availability` / `verdict.thresholds` / `copy.factual`；`AppConfigService` 3s 缓存 + 写入即失效，缺失回落 `app-config.defaults.ts`；账单与 verdict 都从这里取阈值和文案。
 - 会话 Cookie Path 必须是 `/`：平台业务接口在 `/api` 下，`Path=/admin` 会导致 Cookie 不随接口发送；靠 HttpOnly + SameSite=Strict 保证前台脚本读不到。
-- 脱敏：查询记录与审计只存 `ip_masked`（1.2.x.x），导出 CSV 默认无 IP 列；每次导出与配置改动都写审计。
+- 脱敏：审计与会话只存 `ip_masked`（1.2.x.x）；前台查询不落库，不保存地址历史、不导出地址名单；导出动作与配置改动写审计。
 
 ## 排障经验
 

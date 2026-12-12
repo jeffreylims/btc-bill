@@ -8,15 +8,12 @@ import {
 import {
   changeAdminPassword,
   createAdminApiKey,
-  exportAdminRecords,
   fetchAdminApiKeys,
   fetchAdminAudit,
   fetchAdminBillShares,
   fetchAdminConfig,
-  fetchAdminRecords,
   fetchAdminSession,
   fetchAdminSessions,
-  fetchAdminStats,
   getUpstreamHealth,
   loginAdmin,
   logoutAdmin,
@@ -25,7 +22,6 @@ import {
   revokeAdminSession,
   updateAdminConfig,
   type AdminAuditListParams,
-  type AdminRecordListParams,
 } from '@client/src/api/admin';
 import type {
   AdminChangePasswordRequest,
@@ -65,8 +61,6 @@ export function useAdminLogout() {
     retry: false,
     onSuccess: () => {
       queryClient.setQueryData(ADMIN_SESSION_KEY, null);
-      queryClient.removeQueries({ queryKey: ['admin', 'stats'] });
-      queryClient.removeQueries({ queryKey: ['admin', 'records'] });
       queryClient.removeQueries({ queryKey: ['admin', 'config'] });
       queryClient.removeQueries({ queryKey: ['admin', 'audit'] });
       queryClient.removeQueries({ queryKey: ['admin', 'sessions'] });
@@ -87,15 +81,6 @@ export function useAdminChangePassword() {
   });
 }
 
-export function useAdminStats() {
-  return useQuery({
-    queryKey: ['admin', 'stats'],
-    queryFn: fetchAdminStats,
-    retry: false,
-    staleTime: 15_000,
-  });
-}
-
 export function useUpstreamHealth() {
   return useQuery({
     queryKey: ['admin', 'upstream-health'],
@@ -103,22 +88,6 @@ export function useUpstreamHealth() {
     retry: false,
     refetchInterval: 30_000,
     staleTime: 10_000,
-  });
-}
-
-export function useAdminRecords(params: AdminRecordListParams) {
-  return useQuery({
-    queryKey: ['admin', 'records', params],
-    queryFn: () => fetchAdminRecords(params),
-    retry: false,
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useExportAdminRecords() {
-  return useMutation({
-    mutationFn: exportAdminRecords,
-    retry: false,
   });
 }
 

@@ -13,7 +13,6 @@ import { EthModule } from './modules/eth/eth.module';
 import { ExplorerModule } from './modules/explorer/explorer.module';
 import { GramModule } from './modules/gram/gram.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
-import { QueryLogModule } from './modules/query-log/query-log.module';
 import { BillShareModule } from './modules/share/share.module';
 import { SiteModule } from './modules/site/site.module';
 import { SolanaModule } from './modules/solana/solana.module';
@@ -27,7 +26,6 @@ import { VerdictModule } from './modules/verdict/verdict.module';
 export const BUSINESS_MODULES = [
   DatabaseModule,
   CounterModule,
-  QueryLogModule,
   UpstreamModule,
   MonitoringModule,
   BtcModule,

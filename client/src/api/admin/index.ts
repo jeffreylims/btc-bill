@@ -16,10 +16,8 @@ import type {
   AdminLoginRequest,
   AdminLoginResult,
   AdminQueryRecordFilter,
-  AdminQueryRecordPage,
   AdminSessionInfo,
   AdminSessionList,
-  AdminStats,
   UpstreamHealthSnapshot,
   UpstreamSourceId,
 } from '@shared/api.interface';
@@ -35,20 +33,9 @@ interface BackendErrorBody {
 
 const ADMIN_API = '/api/admin/v1';
 
-export interface AdminRecordListParams extends AdminQueryRecordFilter {
-  page: number;
-  pageSize: number;
-}
-
 export interface AdminAuditListParams extends AdminAuditFilter {
   page: number;
   pageSize: number;
-}
-
-export interface AdminExportResult {
-  blob: Blob;
-  filename: string;
-  truncated: boolean;
 }
 
 export const ADMIN_SESSION_EXPIRED_EVENT =
@@ -183,48 +170,6 @@ export async function fetchAdminBillShares(): Promise<AdminBillShareList> {
 
 export async function revokeAdminBillShare(id: string): Promise<void> {
   await axiosForBackend.put(`${ADMIN_API}/shares/${id}/revoke`);
-}
-
-export async function fetchAdminStats(): Promise<AdminStats> {
-  const response = await axiosForBackend.get<AdminStats>(
-    `${ADMIN_API}/stats`,
-  );
-  return response.data;
-}
-
-export async function fetchAdminRecords(
-  params: AdminRecordListParams,
-): Promise<AdminQueryRecordPage> {
-  const response = await axiosForBackend.get<AdminQueryRecordPage>(
-    `${ADMIN_API}/records`,
-    { params: toQueryParams(params) },
-  );
-  return response.data;
-}
-
-export async function exportAdminRecords(
-  filter: AdminQueryRecordFilter,
-): Promise<AdminExportResult> {
-  const response = await axiosForBackend.get<Blob>(
-    `${ADMIN_API}/records/export`,
-    {
-      params: toQueryParams(filter),
-      responseType: 'blob',
-    },
-  );
-  const disposition = String(
-    response.headers['content-disposition'] ?? '',
-  );
-  const filenameMatch = disposition.match(/filename="([^"]+)"/);
-  return {
-    blob: new Blob([response.data], {
-      type: 'text/csv;charset=utf-8',
-    }),
-    filename:
-      filenameMatch?.[1] ??
-      `btc-query-records-${new Date().toISOString().slice(0, 10)}.csv`,
-    truncated: response.headers['x-export-truncated'] === 'true',
-  };
 }
 
 export async function fetchAdminAudit(
