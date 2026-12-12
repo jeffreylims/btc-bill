@@ -44,6 +44,7 @@ BTC、ETH、BSC、TRON、Solana、GRAM 使用同一套现金流口径；BSC 与 
 - TRON / Solana / GRAM 只用原生主币转账参与判断，跳过 `isContractTransfer=true` 的合约/代币行；如果可见记录全是合约行，返回 `unknown`，不把代币活动硬算成主币收付。
 - 地址非法仍抛 400；上游失败降级为 200 + `unknown`；BSC 与 ETH 同用 EVM 口径参与判断，symbol 为 BNB。
 - 单元测试：`node --test server/modules/verdict/verdict.rules.spec.ts server/modules/verdict/verdict.copy.spec.ts`，覆盖全新、活跃、只收、只出、长期沉默、集中转入、字段缺失，并断言四类 fixture 与全项目可见文案不含禁用定性词。
+- 其余纯逻辑单测：上游请求网关（熔断打开/故障注入/network/429/重试成功）、BTC 与 EVM 账单组装（方向/自转/coinbase/RBF/失败不计价值/月度归集/余额与截断标记）、TRON 金额解析与 hex 消息解码、SOL 系统指令识别与原生转账提取、GRAM 金额解析与普通/合约消息判定；链适配器与上游调用的集成路径需在可连库/可连上游的环境点验。
 
 ## BTC 区块浏览器（MVP）
 
