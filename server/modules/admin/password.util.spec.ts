@@ -39,3 +39,9 @@ test('强度校验：弱口令 / 纯数字 / 纯字母被拦，字母加数字�
   assert.ok(validatePasswordStrength('12345678'));
   assert.equal(validatePasswordStrength('Admin2026x'), null);
 });
+
+test('口令不得与账号名相同或包含账号名', () => {
+  assert.ok(validatePasswordStrength('admin2026x', 'admin')); // 包含 admin
+  assert.ok(validatePasswordStrength('Admin2026', 'admin')); // 等于 admin（忽略大小写）
+  assert.equal(validatePasswordStrength('Admin2026x', 'operator'), null);
+});

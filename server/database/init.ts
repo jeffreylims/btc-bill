@@ -171,7 +171,7 @@ export async function initDatabase(): Promise<InitResult> {
         username,
       };
     }
-    if (validatePasswordStrength(password)) {
+    if (validatePasswordStrength(password, username)) {
       // 初始口令强度不足（常见弱口令 / 纯数字纯字母 / 缺字母或数字），不建号，提示更换后重跑
       return {
         createdTables: SCHEMA_STATEMENTS.length,

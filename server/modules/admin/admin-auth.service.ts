@@ -196,7 +196,7 @@ export class AdminAuthService {
         `新口令长度应为 ${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} 位`,
       );
     }
-    const weakness = validatePasswordStrength(next);
+    const weakness = validatePasswordStrength(next, context.username);
     if (weakness) {
       throw new BadRequestException(weakness);
     }

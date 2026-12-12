@@ -107,9 +107,13 @@ const WEAK_PASSWORDS = new Set([
 
 /**
  * 口令强度校验：返回错误消息；通过返回 null。
- * 长度由调用方校验，这里管复杂度与弱口令。
+ * 长度由调用方校验，这里管复杂度、弱口令与账号名耦合。
+ * @param username 可选账号名；传入后口令不得等于或包含账号名
  */
-export function validatePasswordStrength(password: string): string | null {
+export function validatePasswordStrength(
+  password: string,
+  username?: string,
+): string | null {
   const normalized = password.trim().toLowerCase();
   if (WEAK_PASSWORDS.has(normalized)) {
     return '口令过于常见，请换一个更难猜的组合';
@@ -119,6 +123,11 @@ export function validatePasswordStrength(password: string): string | null {
   }
   if (/^\d+$/.test(password) || /^[a-z]+$/i.test(password)) {
     return '口令不能是纯数字或纯字母';
+  }
+  const name = username?.trim().toLowerCase() ?? '';
+  // 账号名短于 3 位不做包含判断，避免误伤；等于账号名一律拦
+  if (name && (normalized === name || (name.length >= 3 && normalized.includes(name)))) {
+    return '口令不能与账号名相同或包含账号名';
   }
   return null;
 }
