@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 
 import BrandMark from '@client/src/components/BrandMark';
+import { COFFEE_URL } from '@client/src/lib/support';
 
 const Layout = () => {
   return (
@@ -60,14 +61,19 @@ const Layout = () => {
               隐私政策
             </Link>
             <Link className="hover:text-foreground" to="/terms">
-              服务条款
-            </Link>
-            <Link className="hover:text-foreground" to="/disclaimer">
               免责声明
             </Link>
-            <Link className="hover:text-foreground" to="/donate">
-              请喝咖啡
+            <Link className="hover:text-foreground" to="/disclaimer">
+              账单口径
             </Link>
+            <a
+              className="hover:text-foreground"
+              href={COFFEE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              请喝咖啡
+            </a>
             <span>只陈述链上已发生的记录</span>
           </nav>
         </div>

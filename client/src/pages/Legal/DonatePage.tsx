@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Copy, ExternalLink } from 'lucide-react';
 
 import { Button } from '@client/src/components/ui/button';
+import { COFFEE_URL } from '@client/src/lib/support';
 
 const openExternal = (url: string): void => {
   window.open(url, '_blank', 'noopener,noreferrer');
@@ -18,12 +19,14 @@ interface DonateLink {
   note: string;
 }
 
-/**
- * 捐赠入口在前端常量里配置。
- * 目前地址与链接尚未确定，保持空数组：页面只提示「捐赠方式待补充」，
- * 不渲染死链、不生成二维码、不出现任何编造的地址。
- */
-const DONATE_LINKS: DonateLink[] = [];
+/** 捐赠入口在前端常量里配置；当前仅挂 Buy Me a Coffee 占位外链，未公布链上收款地址 */
+const DONATE_LINKS: DonateLink[] = [
+  {
+    label: 'Buy Me a Coffee',
+    url: COFFEE_URL,
+    note: '自愿支持，新窗口打开；不捐赠也能使用全部功能',
+  },
+];
 
 const CopyAddressButton = ({ address }: { address: string }) => {
   const [copied, setCopied] = useState(false);
