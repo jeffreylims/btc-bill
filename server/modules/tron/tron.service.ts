@@ -14,6 +14,7 @@ import type {
   AccountTxItem,
   BtcDirection,
   BtcFeeBearer,
+  TokenFlow,
 } from '@shared/api.interface';
 import { encodeBase58 } from '@shared/base58';
 import {
@@ -22,17 +23,27 @@ import {
 } from '@shared/tron-address';
 import { TRON_CHAIN_CONFIG } from '@server/modules/chain/chain.config';
 import { summarizeAccountMonths } from '@server/common/utils/account-summary';
-import { emptyFlow } from '@server/common/utils/token-flow';
+import {
+  buildTokenAsset,
+  classifyTronTokenTx,
+  emptyFlow,
+  sortTokenAssets,
+} from '@server/common/utils/token-flow';
 import { maskAddress, errorSummary } from '@server/common/middleware/request-log.middleware';
 import { UpstreamContextService } from '@server/modules/upstream/upstream-context.service';
 import {
   UpstreamRequestService,
   UpstreamUnavailableError,
 } from '@server/modules/upstream/upstream-request.service';
+import { FiatRateService } from '@server/common/fiat/fiat-rate.service';
 
 import type {
   TronAccountResponse,
   TronBlockResponse,
+  TronTokenBalance,
+  TronTokenBalanceResponse,
+  TronTokenTransfer,
+  TronTokenTransfersResponse,
   TronTransaction,
   TronTxListResponse,
 } from './tron.types';
@@ -42,6 +53,8 @@ const CACHE_TTL_MS = 60_000;
 const STALE_TTL_MS = 30 * 60 * 1000;
 const CACHE_LIMIT = 50;
 const TX_LIMIT = 50;
+/** TRC-20 流水每页条数 */
+const TOKEN_TX_LIMIT = 50;
 
 interface CacheEntry {
   bill: AccountAddressBill;
@@ -81,6 +94,7 @@ export class TronService {
   constructor(
     private readonly upstream: UpstreamRequestService,
     private readonly upstreamContext: UpstreamContextService,
+    private readonly fiatRate: FiatRateService,
   ) {}
 
   async getAddressBill(
@@ -107,17 +121,20 @@ export class TronService {
       }
 
       try {
-        const [balanceAtomic, rawTxs, tipHeight] = await Promise.all([
-          this.fetchBalance(address),
-          this.fetchTransactions(address),
-          this.fetchTipHeight(bypassCache),
-        ]);
+        const [balanceAtomic, rawTxs, tipHeight, tokenFlow] =
+          await Promise.all([
+            this.fetchBalance(address),
+            this.fetchTransactions(address),
+            this.fetchTipHeight(bypassCache),
+            this.fetchTokenFlow(address),
+          ]);
         const bill = this.buildBill(
           address,
           check.hex,
           balanceAtomic,
           rawTxs,
           tipHeight,
+          tokenFlow,
         );
         this.writeCache(address, bill);
         this.upstreamContext.logQuery({
@@ -217,8 +234,79 @@ export class TronService {
     return data.data;
   }
 
-  private async fetchTipHeight(bypassCache: boolean): Promise<number> {
-    if (
+  /**
+   * 拉 TRC-20 持仓与流水（tronscanapi，免 key）。
+   * 任一上游失败只标 unavailable，主币账单照常返回；空结果与取不到必须分开。
+   */
+  private async fetchTokenFlow(address: string): Promise<TokenFlow> {
+    let balances: TronTokenBalance[];
+    let transfers: TronTokenTransfer[];
+    try {
+      const [balanceResp, transferResp] = await Promise.all([
+        this.upstream.request<TronTokenBalanceResponse>({
+          sourceId: 'tron-token',
+          method: 'GET',
+          path: '/api/account',
+          params: { address },
+          label: 'token-balance',
+        }),
+        this.upstream.request<TronTokenTransfersResponse>({
+          sourceId: 'tron-token',
+          method: 'GET',
+          path: '/api/token_trc20/transfers',
+          params: { limit: TOKEN_TX_LIMIT, start: 0, relatedAddress: address },
+          label: 'token-transfers',
+        }),
+      ]);
+      balances = balanceResp.data.trc20token_balances ?? [];
+      transfers = transferResp.data.token_transfers ?? [];
+    } catch (error: unknown) {
+      this.logger.warn(
+        `TRON 代币数据源不可用：${maskAddress(address)} ${errorSummary(error)}`,
+      );
+      return emptyFlow('unavailable', TRON_CHAIN_CONFIG.symbol);
+    }
+
+    const transactions = transfers.map((tx: TronTokenTransfer) =>
+      classifyTronTokenTx(tx, address),
+    );
+
+    // 汇率取不到时返回 null，持仓人民币估值随之一并留空，不影响代币流水
+    const usdCnyRate = await this.fiatRate.getUsdCnyRate();
+
+    const assets = balances
+      .map((balance: TronTokenBalance) => {
+        const decimals = Number.parseInt(
+          String(balance.tokenDecimal ?? '0'),
+          10,
+        );
+        const decimalsSafe =
+          Number.isFinite(decimals) && decimals >= 0 ? decimals : 0;
+        return buildTokenAsset(
+          {
+            contractAddress: balance.tokenId,
+            name: balance.tokenName ?? balance.tokenAbbr ?? '未知代币',
+            symbol: balance.tokenAbbr ?? '?',
+            decimals: decimalsSafe,
+            balanceAtomic: balance.balance ?? '0',
+          },
+          { usdCnyRate, keepAddressCase: true },
+        );
+      })
+      .filter((asset) => asset.balanceAtomic !== '0');
+
+    if (assets.length === 0 && transactions.length === 0) {
+      return emptyFlow('empty', TRON_CHAIN_CONFIG.symbol);
+    }
+    return {
+      state: 'ok',
+      emptyText: '',
+      assets: sortTokenAssets(assets),
+      transactions,
+    };
+  }
+
+  private async fetchTipHeight(bypassCache: boolean): Promise<number> {    if (
       !bypassCache &&
       this.tipCache &&
       this.tipCache.expiresAt > Date.now()
@@ -314,6 +402,7 @@ export class TronService {
     balanceAtomic: string,
     rawTxs: TronTransaction[],
     tipHeight: number,
+    tokenFlow: TokenFlow,
   ): AccountAddressBill {
     const txs = rawTxs
       .map((tx: TronTransaction) =>
@@ -334,7 +423,7 @@ export class TronService {
       ).length,
       confirmedTxs: txs,
       monthlySummaries: summarizeAccountMonths(txs),
-      tokenFlow: emptyFlow('unavailable', TRON_CHAIN_CONFIG.symbol),
+      tokenFlow,
       tipHeight,
       tipLabel: '最新块高',
       feeLabel: '手续费',

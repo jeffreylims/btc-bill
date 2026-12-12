@@ -51,6 +51,109 @@ export interface RawTokenBalance {
   balanceAtomic: string;
 }
 
+/** TRC-20 转账记录（tronscanapi token_trc20/transfers 单条），最小必需字段 */
+export interface RawTronTokenTransfer {
+  transaction_id: string;
+  status?: number;
+  block_ts?: number;
+  from_address?: string;
+  to_address?: string;
+  quant?: string;
+  contract_address?: string;
+  event_type?: string;
+  contractRet?: string;
+  revert?: boolean;
+  approval_amount?: string;
+  tokenInfo?: {
+    tokenId?: string;
+    tokenAbbr?: string;
+    tokenName?: string;
+    tokenDecimal?: number | string;
+  };
+}
+
+/** 判断 TRC-20 记录是否失败：回执非成功 / revert 标记 / status 非 0 任一命中 */
+function isTronFailed(raw: RawTronTokenTransfer): boolean {
+  if (raw.revert === true) return true;
+  if (typeof raw.contractRet === 'string' && raw.contractRet !== 'SUCCESS') {
+    return true;
+  }
+  if (typeof raw.status === 'number' && raw.status !== 0) return true;
+  return false;
+}
+
+/** 是否为授权（approve）事件：Approval 类型，或带出非零授权额度 */
+function isTronApproval(raw: RawTronTokenTransfer): boolean {
+  if (raw.event_type === 'Approval') return true;
+  if (
+    typeof raw.approval_amount === 'string' &&
+    raw.approval_amount !== '' &&
+    raw.approval_amount !== '0'
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** 归类一笔 TRC-20 流水；失败单独归 failed，地址原样保留（base58 区分大小写） */
+export function classifyTronTokenTx(
+  raw: RawTronTokenTransfer,
+  address: string,
+): TokenTx {
+  const from = raw.from_address ?? null;
+  const to = raw.to_address ?? null;
+  const isError = isTronFailed(raw);
+  const fromSelf = from === address;
+  const toSelf = to === address;
+
+  let kind: TokenTxKind;
+  if (isError) {
+    kind = 'failed';
+  } else if (isTronApproval(raw)) {
+    kind = 'approve';
+  } else if (toSelf && !fromSelf) {
+    kind = 'in';
+  } else {
+    kind = 'out';
+  }
+
+  const tokenDecimal =
+    raw.tokenInfo?.tokenDecimal ??
+    (raw as { tokenDecimal?: number | string }).tokenDecimal;
+  const decimals = Number.parseInt(String(tokenDecimal ?? '0'), 10);
+  const decimalsSafe = Number.isFinite(decimals) && decimals >= 0 ? decimals : 0;
+
+  const contractAddress =
+    raw.contract_address ?? raw.tokenInfo?.tokenId ?? '';
+  const amountAtomic =
+    kind === 'approve' && raw.approval_amount
+      ? toBigInt(raw.approval_amount).toString()
+      : toBigInt(raw.quant ?? '0').toString();
+  const counterparty =
+    kind === 'approve' ? to : fromSelf ? to : from;
+  const blockTimeMs = Number.parseInt(String(raw.block_ts ?? '0'), 10);
+
+  return {
+    hash: raw.transaction_id,
+    kind,
+    contractAddress,
+    tokenName: raw.tokenInfo?.tokenName || raw.tokenInfo?.tokenAbbr || '未知代币',
+    tokenSymbol: raw.tokenInfo?.tokenAbbr || '?',
+    decimals: decimalsSafe,
+    amountAtomic,
+    amountDisplay: formatAtomic(toBigInt(amountAtomic), decimalsSafe),
+    counterparty,
+    from,
+    to,
+    blockTime: Number.isFinite(blockTimeMs)
+      ? Math.floor(blockTimeMs / 1000)
+      : 0,
+    blockHeight: 0,
+    isError,
+    failure: null,
+  };
+}
+
 /** 归类一笔 EVM 代币流水；失败交易单独归 failed，不再按方向算 */
 export function classifyEvmTokenTx(
   raw: RawEvmTokenTx,
@@ -124,6 +227,11 @@ function isValidRate(rate: number | null | undefined): rate is number {
 export interface BuildTokenAssetOptions {
   /** 参考 USD/CNY 汇率；缺省或无效时人民币估值留空 */
   usdCnyRate?: number | null;
+  /**
+   * 保留地址原始大小写。EVM 地址统一转小写；
+   * TRON / SOL / TON 的 base58 地址区分大小写，不能强转小写，必须原样保留。
+   */
+  keepAddressCase?: boolean;
 }
 
 /**
@@ -140,7 +248,9 @@ export function buildTokenAsset(
       ? Math.round(usd * options.usdCnyRate * 100) / 100
       : null;
   return {
-    contractAddress: raw.contractAddress.toLowerCase(),
+    contractAddress: options.keepAddressCase
+      ? raw.contractAddress
+      : raw.contractAddress.toLowerCase(),
     name: raw.name || raw.symbol,
     symbol: raw.symbol,
     decimals: raw.decimals,

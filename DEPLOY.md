@@ -149,6 +149,9 @@ docker run --rm -v <项目名>_backups:/backups alpine ls -lh /backups          
 | `TRON_BASE_URL` | `https://api.trongrid.io` |
 | `SOL_BASE_URL` | `https://solana-rpc.publicnode.com` |
 | `GRAM_BASE_URL` | `https://toncenter.com/api/v3` |
+| `TRON_TOKEN_BASE_URL` | `https://apilist.tronscanapi.com`；TRC-20 余额与流水索引（免 key），与主币 `TRON_BASE_URL` 分开统计健康失败率 |
+| `SOL_TOKEN_RPC_URL` | 无默认值；SPL 代币走 Helius 节点，需填带 api-key 的完整 RPC 地址（待接入） |
+| `GRAM_TOKEN_BASE_URL` | `https://toncenter.com/api/v3`；TON Jetton 索引，`GRAM_TOKEN_API_KEY` 为免费 key（待接入） |
 | `ETH_RPC_URL` | `https://ethereum-rpc.publicnode.com`；失败交易链上重放用的 EVM RPC，需 archive 历史状态才能取到真实 revert；公共节点不开放历史状态时退回推测 |
 | `BSC_RPC_URL` | `https://bsc-rpc.publicnode.com`；同上，BSC 失败交易重放 RPC |
 | `FIAT_FX_URL` | `https://open.er-api.com/v6/latest/USD`；USD/CNY 参考汇率源，主币与代币折人民币复用；取不到时人民币估值留空，不编造汇率 |

@@ -10,7 +10,12 @@ type TronAssembly = {
 };
 
 function makeService(): TronAssembly {
-  return new TronService({} as never, {} as never) as unknown as TronAssembly;
+  const fiatRate = { getUsdCnyRate: async () => null };
+  return new TronService(
+    {} as never,
+    {} as never,
+    fiatRate as never,
+  ) as unknown as TronAssembly;
 }
 
 test('parseAtomic：空值按 0，数字/数字串转 bigint，非法抛不可用', () => {

@@ -25,6 +25,9 @@ const SITE_429_OWNER_CHAIN: Record<UpstreamSourceId, string | null> = {
   tron: 'tron',
   sol: 'sol',
   gram: 'gram',
+  'tron-token': null,
+  'sol-token': null,
+  'gram-token': null,
 };
 
 export interface CollectedMetrics {

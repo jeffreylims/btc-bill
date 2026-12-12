@@ -574,6 +574,9 @@ export const UPSTREAM_SOURCE_IDS = [
   'tron',
   'sol',
   'gram',
+  'tron-token',
+  'sol-token',
+  'gram-token',
 ] as const;
 
 export type UpstreamSourceId = (typeof UPSTREAM_SOURCE_IDS)[number];

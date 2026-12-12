@@ -60,3 +60,44 @@ export interface TronBlockResponse {
     };
   };
 }
+
+/** TRC-20 持仓：tronscanapi 账户接口返回的单条代币余额（元数据齐全） */
+export interface TronTokenBalance {
+  tokenId: string;
+  tokenName?: string;
+  tokenAbbr?: string;
+  tokenDecimal?: number | string;
+  balance?: string;
+}
+
+export interface TronTokenBalanceResponse {
+  trc20token_balances?: TronTokenBalance[];
+}
+
+/** TRC-20 转账记录里附带的代币元数据 */
+export interface TronTokenInfo {
+  tokenId: string;
+  tokenAbbr?: string;
+  tokenName?: string;
+  tokenDecimal?: number | string;
+}
+
+export interface TronTokenTransfer {
+  transaction_id: string;
+  status?: number;
+  block_ts?: number;
+  from_address?: string;
+  to_address?: string;
+  quant?: string;
+  contract_address?: string;
+  event_type?: string;
+  contractRet?: string;
+  revert?: boolean;
+  approval_amount?: string;
+  tokenInfo?: TronTokenInfo;
+}
+
+export interface TronTokenTransfersResponse {
+  total?: number;
+  token_transfers?: TronTokenTransfer[];
+}

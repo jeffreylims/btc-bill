@@ -57,6 +57,27 @@ export const UPSTREAM_SOURCES: Record<UpstreamSourceId, UpstreamSourceDef> = {
     chainName: 'Gram',
     baseUrl: envBaseUrl('GRAM_BASE_URL', 'https://toncenter.com/api/v3'),
   },
+  'tron-token': {
+    id: 'tron-token',
+    name: 'TRON TRC-20 索引（tronscanapi）',
+    chainName: '波场',
+    baseUrl: envBaseUrl(
+      'TRON_TOKEN_BASE_URL',
+      'https://apilist.tronscanapi.com',
+    ),
+  },
+  'sol-token': {
+    id: 'sol-token',
+    name: 'SOL SPL 索引（Helius）',
+    chainName: 'Solana',
+    baseUrl: envBaseUrl('SOL_TOKEN_RPC_URL', 'https://mainnet.helius-rpc.com'),
+  },
+  'gram-token': {
+    id: 'gram-token',
+    name: 'TON Jetton 索引（TonCenter）',
+    chainName: 'Gram',
+    baseUrl: envBaseUrl('GRAM_TOKEN_BASE_URL', 'https://toncenter.com/api/v3'),
+  },
 };
 
 export const UPSTREAM_SOURCE_LIST: UpstreamSourceDef[] = [
@@ -67,4 +88,7 @@ export const UPSTREAM_SOURCE_LIST: UpstreamSourceDef[] = [
   UPSTREAM_SOURCES.tron,
   UPSTREAM_SOURCES.sol,
   UPSTREAM_SOURCES.gram,
+  UPSTREAM_SOURCES['tron-token'],
+  UPSTREAM_SOURCES['sol-token'],
+  UPSTREAM_SOURCES['gram-token'],
 ];

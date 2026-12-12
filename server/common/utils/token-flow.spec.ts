@@ -4,12 +4,15 @@ import test from 'node:test';
 import {
   buildTokenAsset,
   classifyEvmTokenTx,
+  classifyTronTokenTx,
   emptyFlow,
   sortTokenAssets,
   type RawEvmTokenTx,
+  type RawTronTokenTransfer,
 } from './token-flow';
 
 const ADDRESS = '0xd8da6bf26964af9d7eed9e03e53415d37aa96045';
+const TRON_ADDRESS = 'TV6MuMXfmLbBqPZvBHdwFsDnQeVfnmiuSi';
 
 function rawTx(overrides: Partial<RawEvmTokenTx>): RawEvmTokenTx {
   return {
@@ -168,4 +171,99 @@ test('空态两种状态文案必须区分，不能都显示 0', () => {
   assert.notEqual(empty.emptyText, unavailable.emptyText);
   assert.match(unavailable.emptyText, /数据源/);
   assert.match(empty.emptyText, /没有代币/);
+});
+
+function rawTron(overrides: Partial<RawTronTokenTransfer>): RawTronTokenTransfer {
+  return {
+    transaction_id: '0xtronhash',
+    status: 0,
+    block_ts: 1700000000123,
+    from_address: TRON_ADDRESS,
+    to_address: 'TXxxxxxx',
+    quant: '5077534965',
+    contract_address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+    contractRet: 'SUCCESS',
+    revert: false,
+    approval_amount: '0',
+    tokenInfo: {
+      tokenId: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+      tokenAbbr: 'USDT',
+      tokenName: 'Tether USD',
+      tokenDecimal: '6',
+    },
+    ...overrides,
+  };
+}
+
+test('TRC-20：转给他人归 out，地址原样保留，毫秒转秒', () => {
+  const tx = classifyTronTokenTx(rawTron(), TRON_ADDRESS);
+  assert.equal(tx.kind, 'out');
+  assert.equal(tx.counterparty, 'TXxxxxxx');
+  assert.equal(tx.tokenSymbol, 'USDT');
+  assert.equal(tx.decimals, 6);
+  assert.equal(tx.amountDisplay.replace(/,/g, ''), '5077.534965');
+  assert.equal(tx.blockTime, 1700000000);
+  // base58 地址区分大小写，不能被转小写
+  assert.equal(tx.contractAddress, 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
+});
+
+test('TRC-20：收到转入归 in，对手方为转出方', () => {
+  const tx = classifyTronTokenTx(
+    rawTron({ from_address: 'TXsender', to_address: TRON_ADDRESS }),
+    TRON_ADDRESS,
+  );
+  assert.equal(tx.kind, 'in');
+  assert.equal(tx.counterparty, 'TXsender');
+});
+
+test('TRC-20：Approval 事件归授权，额度取自 approval_amount', () => {
+  const tx = classifyTronTokenTx(
+    rawTron({
+      event_type: 'Approval',
+      approval_amount: '100000000',
+      quant: '0',
+      to_address: 'TXspender',
+    }),
+    TRON_ADDRESS,
+  );
+  assert.equal(tx.kind, 'approve');
+  assert.equal(tx.counterparty, 'TXspender');
+  assert.equal(tx.amountAtomic, '100000000');
+});
+
+test('TRC-20：回执非成功 / revert / status 非 0 任一命中归 failed', () => {
+  const failedRet = classifyTronTokenTx(
+    rawTron({ contractRet: 'REVERT' }),
+    TRON_ADDRESS,
+  );
+  assert.equal(failedRet.kind, 'failed');
+  assert.equal(failedRet.isError, true);
+
+  const failedRevert = classifyTronTokenTx(
+    rawTron({ revert: true }),
+    TRON_ADDRESS,
+  );
+  assert.equal(failedRevert.kind, 'failed');
+
+  const failedStatus = classifyTronTokenTx(
+    rawTron({ status: 1 }),
+    TRON_ADDRESS,
+  );
+  assert.equal(failedStatus.kind, 'failed');
+});
+
+test('TRON 持仓保留 base58 地址大小写，不被强转小写', () => {
+  const asset = buildTokenAsset(
+    {
+      contractAddress: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+      name: 'Tether USD',
+      symbol: 'USDT',
+      decimals: 6,
+      balanceAtomic: '5077534965',
+    },
+    { keepAddressCase: true },
+  );
+  assert.equal(asset.contractAddress, 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
+  // 既有口径：BigInt 整除截断小数部分，估值按整数计
+  assert.equal(asset.usd, 5077);
 });
