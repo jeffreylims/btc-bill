@@ -7,7 +7,7 @@ import { Button } from '@client/src/components/ui/button';
 import { Input } from '@client/src/components/ui/input';
 import { Skeleton } from '@client/src/components/ui/skeleton';
 import {
-  getExplorerErrorMessage,
+  exploreErrorText,
   searchExplorer,
 } from '@client/src/api/explorer';
 import {
@@ -239,14 +239,11 @@ const ExplorerHomePage = () => {
           </Button>
         </div>
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-          支持 1 / 3 / bc1 开头的 BTC 主网地址、64 位交易号、64 位区块哈希，或纯数字区块高度。
+          支持输入 BTC 地址、交易哈希（TxID）或区块高度进行查询。
         </p>
         {search.isError ? (
           <p className="mt-3 text-[12px] text-status-expense">
-            {getExplorerErrorMessage(
-              search.error,
-              '这次没查成，请检查输入后再试。',
-            )}
+            {exploreErrorText(search.error, '记录')}
           </p>
         ) : null}
       </form>

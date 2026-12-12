@@ -12,7 +12,7 @@ import {
   formatBtc,
   formatInt,
 } from '@client/src/components/explorer/explorer-format';
-import { getExplorerErrorMessage } from '@client/src/api/explorer';
+import { exploreErrorText } from '@client/src/api/explorer';
 import {
   useExplorerAddress,
   useExplorerAddressTxs,
@@ -38,10 +38,7 @@ const AddressSummaryCards = ({ address }: { address: string }) => {
   if (isError || !data) {
     return (
       <ExplorerErrorState
-        message={getExplorerErrorMessage(
-          error,
-          '地址摘要没有加载下来，可能公开节点在限流，稍后再试。',
-        )}
+        message={exploreErrorText(error, '地址')}
         onRetry={() => void refetch()}
       />
     );
@@ -107,10 +104,7 @@ const AddressTxList = ({ address }: { address: string }) => {
   if (isError) {
     return (
       <ExplorerErrorState
-        message={getExplorerErrorMessage(
-          error,
-          '这个地址的交易列表没有加载下来，请稍后重试。',
-        )}
+        message={exploreErrorText(error, '交易记录')}
         onRetry={() => void refetch()}
       />
     );

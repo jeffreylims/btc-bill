@@ -20,7 +20,7 @@ import {
   formatInt,
   shortHash,
 } from '@client/src/components/explorer/explorer-format';
-import { getExplorerErrorMessage } from '@client/src/api/explorer';
+import { exploreErrorText } from '@client/src/api/explorer';
 import { useExplorerTx } from '@client/src/hooks/useExplorer';
 import {
   Accordion,
@@ -153,15 +153,19 @@ const ExplorerTxPage = () => {
     return (
       <ExplorerShell title="交易详情" backTo="/explorer">
         <ExplorerErrorState
-          message={getExplorerErrorMessage(
-            error,
-            '这笔交易没有加载下来，可能交易号填错了，或公开节点暂时不可用。',
-          )}
+          message={exploreErrorText(error, '交易')}
           onRetry={() => void refetch()}
         />
       </ExplorerShell>
     );
   }
+
+  const amountHint =
+    data.txType === 'mining'
+      ? '新币发行奖励'
+      : data.txType === 'self-transfer'
+        ? '自转找零合计'
+        : '输出合计（到账总额）';
 
   const fields: ExplorerField[] = [
     {
@@ -242,6 +246,43 @@ const ExplorerTxPage = () => {
           )}
         </p>
       </section>
+
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="surface-inset p-4">
+          <div className="text-[11px] text-muted-foreground">转账金额</div>
+          <div className="tnum mt-1 text-[22px] leading-snug text-foreground">
+            {formatBtc(data.totalOutputSat)}{' '}
+            <span className="text-[13px]">BTC</span>
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            {amountHint}
+          </div>
+        </div>
+        <div className="surface-inset p-4">
+          <div className="text-[11px] text-muted-foreground">手续费</div>
+          <div className="tnum mt-1 text-[22px] leading-snug text-foreground">
+            {formatFee(data.feeSat)}
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            {formatFeeRate(data.feeRate)}
+          </div>
+        </div>
+        <div className="surface-inset p-4">
+          <div className="text-[11px] text-muted-foreground">状态</div>
+          <div
+            className={`mt-1 text-[22px] leading-snug ${
+              data.confirmed ? 'text-green-600' : 'text-status-pending'
+            }`}
+          >
+            {data.confirmed ? '已确认' : '待确认'}
+          </div>
+          <div className="mt-1 text-[11px] text-muted-foreground">
+            {data.confirmed
+              ? `链上已有 ${formatInt(data.confirmations)} 次确认`
+              : '还在内存池，尚未进入区块'}
+          </div>
+        </div>
+      </div>
 
       <ExplorerFieldGrid fields={fields} />
 

@@ -14,7 +14,7 @@ import {
   formatInt,
   shortHash,
 } from '@client/src/components/explorer/explorer-format';
-import { getExplorerErrorMessage } from '@client/src/api/explorer';
+import { exploreErrorText } from '@client/src/api/explorer';
 import { useExplorerBlock } from '@client/src/hooks/useExplorer';
 
 const BlockPageSkeleton = () => (
@@ -58,10 +58,7 @@ const ExplorerBlockPage = () => {
         backTo="/explorer"
       >
         <ExplorerErrorState
-          message={getExplorerErrorMessage(
-            error,
-            '这个区块没有加载下来，可能哈希填错了，或公开节点暂时不可用。',
-          )}
+          message={exploreErrorText(error, '区块')}
           onRetry={() => void refetch()}
         />
       </ExplorerShell>
