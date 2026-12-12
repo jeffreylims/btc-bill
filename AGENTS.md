@@ -274,6 +274,7 @@ client/src/hooks/useAdmin.ts            后台会话、登录、统计、记录�
 - 失败交易（`isError=1` 或 `txreceipt_status=0`）保留在明细里，`inflowWei=0`；如果本地址是发送方，只把实际支付的 gas 计入 `outflowWei`。界面用红色「失败」徽标，说明转账金额未生效、gas 仍会扣。
 - 失败交易点开后依次给「人话原因 / 该怎么办 / 原始调用证据」。判断按方法与特征：transfer / transferFrom 失败归为代币余额不足或代币合约限制；approve 失败归为代币合约拒绝授权；swap* 失败归为滑点过低或价格变动过快；addLiquidity 失败归为授权额度或币余额不足；`gasUsed >= gasLimit` 优先归为 gas 给少了；方法不认识时只写「这笔合约调用被拒绝，具体原因接口不提供（推测）」。
 - 原始调用证据由方法名、选择器、calldata 参数摘要组成；接口不返回 revert 原因文本时写「接口不提供」，禁止编造 revert 字符串。
+- 标准自定义错误（Solidity 0.8+ / OpenZeppelin v5）按 4 字节选择器归类：`ERC20InsufficientBalance`（`0xe450d38c`）→余额不足，`ERC20InsufficientAllowance`（`0xfb8f41b2`）→授权不足，`ERC20InvalidReceiver`/`InvalidSender`/`InvalidSpender`（`0xec442f05`/`0x96c6fd1e`/`0x94280d62`）→受限地址。这类回退不带 Error(string) 字符串，参数（余额/额度/所需数量）不解码，只保留选择器作证据；其余非标准选择器仍归 unknown。
 - `monthlySummaries` 按 `Asia/Shanghai` 归月；`txCount` 只算成功交易，`failedCount` 单列失败笔数。`incomeWei` 只含他人普通转入；`specialInflowWei` / `specialInflowCount` 单列带合约方法调用的成功转入（接口不提供空投标记）；`expenseWei` 是本地址转给他人的实际扣款（含本地址 gas，不含自转本金）；`selfWei` / `selfCount` 单列自转本金；`gasFeeWei` 汇总本地址支付的全部 gas（含自转与失败交易）；`netWei` 按每笔 `netWei` 相加，自转只体现 gas 支出。
 - ETH 账单文本与 CSV 由 `eth-bill-document.ts` 生成：文本按「每月收付 → 逐笔明细」组织；CSV 含月度汇总、合计、明细和账单信息行。
 - 名词注解覆盖：ETH、wei、gas 费、交易失败、ETH 地址；不把 BTC 特有的聪 / UTXO / RBF / coinbase 概念带进 ETH 页面。

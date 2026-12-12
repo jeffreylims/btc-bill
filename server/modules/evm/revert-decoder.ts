@@ -34,6 +34,25 @@ export interface DecodedRevert {
 const ERROR_STRING_SELECTOR = '0x08c379a0';
 const PANIC_SELECTOR = '0x4e487b71';
 
+/**
+ * Solidity 0.8+ / OpenZeppelin v5 标准自定义错误选择器。
+ * 这类回退不带 Error(string) 字符串，只能靠 4 字节选择器归类；
+ * 参数（余额、额度、所需数量）不展开，三行模板按归类给人话。
+ * 选择器由错误签名经 Keccak-256 取前 4 字节得到，签名见注释。
+ */
+const CUSTOM_ERROR_SELECTORS: Record<string, FailureCategory> = {
+  // ERC20InsufficientBalance(address,uint256,uint256)
+  '0xe450d38c': 'insufficient-balance',
+  // ERC20InsufficientAllowance(address,uint256,uint256)
+  '0xfb8f41b2': 'insufficient-allowance',
+  // ERC20InvalidReceiver(address)
+  '0xec442f05': 'zero-or-restricted',
+  // ERC20InvalidSender(address)
+  '0x96c6fd1e': 'zero-or-restricted',
+  // ERC20InvalidSpender(address)
+  '0x94280d62': 'zero-or-restricted',
+};
+
 interface CategoryCopy {
   what: string;
   why: string;
@@ -211,6 +230,12 @@ export function decodeRevert(
     const codeWord = body.slice(0, 64);
     const panicCode = Number.parseInt(codeWord, 16);
     return fallback(panicCategory(panicCode), selector, null, Number.isNaN(panicCode) ? null : panicCode);
+  }
+
+  // 标准自定义错误选择器直接归类；参数不解码，只保留选择器作证据
+  const customCategory = CUSTOM_ERROR_SELECTORS[selector];
+  if (customCategory) {
+    return fallback(customCategory, selector, null, null);
   }
 
   // 非标准选择器：没有可解码字符串，保留选择器，归 unknown

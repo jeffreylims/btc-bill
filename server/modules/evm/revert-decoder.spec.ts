@@ -83,3 +83,27 @@ test('Uniswap 输入金额不足归 insufficient-balance', () => {
   const r = decodeRevert(encodeErrorString('UniswapV2Router: INSUFFICIENT_INPUT_AMOUNT'));
   assert.equal(r.category, 'insufficient-balance');
 });
+
+test('标准自定义错误：InsufficientBalance 选择器归余额不足', () => {
+  // ERC20InsufficientBalance(address,uint256,uint256) = 0xe450d38c
+  const data = `0xe450d38c${'a'.repeat(64)}${'2'.repeat(64)}`;
+  const r = decodeRevert(data);
+  assert.equal(r.category, 'insufficient-balance');
+  assert.equal(r.selector, '0xe450d38c');
+  assert.equal(r.rawMessage, null);
+});
+
+test('标准自定义错误：InsufficientAllowance 选择器归授权不足', () => {
+  // ERC20InsufficientAllowance(address,uint256,uint256) = 0xfb8f41b2
+  const data = `0xfb8f41b2${'b'.repeat(64)}${'3'.repeat(64)}`;
+  const r = decodeRevert(data);
+  assert.equal(r.category, 'insufficient-allowance');
+  assert.equal(r.selector, '0xfb8f41b2');
+});
+
+test('标准自定义错误：InvalidReceiver/InvalidSender 归受限地址', () => {
+  const receiver = decodeRevert(`0xec442f05${'c'.repeat(64)}`);
+  assert.equal(receiver.category, 'zero-or-restricted');
+  const sender = decodeRevert(`0x96c6fd1e${'d'.repeat(64)}`);
+  assert.equal(sender.category, 'zero-or-restricted');
+});
